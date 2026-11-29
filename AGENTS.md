@@ -20,7 +20,8 @@ Guidance for AI coding agents working in the **Ferrous** repository.
 4. **Coverage floor:** CI enforces >= 90.0% line coverage per package.
 5. **Documentation:**
    - Wiki pages live in `docs/` and auto-sync to the GitHub Wiki via `.github/workflows/publish-wiki.yml`.
-   - Links in `README.md` must be absolute `https://github.com/bradwestness/Ferrous/...` URLs for NuGet.org compatibility.
+   - Every package under `src/Ferrous.*/` should have its own concise `README.md` (packed via `src/Directory.Build.props`, falling back to the root `README.md` for the `Ferrous` metapackage).
+   - Keep the root `README.md` updated with examples and status as each phase is implemented, using absolute `https://github.com/bradwestness/Ferrous/...` URLs for NuGet.org compatibility.
    - Update `CHANGELOG.md` under `## [Unreleased]` for notable changes.
 
 ## Standard Verification Commands

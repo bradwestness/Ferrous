@@ -1,0 +1,28 @@
+# Ferrous.Results
+
+Allocation-free `readonly struct` `Result<T, TError>` and `Option<T>` types for .NET inspired by Rust—with explicit uninitialized-`default` protection, NativeAOT/trimming compatibility, and `[MustUse]` integration.
+
+## Installation
+
+```bash
+dotnet add package Ferrous.Results
+```
+
+## Quick Example
+
+```csharp
+using Ferrous.Results;
+
+Result<int, string> ParsePort(string input) =>
+    int.TryParse(input, out int port) && port is > 0 and <= 65535
+        ? Result.Ok<int, string>(port)
+        : Result.Err<int, string>($"Invalid port: {input}");
+
+string status = ParsePort("8080")
+    .Map(p => p + 1)
+    .Match(
+        onOk: p => $"Listening on {p}",
+        onErr: err => $"Failed: {err}");
+```
+
+See the [Results & Options Guide](https://github.com/bradwestness/Ferrous/wiki/Results-and-Options) and [Ferrous Repository](https://github.com/bradwestness/Ferrous) for full documentation.
