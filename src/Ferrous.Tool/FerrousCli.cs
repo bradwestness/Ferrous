@@ -66,7 +66,7 @@ public static class FerrousCli
 
     private static void PrintUsage(TextWriter stdout)
     {
-        stdout.WriteLine("dotnet fe — Rust-inspired CLI tooling for .NET");
+        stdout.WriteLine("dotnet fe — Rust-inspired CLI tooling for .NET (Ferrous)");
         stdout.WriteLine();
         stdout.WriteLine("Usage:");
         stdout.WriteLine("  dotnet fe expand <path> [--type <Name>]       Expand [DiscriminatedUnion] generated C#");

@@ -3,7 +3,7 @@
     <OutputType>Exe</OutputType>
     <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <PackAsTool>true</PackAsTool>
-    <ToolCommandName>dotnet fe</ToolCommandName>
+    <ToolCommandName>dotnet-fe</ToolCommandName>
     <IncludeSymbols>false</IncludeSymbols>
     <IsAotCompatible>false</IsAotCompatible>
     <IsTrimmable>false</IsTrimmable>
