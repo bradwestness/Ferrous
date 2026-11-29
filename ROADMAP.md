@@ -31,9 +31,11 @@
   - Analyzer flagging unchecked integer arithmetic inside `[Checked]` scopes, plus zero-allocation `CheckedAdd` / `SaturatingSub` helpers returning `Option<T>`.
 - **Expanded `Ferrous.CodeFixes`:**
   - Quick-fixes for `FE0400` (scaffold missing `enum` `switch` arms), `FE0401` (rewrite `.Unwrap()` to `.Match(...)` / `.UnwrapOr(...)`), and `FE0403` (convert capturing `ScopeGuard.Defer(() => ...)` to `ScopeGuard.Defer(state, static s => ...)`).
-- **Deeper `dotnet fe` CLI Capabilities (`Ferrous.Tool`):**
-  - `dotnet fe audit --packages` integrating vulnerable/deprecated transitive NuGet checks and optional SPDX license allowlists (`cargo deny`-style).
-  - `dotnet fe graph --write` to update embedded Mermaid state diagrams in Markdown docs or XML comments directly.
+- **Deeper `dotnet fe` CLI & Pedantic Sync for `1.3`:**
+  - `dotnet fe expand`: expand `[Newtype]` generated structs and source-generated `System.Text.Json` converters alongside `[DiscriminatedUnion]` output.
+  - `dotnet fe audit --packages`: integrate vulnerable/deprecated transitive NuGet checks and optional SPDX license allowlists (`cargo deny`-style).
+  - `dotnet fe graph --write`: update embedded Mermaid state diagrams in Markdown docs or XML comments directly.
+  - `Ferrous.Pedantic` & `dotnet fe init`: sync all new `1.3` diagnostic IDs (resource-leak, `[Immutable]` mutation, and `[Checked]` overflow rules) into `Ferrous.Pedantic.globalconfig` and `dotnet fe init`.
 - **`System.Text.Json` Support for `[DiscriminatedUnion]`:**
   - Optional source-generated NativeAOT-safe `JsonConverter<T>` emission for `[DiscriminatedUnion]` structs and `abstract partial record` unions (externally tagged or discriminator-tagged).
 
