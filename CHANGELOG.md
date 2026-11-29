@@ -7,10 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-29
+
 ### Added
 - **Phase 2: Expressive Syntax (Source Generators & Validation):**
   - `Ferrous.Annotations`: Roslyn diagnostic analyzer (`FE0001`) enforcing `[MustUse]` on methods, constructors, types (including `Result<T, TError>`, `Option<T>`, `ScopeGuard`), and awaited `Task<T>` / `ValueTask<T>` return values, while respecting explicit `_ = ...` discards.
-  - `Ferrous.Unions`: `IIncrementalGenerator` for `[DiscriminatedUnion]` partial structs generating zero-boxing tagged unions with `Kind` enum, `Is*`, `TryGet*`, exhaustive `Match`, structural equality, `FE0100` validation diagnostics, and automatic `System.Runtime.CompilerServices.UnionAttribute` light-up when available.
+  - `Ferrous.Unions`: `IIncrementalGenerator` for `[DiscriminatedUnion]` partial structs generating zero-boxing tagged unions with `Kind` enum, `Is*`, `TryGet*`, exhaustive `Match`, structural equality, `FE0100` validation diagnostics, and automatic `.NET 11+` / C# 15 `[Union]` protocol light-up (`<Variant>Case` structs, creation constructors, `HasValue`, `TryGetValue`, `Value`).
   - Wired `Ferrous.Annotations` and `Ferrous.Unions` into the `Ferrous` metapackage with transitive analyzer flow.
 
 ## [0.1.0] - 2026-11-29
@@ -23,5 +25,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `Ferrous`: top-level NuGet metapackage bundling all `Ferrous.*` packages.
 - Multi-targeting for `net10.0` and `net11.0` (plus `netstandard2.0` for `Ferrous.Core`), NativeAOT/trimming compatibility, strict `.editorconfig`, CI with 90% coverage floor, Wiki auto-publishing, and NuGet OIDC Trusted Publishing release workflow.
 
-[Unreleased]: https://github.com/bradwestness/Ferrous/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/bradwestness/Ferrous/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/bradwestness/Ferrous/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/bradwestness/Ferrous/releases/tag/v0.1.0
