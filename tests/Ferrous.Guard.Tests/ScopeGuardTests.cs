@@ -103,7 +103,7 @@ public sealed class ScopeGuardTests
     [Fact]
     public void Defer_NullCallback_Throws()
     {
-        Assert.Throws<ArgumentNullException>(() => ScopeGuard.Defer(null!));
-        Assert.Throws<ArgumentNullException>(() => ScopeGuard.Defer(42, null!));
+        Assert.Throws<ArgumentNullException>(() => _ = ScopeGuard.Defer(null!));
+        Assert.Throws<ArgumentNullException>(() => _ = ScopeGuard.Defer(42, null!));
     }
 }

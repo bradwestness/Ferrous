@@ -21,7 +21,10 @@ Guidance for AI coding agents working in the **Ferrous** repository.
 2. **Strict build settings:** `TreatWarningsAsErrors=true`, `AnalysisLevel=latest-recommended`, `EnforceCodeStyleInBuild=true`, `GenerateDocumentationFile=true`, NativeAOT/trimming analyzers (`IsAotCompatible`, `IsTrimmable` on non-`netstandard2.0` TFMs), and Central Package Management (`Directory.Packages.props`).
 3. **Formatting:** Enforced in CI via `dotnet format --verify-no-changes --no-restore` and `.editorconfig` (`IDE0055`, `IDE2000`–`IDE2006`).
 4. **Coverage floor:** CI enforces >= 90.0% line coverage per package.
-5. **Documentation:**
+5. **Dogfooding policy:**
+   - Runtime libraries (`Ferrous.Guard`, `Ferrous.Results`) and all `tests/` projects dogfood `Ferrous.Annotations`, `Ferrous.Ownership`, and `Ferrous.States` as compile-time analyzers (`OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all"`).
+   - Keep `netstandard2.0` Roslyn analyzer/generator DLLs self-contained (no runtime dependencies on `Ferrous.Guard` or `Ferrous.Results`), and keep a la carte runtime packages decoupled from one another.
+6. **Documentation:**
    - Wiki pages live in `docs/` and auto-sync to the GitHub Wiki via `.github/workflows/publish-wiki.yml`.
    - Every package under `src/Ferrous.*/` should have its own concise `README.md` (packed via `src/Directory.Build.props`, falling back to the root `README.md` for the `Ferrous` metapackage).
    - Keep the root `README.md` updated with examples and status as each phase is implemented, using absolute `https://github.com/bradwestness/Ferrous/...` URLs for NuGet.org compatibility.
