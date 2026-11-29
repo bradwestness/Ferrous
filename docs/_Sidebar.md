@@ -18,6 +18,11 @@
 - [[Ownership Analyzer|Ownership-Analyzer]]
 - [[Typestate Protocol|Typestate-Protocol]]
 
+### Tooling & Pedantic Lints
+
+- [[Pedantic Analyzers|Pedantic-Analyzers]]
+- [[CLI Tool|CLI-Tool]]
+
 ### Project
 
 - [Roadmap](https://github.com/bradwestness/Ferrous/blob/main/ROADMAP.md)

@@ -1,0 +1,416 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
+using System.Text;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Ferrous.Results;
+using Ferrous.Unions;
+
+namespace Ferrous.Tool;
+
+/// <summary>
+/// Entry point and command dispatcher for the <c>dotnet fe</c> CLI tool.
+/// </summary>
+public static class FerrousCli
+{
+    private const string EditorConfigMarker = "# Ferrous diagnostics";
+
+    /// <summary>
+    /// Executes the <c>dotnet fe</c> CLI with the provided arguments and output writers.
+    /// </summary>
+    /// <param name="args">Command-line arguments.</param>
+    /// <param name="stdout">Standard output writer.</param>
+    /// <param name="stderr">Standard error writer.</param>
+    /// <returns>Process exit code (<c>0</c> on success, non-zero on error).</returns>
+    public static int Run(string[] args, TextWriter stdout, TextWriter stderr)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        ArgumentNullException.ThrowIfNull(stdout);
+        ArgumentNullException.ThrowIfNull(stderr);
+
+        if (args.Length == 0 || args[0] is "-h" or "--help" or "help")
+        {
+            PrintUsage(stdout);
+            return 0;
+        }
+
+        string command = args[0].ToLowerInvariant();
+        string[] rest = args.Length > 1 ? args[1..] : [];
+
+        Result<string, string> result = command switch
+        {
+            "expand" => RunExpand(rest),
+            "graph" => RunGraph(rest),
+            "init" => RunInit(rest),
+            "audit" => RunAudit(rest),
+            _ => Result.Err<string, string>($"Unknown command '{args[0]}'. Run 'dotnet fe --help' for usage."),
+        };
+
+        return result.Match(
+            onOk: output =>
+            {
+                if (!string.IsNullOrEmpty(output))
+                {
+                    stdout.WriteLine(output);
+                }
+
+                return 0;
+            },
+            onErr: error =>
+            {
+                stderr.WriteLine($"error: {error}");
+                return 1;
+            });
+    }
+
+    private static void PrintUsage(TextWriter stdout)
+    {
+        stdout.WriteLine("dotnet fe — Rust-inspired CLI tooling for .NET");
+        stdout.WriteLine();
+        stdout.WriteLine("Usage:");
+        stdout.WriteLine("  dotnet fe expand <path> [--type <Name>]       Expand [DiscriminatedUnion] generated C#");
+        stdout.WriteLine("  dotnet fe graph <path> [--format mermaid|text] Visualize [Typestate] state machine");
+        stdout.WriteLine("  dotnet fe init [dir] [--strict]               Configure .editorconfig for FE* diagnostics");
+        stdout.WriteLine("  dotnet fe audit [dir]                         Audit project hygiene (Nullable, warnings, Ferrous)");
+    }
+
+    [RequiresAssemblyFiles("Calls System.Reflection.Assembly.Location")]
+    private static Result<string, string> RunExpand(string[] args)
+    {
+        if (args.Length == 0)
+        {
+            return Result.Err<string, string>("Missing <path> argument. Usage: dotnet fe expand <path> [--type <Name>]");
+        }
+
+        string path = args[0];
+        string? typeFilter = GetOptionValue(args, "--type");
+
+        Result<List<string>, string> filesResult = CollectCSharpFiles(path);
+        if (!filesResult.TryGetOk(out List<string>? files))
+        {
+            return Result.Err<string, string>(filesResult.Match(static _ => string.Empty, static e => e));
+        }
+
+        SyntaxTree[] trees = [.. files.Select(static f => CSharpSyntaxTree.ParseText(File.ReadAllText(f), path: f))];
+        MetadataReference[] references =
+        [
+            .. AppDomain.CurrentDomain.GetAssemblies()
+                .Where(static a => !a.IsDynamic && !string.IsNullOrEmpty(a.Location))
+                .Select(static a => MetadataReference.CreateFromFile(a.Location)),
+            MetadataReference.CreateFromFile(typeof(DiscriminatedUnionAttribute).Assembly.Location),
+        ];
+
+        CSharpCompilation compilation = CSharpCompilation.Create(
+            assemblyName: "FerrousExpandTemp",
+            syntaxTrees: trees,
+            references: references,
+            options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(new DiscriminatedUnionGenerator());
+        driver = driver.RunGenerators(compilation);
+        GeneratorDriverRunResult runResult = driver.GetRunResult();
+
+        var sb = new StringBuilder();
+        int count = 0;
+
+        foreach (SyntaxTree genTree in runResult.GeneratedTrees)
+        {
+            string fileName = Path.GetFileName(genTree.FilePath);
+            if (typeFilter is not null && !fileName.Contains(typeFilter, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (count > 0)
+            {
+                sb.AppendLine();
+            }
+
+            sb.Append("// === ").Append(fileName).AppendLine(" ===");
+            sb.AppendLine(genTree.GetText().ToString().TrimEnd());
+            count++;
+        }
+
+        if (count == 0)
+        {
+            return Result.Err<string, string>(typeFilter is null
+                ? "No [DiscriminatedUnion] declarations found."
+                : $"No generated union matching '--type {typeFilter}' found.");
+        }
+
+        return Result.Ok<string, string>(sb.ToString().TrimEnd());
+    }
+
+    private static Result<string, string> RunGraph(string[] args)
+    {
+        if (args.Length == 0)
+        {
+            return Result.Err<string, string>("Missing <path> argument. Usage: dotnet fe graph <path> [--format mermaid|text]");
+        }
+
+        string path = args[0];
+        string format = (GetOptionValue(args, "--format") ?? "mermaid").ToLowerInvariant();
+        if (format is not ("mermaid" or "text"))
+        {
+            return Result.Err<string, string>($"Unsupported format '{format}'. Expected 'mermaid' or 'text'.");
+        }
+
+        Result<List<string>, string> filesResult = CollectCSharpFiles(path);
+        if (!filesResult.TryGetOk(out List<string>? files))
+        {
+            return Result.Err<string, string>(filesResult.Match(static _ => string.Empty, static e => e));
+        }
+
+        var states = new Dictionary<string, bool>(StringComparer.Ordinal);
+        var edges = new List<(string From, string To, string Label)>();
+
+        foreach (string file in files)
+        {
+            SyntaxTree tree = CSharpSyntaxTree.ParseText(File.ReadAllText(file), path: file);
+            SyntaxNode root = tree.GetRoot();
+
+            foreach (TypeDeclarationSyntax typeDecl in root.DescendantNodes().OfType<TypeDeclarationSyntax>())
+            {
+                if (!TryGetTypestateAttribute(typeDecl, out bool isInitial))
+                {
+                    continue;
+                }
+
+                string stateName = typeDecl.Identifier.ValueText;
+                states[stateName] = isInitial;
+
+                foreach (MethodDeclarationSyntax method in typeDecl.Members.OfType<MethodDeclarationSyntax>())
+                {
+                    if (!HasAttributeNamed(method.AttributeLists, "ConsumesSelf"))
+                    {
+                        continue;
+                    }
+
+                    string target = method.ReturnType.ToString();
+                    edges.Add((stateName, target, $"{method.Identifier.ValueText}()"));
+                }
+            }
+        }
+
+        if (states.Count == 0)
+        {
+            return Result.Err<string, string>("No [Typestate] declarations found.");
+        }
+
+        var incoming = new HashSet<string>(edges.Select(static e => e.To), StringComparer.Ordinal);
+        List<string> unreachable = [.. states.Where(kv => !kv.Value && !incoming.Contains(kv.Key)).Select(static kv => kv.Key)];
+
+        var sb = new StringBuilder();
+        if (format == "mermaid")
+        {
+            sb.AppendLine("stateDiagram-v2");
+            foreach (KeyValuePair<string, bool> state in states.Where(static kv => kv.Value))
+            {
+                sb.Append("    [*] --> ").AppendLine(state.Key);
+            }
+
+            foreach ((string from, string to, string label) in edges)
+            {
+                sb.Append("    ").Append(from).Append(" --> ").Append(to).Append(" : ").AppendLine(label);
+            }
+        }
+        else
+        {
+            sb.AppendLine("Typestate Graph:");
+            foreach (KeyValuePair<string, bool> state in states)
+            {
+                string tag = state.Value ? " [initial]" : string.Empty;
+                sb.Append("  - ").Append(state.Key).AppendLine(tag);
+            }
+
+            foreach ((string from, string to, string label) in edges)
+            {
+                sb.Append("  ").Append(from).Append(" --(").Append(label).Append(")--> ").AppendLine(to);
+            }
+        }
+
+        if (unreachable.Count > 0)
+        {
+            sb.AppendLine();
+            sb.Append("warning: unreachable non-initial typestate(s): ").Append(string.Join(", ", unreachable));
+        }
+
+        return Result.Ok<string, string>(sb.ToString().TrimEnd());
+    }
+
+    private static Result<string, string> RunInit(string[] args)
+    {
+        bool strict = args.Any(static a => a.Equals("--strict", StringComparison.OrdinalIgnoreCase));
+        string dir = args.FirstOrDefault(static a => !a.StartsWith('-')) ?? Directory.GetCurrentDirectory();
+
+        if (!Directory.Exists(dir))
+        {
+            return Result.Err<string, string>($"Directory '{dir}' does not exist.");
+        }
+
+        string editorConfigPath = Path.Combine(dir, ".editorconfig");
+        string existing = File.Exists(editorConfigPath) ? File.ReadAllText(editorConfigPath) : string.Empty;
+
+        if (existing.Contains(EditorConfigMarker, StringComparison.Ordinal))
+        {
+            return Result.Ok<string, string>($".editorconfig at '{editorConfigPath}' already contains Ferrous diagnostic settings.");
+        }
+
+        string warnSeverity = strict ? "error" : "warning";
+        var block = new StringBuilder();
+        if (string.IsNullOrEmpty(existing))
+        {
+            block.AppendLine("root = true");
+            block.AppendLine();
+        }
+        else if (!existing.EndsWith('\n'))
+        {
+            block.AppendLine();
+        }
+
+        block.AppendLine("[*.cs]");
+        block.AppendLine(EditorConfigMarker);
+        block.Append("dotnet_diagnostic.FE0001.severity = ").AppendLine(warnSeverity);
+        block.AppendLine("dotnet_diagnostic.FE0100.severity = error");
+        block.AppendLine("dotnet_diagnostic.FE0200.severity = error");
+        block.AppendLine("dotnet_diagnostic.FE0201.severity = error");
+        block.AppendLine("dotnet_diagnostic.FE0300.severity = error");
+        block.Append("dotnet_diagnostic.FE0301.severity = ").AppendLine(warnSeverity);
+        block.Append("dotnet_diagnostic.FE0302.severity = ").AppendLine(warnSeverity);
+        block.Append("dotnet_diagnostic.FE0400.severity = ").AppendLine(warnSeverity);
+        block.Append("dotnet_diagnostic.FE0401.severity = ").AppendLine(warnSeverity);
+        block.Append("dotnet_diagnostic.FE0402.severity = ").AppendLine(warnSeverity);
+        block.Append("dotnet_diagnostic.FE0403.severity = ").AppendLine(warnSeverity);
+        block.AppendLine("dotnet_diagnostic.FE0404.severity = error");
+
+        File.AppendAllText(editorConfigPath, block.ToString());
+
+        string mode = strict ? "strict (warnings as errors)" : "default";
+        return Result.Ok<string, string>($"Configured Ferrous ({mode}) in '{editorConfigPath}'.\nNext: dotnet add package Ferrous");
+    }
+
+    private static Result<string, string> RunAudit(string[] args)
+    {
+        string dir = args.FirstOrDefault(static a => !a.StartsWith('-')) ?? Directory.GetCurrentDirectory();
+        if (!Directory.Exists(dir))
+        {
+            return Result.Err<string, string>($"Directory '{dir}' does not exist.");
+        }
+
+        List<string> xmlFiles = [.. Directory.EnumerateFiles(dir, "*.csproj", SearchOption.AllDirectories)
+            .Concat(Directory.EnumerateFiles(dir, "Directory.Build.props", SearchOption.AllDirectories))
+            .Where(static p => !p.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal) &&
+                               !p.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))];
+
+        if (xmlFiles.Count == 0)
+        {
+            return Result.Err<string, string>($"No .csproj or Directory.Build.props files found under '{dir}'.");
+        }
+
+        string combined = string.Join('\n', xmlFiles.Select(File.ReadAllText));
+        bool hasNullable = combined.Contains("<Nullable>enable</Nullable>", StringComparison.OrdinalIgnoreCase);
+        bool hasTreatWarnings = combined.Contains("<TreatWarningsAsErrors>true</TreatWarningsAsErrors>", StringComparison.OrdinalIgnoreCase);
+        bool hasAnalysisLevel = combined.Contains("<AnalysisLevel>", StringComparison.OrdinalIgnoreCase);
+        bool hasFerrous = combined.Contains("Ferrous", StringComparison.Ordinal);
+
+        var sb = new StringBuilder();
+        sb.AppendLine(CultureInfo.InvariantCulture, $"Ferrous Audit ({xmlFiles.Count} project/props files scanned):");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"  [{(hasNullable ? "PASS" : "FAIL")}] Nullable reference types enabled (<Nullable>enable</Nullable>)");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"  [{(hasTreatWarnings ? "PASS" : "FAIL")}] Warnings treated as errors (<TreatWarningsAsErrors>true</TreatWarningsAsErrors>)");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"  [{(hasAnalysisLevel ? "PASS" : "WARN")}] Roslyn AnalysisLevel configured");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"  [{(hasFerrous ? "PASS" : "WARN")}] Ferrous package referenced");
+
+        if (!hasNullable || !hasTreatWarnings)
+        {
+            return Result.Err<string, string>(sb.ToString().TrimEnd());
+        }
+
+        return Result.Ok<string, string>(sb.ToString().TrimEnd());
+    }
+
+    private static Result<List<string>, string> CollectCSharpFiles(string path)
+    {
+        if (File.Exists(path))
+        {
+            return Result.Ok<List<string>, string>([path]);
+        }
+
+        if (Directory.Exists(path))
+        {
+            List<string> files = [.. Directory.EnumerateFiles(path, "*.cs", SearchOption.AllDirectories)
+                .Where(static p => !p.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal) &&
+                                   !p.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))];
+
+            return files.Count > 0
+                ? Result.Ok<List<string>, string>(files)
+                : Result.Err<List<string>, string>($"No .cs files found under '{path}'.");
+        }
+
+        return Result.Err<List<string>, string>($"Path '{path}' does not exist.");
+    }
+
+    private static string? GetOptionValue(string[] args, string optionName)
+    {
+        for (int i = 0; i < args.Length - 1; i++)
+        {
+            if (args[i].Equals(optionName, StringComparison.OrdinalIgnoreCase))
+            {
+                return args[i + 1];
+            }
+        }
+
+        return null;
+    }
+
+    private static bool TryGetTypestateAttribute(TypeDeclarationSyntax typeDecl, out bool isInitial)
+    {
+        foreach (AttributeListSyntax list in typeDecl.AttributeLists)
+        {
+            foreach (AttributeSyntax attr in list.Attributes)
+            {
+                string name = attr.Name.ToString();
+                if (name is "Typestate" or "TypestateAttribute" or "Ferrous.Typestate" or "Ferrous.TypestateAttribute")
+                {
+                    isInitial = false;
+                    if (attr.ArgumentList is not null)
+                    {
+                        foreach (AttributeArgumentSyntax arg in attr.ArgumentList.Arguments)
+                        {
+                            if (arg.NameEquals?.Name.Identifier.ValueText == "IsInitial" &&
+                                arg.Expression.ToString() == "true")
+                            {
+                                isInitial = true;
+                            }
+                        }
+                    }
+
+                    return true;
+                }
+            }
+        }
+
+        isInitial = false;
+        return false;
+    }
+
+    private static bool HasAttributeNamed(SyntaxList<AttributeListSyntax> lists, string shortName)
+    {
+        foreach (AttributeListSyntax list in lists)
+        {
+            foreach (AttributeSyntax attr in list.Attributes)
+            {
+                string name = attr.Name.ToString();
+                if (name == shortName ||
+                    name == shortName + "Attribute" ||
+                    name == "Ferrous." + shortName ||
+                    name == "Ferrous." + shortName + "Attribute")
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+}

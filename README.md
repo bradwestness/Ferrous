@@ -30,6 +30,8 @@ Or pick individual packages a la carte:
 | **`Ferrous.Ownership`** | Analyzer | CFG-based Roslyn analyzer (`FE0200`/`FE0201`) enforcing move semantics (`[Consuming]` / `[ConsumesSelf]`) |
 | **`Ferrous.States`** | Analyzer | Typestate protocol verifier (`FE0300`/`FE0301`/`FE0302`) for linear state machines (`[Typestate]`) |
 | **`Ferrous.CodeFixes`** | Code Fixes | Roslyn IDE quick-fixes for `FE0001` (`_ = ...`) and `FE0301` (`[ConsumesSelf]`) |
+| **`Ferrous.Pedantic`** | Analyzer | Clippy-style pedantic lints (`FE0400`–`FE0404`) + `<FerrousPedantic>true</FerrousPedantic>` strict preset |
+| **`Ferrous.Tool`** | CLI Tool | `dotnet fe` global/local tool (`expand`, `graph`, `init [--strict]`, `audit`) |
 
 ## Quick Examples
 

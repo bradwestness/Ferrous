@@ -20,5 +20,6 @@
     <ProjectReference Include="..\Ferrous.Ownership\Ferrous.Ownership.csproj" PrivateAssets="none" />
     <ProjectReference Include="..\Ferrous.States\Ferrous.States.csproj" PrivateAssets="none" />
     <ProjectReference Include="..\Ferrous.CodeFixes\Ferrous.CodeFixes.csproj" PrivateAssets="none" />
+    <ProjectReference Include="..\Ferrous.Pedantic\Ferrous.Pedantic.csproj" PrivateAssets="none" />
   </ItemGroup>
 </Project>

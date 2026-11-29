@@ -12,6 +12,8 @@
     <Project Path="src/Ferrous.Ownership/Ferrous.Ownership.csproj" />
     <Project Path="src/Ferrous.States/Ferrous.States.csproj" />
     <Project Path="src/Ferrous.CodeFixes/Ferrous.CodeFixes.csproj" />
+    <Project Path="src/Ferrous.Pedantic/Ferrous.Pedantic.csproj" />
+    <Project Path="src/Ferrous.Tool/Ferrous.Tool.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Ferrous.Guard.Tests/Ferrous.Guard.Tests.csproj" />
@@ -20,5 +22,7 @@
     <Project Path="tests/Ferrous.Unions.Tests/Ferrous.Unions.Tests.csproj" />
     <Project Path="tests/Ferrous.Ownership.Tests/Ferrous.Ownership.Tests.csproj" />
     <Project Path="tests/Ferrous.States.Tests/Ferrous.States.Tests.csproj" />
+    <Project Path="tests/Ferrous.Pedantic.Tests/Ferrous.Pedantic.Tests.csproj" />
+    <Project Path="tests/Ferrous.Tool.Tests/Ferrous.Tool.Tests.csproj" />
   </Folder>
 </Solution>

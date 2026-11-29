@@ -13,4 +13,6 @@ Welcome to the **Ferrous** documentation!
 - [[MustUse Analyzer|MustUse-Analyzer]] — `FE0001` `[MustUse]` enforcement
 - [[Ownership Analyzer|Ownership-Analyzer]] — `FE0200`/`FE0201` CFG-based move semantics
 - [[Typestate Protocol|Typestate-Protocol]] — `FE0300`/`FE0301`/`FE0302` linear state machines
+- [[Pedantic Analyzers|Pedantic-Analyzers]] — `FE0400`–`FE0404` Clippy-style lints + `<FerrousPedantic>true</FerrousPedantic>`
+- [[CLI Tool|CLI-Tool]] — `dotnet fe` (`expand`, `graph`, `init`, `audit`)
 - [Roadmap](https://github.com/bradwestness/Ferrous/blob/main/ROADMAP.md) — Now / Next / Later roadmap

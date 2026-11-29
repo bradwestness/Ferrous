@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <IncludeSymbols>false</IncludeSymbols>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+    <Description>Clippy-style pedantic Roslyn analyzers for .NET (FE0400 exhaustive enums, FE0401 unwrap_used, FE0402 panic_in_result_fn, FE0403 capturing ScopeGuard closures, FE0404 uninitialized Result/Union default) plus &lt;FerrousPedantic&gt;true&lt;/FerrousPedantic&gt; preset.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ferrous.Core\Ferrous.Core.csproj" PrivateAssets="none" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
+    <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
+    <None Include="$(OutputPath)\$(AssemblyName).dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    <None Include="buildTransitive\Ferrous.Pedantic.props" Pack="true" PackagePath="buildTransitive" />
+    <None Include="buildTransitive\Ferrous.Pedantic.globalconfig" Pack="true" PackagePath="buildTransitive" />
+  </ItemGroup>
+</Project>

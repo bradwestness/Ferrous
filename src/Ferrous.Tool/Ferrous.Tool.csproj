@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>dotnet fe</ToolCommandName>
+    <IncludeSymbols>false</IncludeSymbols>
+    <IsAotCompatible>false</IsAotCompatible>
+    <IsTrimmable>false</IsTrimmable>
+    <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>false</EnableAotAnalyzer>
+    <Description>The `dotnet fe` CLI tool: expand [DiscriminatedUnion] generated code, visualize [Typestate] graphs as Mermaid diagrams, initialize .editorconfig rules, and audit repositories for Rust-strict .NET hygiene.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ferrous.Core\Ferrous.Core.csproj" />
+    <ProjectReference Include="..\Ferrous.Results\Ferrous.Results.csproj" />
+    <ProjectReference Include="..\Ferrous.Unions\Ferrous.Unions.csproj" />
+  </ItemGroup>
+</Project>

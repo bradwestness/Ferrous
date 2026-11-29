@@ -1,0 +1,5 @@
+<Project>
+  <ItemGroup Condition="'$(FerrousPedantic)' == 'true'">
+    <GlobalAnalyzerConfigFiles Include="$(MSBuildThisFileDirectory)Ferrous.Pedantic.globalconfig" />
+  </ItemGroup>
+</Project>

@@ -16,18 +16,18 @@
 
 ## Next (1.1 – 1.2 — Deeper Ergonomics, CLI Tooling & Interop)
 
-- **`Ferrous.Tool` (`dotnet fe` .NET CLI Tool):**
-  - `dotnet fe expand [TypeName]` — `cargo expand`-style terminal viewer for Roslyn source-generated `.g.cs` output (`[DiscriminatedUnion]` and other generators) without manual `EmitCompilerGeneratedFiles` hunting.
-  - `dotnet fe graph` — scans a solution for `[Typestate]` / `[ConsumesSelf]` state machines, emits Mermaid `stateDiagram-v2` (or ASCII/DOT) graphs, and flags unreachable or dead-end states across assemblies.
-  - `dotnet fe init [--strict]` — one-command onboarding that installs `Ferrous` and configures `.editorconfig` severities for `FE*` diagnostics (`--strict` elevates warnings to errors).
-  - `dotnet fe audit` — Cargo-style single-command health check combining `FE*` diagnostics, `Nullable` / `TreatWarningsAsErrors` hygiene, vulnerable NuGet package checks, and optional license allowlists.
-- **Clippy-Style Pedantic Analyzer Suite (`Ferrous.Pedantic` / `FE0400`–`FE0404`):**
-  - `FE0400` (`exhaustive_enums`): Compile-time exhaustiveness checking on C# `enum` `switch` expressions/statements (including optional `[Exhaustive]` enums).
-  - `FE0401` (`clippy::unwrap_used` / `expect_used`): Flags `.Unwrap()`, `.UnwrapErr()`, `.Expect()`, and `.ExpectErr()` on `Result<T, TError>` / `Option<T>` in production code.
+- [x] **`Ferrous.Tool` (`dotnet fe` .NET CLI Tool):**
+  - `dotnet fe expand [TypeName]` — `cargo expand`-style terminal viewer for Roslyn source-generated `.g.cs` output (`[DiscriminatedUnion]`) without manual `EmitCompilerGeneratedFiles` hunting.
+  - `dotnet fe graph` — scans C# sources for `[Typestate]` / `[ConsumesSelf]` state machines, emits Mermaid `stateDiagram-v2` (or text) graphs, and flags unreachable states.
+  - `dotnet fe init [--strict]` — one-command `.editorconfig` setup for `FE*` diagnostics (`--strict` elevates warnings to errors).
+  - `dotnet fe audit` — Cargo-style hygiene audit (`Nullable`, `TreatWarningsAsErrors`, `AnalysisLevel`, `Ferrous`).
+- [x] **Clippy-Style Pedantic Analyzer Suite (`Ferrous.Pedantic` / `FE0400`–`FE0404`):**
+  - `FE0400` (`exhaustive_enums`): Compile-time exhaustiveness checking on C# `enum` `switch` expressions/statements (including `[Exhaustive]` enums).
+  - `FE0401` (`clippy::unwrap_used` / `expect_used`): Flags `.Unwrap()`, `.UnwrapErr()`, `.Expect()`, and `.ExpectErr()` on `Result<T, TError>` / `Option<T>`.
   - `FE0402` (`clippy::panic_in_result_fn`): Flags `throw` statements/expressions inside `[NoThrow]` or `Result<T, TError>`-returning methods.
   - `FE0403` (zero-alloc closure lint): Flags capturing lambdas in `ScopeGuard.Defer(() => ...)`, recommending `ScopeGuard.Defer(state, static s => ...)`.
   - `FE0404` (uninitialized struct guard): Catches `default` or parameterless `new()` of `Result<T, TError>` and `[DiscriminatedUnion]` structs at compile time.
-  - Optional `<FerrousPedantic>true</FerrousPedantic>` MSBuild/globalconfig preset elevating `FE*` diagnostics to Rust-strict severities in one property.
+  - `<FerrousPedantic>true</FerrousPedantic>` MSBuild/globalconfig preset elevating `FE*` diagnostics to Rust-strict severities in one property.
 - **Async & LINQ Combinators for `Ferrous.Results`:**
   - `MapAsync`, `AndThenAsync`, `OrElseAsync`, `MatchAsync` extensions on `Task<Result<T, TError>>` / `ValueTask<Result<T, TError>>`.
   - Optional LINQ query comprehension (`Select` / `SelectMany`) for ergonomic `?`-style error propagation chains.

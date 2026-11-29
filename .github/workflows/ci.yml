@@ -54,6 +54,8 @@ jobs:
               "Ferrous.Unions": 90.0,
               "Ferrous.Ownership": 90.0,
               "Ferrous.States": 90.0,
+              "Ferrous.Pedantic": 90.0,
+              "Ferrous.Tool": 90.0,
           }
           best = {}
           for f in glob.glob("./TestResults/coverage/**/coverage.cobertura.xml", recursive=True):
@@ -86,6 +88,8 @@ jobs:
           dotnet pack src/Ferrous.Ownership/Ferrous.Ownership.csproj --configuration Release --no-build --output ./artifacts
           dotnet pack src/Ferrous.States/Ferrous.States.csproj --configuration Release --no-build --output ./artifacts
           dotnet pack src/Ferrous.CodeFixes/Ferrous.CodeFixes.csproj --configuration Release --no-build --output ./artifacts
+          dotnet pack src/Ferrous.Pedantic/Ferrous.Pedantic.csproj --configuration Release --no-build --output ./artifacts
+          dotnet pack src/Ferrous.Tool/Ferrous.Tool.csproj --configuration Release --no-build --output ./artifacts
           dotnet pack src/Ferrous/Ferrous.csproj --configuration Release --no-build --output ./artifacts
 
       - name: Transitive Metapackage Smoke Test

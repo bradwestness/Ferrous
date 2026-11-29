@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `Ferrous.Core`: added `[Exhaustive]` and `[NoThrow]` attributes.
+- `Ferrous.Pedantic`: Clippy-style pedantic Roslyn analyzer suite (`FE0400` exhaustive enums, `FE0401` unwrap/expect used, `FE0402` throw in Result/NoThrow, `FE0403` capturing `ScopeGuard.Defer` closure, `FE0404` uninitialized `Result`/union `default`) plus `<FerrousPedantic>true</FerrousPedantic>` MSBuild preset, bundled in the `Ferrous` metapackage.
+- `Ferrous.Tool`: `dotnet fe` .NET CLI tool (`expand`, `graph`, `init [--strict]`, `audit`).
+
 ## [1.0.2] - 2026-11-29
 
 ### Added
