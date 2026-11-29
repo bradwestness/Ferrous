@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-11-29
+
 ### Added
 - `Ferrous.CodeFixes`: Roslyn IDE `CodeFixProvider`s for `FE0001` (`MustUseCodeFixProvider` inserting explicit `_ = ...` discards) and `FE0301` (`TypestateCodeFixProvider` adding `[ConsumesSelf]`), packaged in a dedicated assembly per Roslyn `RS1038`.
 - `BenchmarkDotNet` suite (`benchmarks/Ferrous.Benchmarks`) verifying zero-allocation guarantees for `ScopeGuard<TState>`, `Result<T, TError>`, and `[DiscriminatedUnion]`.
@@ -54,7 +56,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `Ferrous`: top-level NuGet metapackage bundling all `Ferrous.*` packages.
 - Multi-targeting for `net10.0` and `net11.0` (plus `netstandard2.0` for `Ferrous.Core`), NativeAOT/trimming compatibility, strict `.editorconfig`, CI with 90% coverage floor, Wiki auto-publishing, and NuGet OIDC Trusted Publishing release workflow.
 
-[Unreleased]: https://github.com/bradwestness/Ferrous/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/bradwestness/Ferrous/compare/v1.0.2...HEAD
+[1.0.2]: https://github.com/bradwestness/Ferrous/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/bradwestness/Ferrous/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/bradwestness/Ferrous/compare/v0.2.0...v1.0.0
 [0.2.0]: https://github.com/bradwestness/Ferrous/compare/v0.1.0...v0.2.0
