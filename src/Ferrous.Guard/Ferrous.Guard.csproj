@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <Description>Zero-allocation stack-allocated RAII scope guards for .NET (Rust drop/defer pattern).</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Ferrous.Core\Ferrous.Core.csproj" />
+  </ItemGroup>
+</Project>

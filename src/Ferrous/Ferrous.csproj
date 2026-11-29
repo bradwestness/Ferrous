@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <IncludeSymbols>false</IncludeSymbols>
+    <SuppressDependenciesWhenPacking>false</SuppressDependenciesWhenPacking>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+    <Description>Metapackage bundling all Ferrous runtime libraries, source generators, and Roslyn analyzers.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Runtime & shared contract packages -->
+    <ProjectReference Include="..\Ferrous.Core\Ferrous.Core.csproj" PrivateAssets="none" />
+    <ProjectReference Include="..\Ferrous.Guard\Ferrous.Guard.csproj" PrivateAssets="none" />
+    <ProjectReference Include="..\Ferrous.Results\Ferrous.Results.csproj" PrivateAssets="none" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Ferrous/Ferrous.csproj" />
+    <Project Path="src/Ferrous.Core/Ferrous.Core.csproj" />
+    <Project Path="src/Ferrous.Guard/Ferrous.Guard.csproj" />
+    <Project Path="src/Ferrous.Results/Ferrous.Results.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Ferrous.Guard.Tests/Ferrous.Guard.Tests.csproj" />
+    <Project Path="tests/Ferrous.Results.Tests/Ferrous.Results.Tests.csproj" />
+  </Folder>
+</Solution>

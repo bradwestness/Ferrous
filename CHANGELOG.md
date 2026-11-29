@@ -1,0 +1,18 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+- Initial Phase 1 foundation:
+  - `Ferrous.Core`: shared attributes (`[MustUse]`, `[DiscriminatedUnion]`, `[Consuming]`, `[ConsumesSelf]`).
+  - `Ferrous.Guard`: stack-allocated `ref struct` scope guards (`ScopeGuard`, `ScopeGuard<TState>`) with `Defer`, `Dismiss`, and idempotent `Dispose`.
+  - `Ferrous.Results`: allocation-free `readonly struct` `Result<T, TError>` (with uninitialized `default` protection) and `Option<T>` with full combinator suites.
+  - `Ferrous`: top-level NuGet metapackage bundling all `Ferrous.*` packages.
+- Multi-targeting for `net10.0` and `net11.0` (plus `netstandard2.0` for `Ferrous.Core`), NativeAOT/trimming compatibility, strict `.editorconfig`, CI with 90% coverage floor, Wiki auto-publishing, and NuGet OIDC Trusted Publishing release workflow.
+
+[Unreleased]: https://github.com/bradwestness/Ferrous/commits/main

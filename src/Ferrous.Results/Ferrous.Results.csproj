@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <Description>Allocation-free Result&lt;T, TError&gt; and Option&lt;T&gt; structs inspired by Rust.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Ferrous.Core\Ferrous.Core.csproj" />
+  </ItemGroup>
+</Project>
