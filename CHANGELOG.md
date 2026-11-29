@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-11-29
+
 ### Added
 - Initial Phase 1 foundation:
   - `Ferrous.Core`: shared attributes (`[MustUse]`, `[DiscriminatedUnion]`, `[Consuming]`, `[ConsumesSelf]`).
@@ -15,4 +17,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `Ferrous`: top-level NuGet metapackage bundling all `Ferrous.*` packages.
 - Multi-targeting for `net10.0` and `net11.0` (plus `netstandard2.0` for `Ferrous.Core`), NativeAOT/trimming compatibility, strict `.editorconfig`, CI with 90% coverage floor, Wiki auto-publishing, and NuGet OIDC Trusted Publishing release workflow.
 
-[Unreleased]: https://github.com/bradwestness/Ferrous/commits/main
+[Unreleased]: https://github.com/bradwestness/Ferrous/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/bradwestness/Ferrous/releases/tag/v0.1.0
