@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/Ferrous.Benchmarks/Ferrous.Benchmarks.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/Ferrous/Ferrous.csproj" />
     <Project Path="src/Ferrous.Core/Ferrous.Core.csproj" />
@@ -8,6 +11,7 @@
     <Project Path="src/Ferrous.Unions/Ferrous.Unions.csproj" />
     <Project Path="src/Ferrous.Ownership/Ferrous.Ownership.csproj" />
     <Project Path="src/Ferrous.States/Ferrous.States.csproj" />
+    <Project Path="src/Ferrous.CodeFixes/Ferrous.CodeFixes.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Ferrous.Guard.Tests/Ferrous.Guard.Tests.csproj" />

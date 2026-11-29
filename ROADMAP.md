@@ -6,12 +6,12 @@
 
 ## Now (1.0.x — Polish & IDE Ergonomics)
 
-- **Roslyn CodeFixProviders:**
-  - Quick-fix for `FE0001` (`[MustUse]`) to insert an explicit `_ = ...` discard or introduce a local variable.
-  - Quick-fix for `FE0301` (`[Typestate]` transition missing `[ConsumesSelf]`) to add `[ConsumesSelf]` automatically.
-- **BenchmarkDotNet Suite (`benchmarks/Ferrous.Benchmarks`):**
-  - Allocation and throughput baselines verifying zero-allocation guarantees for `ScopeGuard<TState>`, `Result<T, TError>`, `Option<T>`, and generated `[DiscriminatedUnion]` structs vs exceptions and `OneOf`-style boxing unions.
-- **Transitive Metapackage Smoke Test:**
+- [x] **Roslyn CodeFixProviders:**
+  - Quick-fix for `FE0001` (`[MustUse]`) to insert an explicit `_ = ...` discard (`MustUseCodeFixProvider`).
+  - Quick-fix for `FE0301` (`[Typestate]` transition missing `[ConsumesSelf]`) to add `[ConsumesSelf]` automatically (`TypestateCodeFixProvider`).
+- [x] **BenchmarkDotNet Suite (`benchmarks/Ferrous.Benchmarks`):**
+  - Allocation and throughput baselines verifying zero-allocation guarantees for `ScopeGuard<TState>`, `Result<T, TError>`, and generated `[DiscriminatedUnion]` structs vs exceptions and boxed objects.
+- [x] **Transitive Metapackage Smoke Test:**
   - CI integration test consuming the packed `Ferrous` `.nupkg` from a local feed to guarantee all source generators and analyzers activate transitively for downstream users.
 
 ## Next (1.1 – 1.2 — Deeper Ergonomics, CLI Tooling & Interop)

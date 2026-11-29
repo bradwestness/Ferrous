@@ -8,6 +8,7 @@
   <ItemGroup>
     <PackageReference Include="coverlet.collector" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
@@ -15,6 +16,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Ferrous.Annotations\Ferrous.Annotations.csproj" />
+    <ProjectReference Include="..\..\src\Ferrous.CodeFixes\Ferrous.CodeFixes.csproj" />
     <ProjectReference Include="..\..\src\Ferrous.Core\Ferrous.Core.csproj" />
     <ProjectReference Include="..\..\src\Ferrous.Guard\Ferrous.Guard.csproj" />
     <ProjectReference Include="..\..\src\Ferrous.Results\Ferrous.Results.csproj" />

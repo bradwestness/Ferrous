@@ -85,4 +85,100 @@ jobs:
           dotnet pack src/Ferrous.Unions/Ferrous.Unions.csproj --configuration Release --no-build --output ./artifacts
           dotnet pack src/Ferrous.Ownership/Ferrous.Ownership.csproj --configuration Release --no-build --output ./artifacts
           dotnet pack src/Ferrous.States/Ferrous.States.csproj --configuration Release --no-build --output ./artifacts
+          dotnet pack src/Ferrous.CodeFixes/Ferrous.CodeFixes.csproj --configuration Release --no-build --output ./artifacts
           dotnet pack src/Ferrous/Ferrous.csproj --configuration Release --no-build --output ./artifacts
+
+      - name: Transitive Metapackage Smoke Test
+        shell: bash
+        run: |
+          SMOKE_DIR="$(mktemp -d)"
+          ARTIFACTS_DIR="$(pwd)/artifacts"
+          PKG_VER="$(ls "$ARTIFACTS_DIR"/Ferrous.[0-9]*.nupkg | head -n 1 | sed -E 's/.*Ferrous\.(.+)\.nupkg/\1/')"
+          echo "Testing transitive Ferrous metapackage version: $PKG_VER"
+
+          cat > "$SMOKE_DIR/nuget.config" << EOF
+          <?xml version="1.0" encoding="utf-8"?>
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="local" value="$ARTIFACTS_DIR" />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+            </packageSources>
+          </configuration>
+          EOF
+
+          cat > "$SMOKE_DIR/Smoke.csproj" << EOF
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup>
+              <OutputType>Exe</OutputType>
+              <TargetFramework>net10.0</TargetFramework>
+              <Nullable>enable</Nullable>
+              <ImplicitUsings>enable</ImplicitUsings>
+            </PropertyGroup>
+            <ItemGroup>
+              <PackageReference Include="Ferrous" Version="$PKG_VER" />
+            </ItemGroup>
+          </Project>
+          EOF
+
+          cat > "$SMOKE_DIR/Program.cs" << 'EOF'
+          using Ferrous;
+          using Ferrous.Guard;
+          using Ferrous.Results;
+
+          int disposed = 0;
+          {
+              using var guard = ScopeGuard.Defer(0, static _ => { });
+              disposed++;
+          }
+
+          Result<int, string> res = Result.Ok<int, string>(42);
+          int val = res.Match(static x => x, static _ => 0);
+
+          SmokeShape shape = SmokeShape.Circle(2.0);
+          double area = shape.Match(static r => r * r, static () => 0.0);
+          Console.WriteLine($"OK:{disposed}:{val}:{area}");
+
+          [DiscriminatedUnion]
+          public readonly partial struct SmokeShape
+          {
+              public static partial SmokeShape Circle(double r);
+              public static partial SmokeShape Empty();
+          }
+          EOF
+
+          dotnet run --project "$SMOKE_DIR/Smoke.csproj" --packages "$SMOKE_DIR/packages" | grep -q "OK:1:42:4"
+
+          # Verify analyzers fire transitively (FE0001, FE0200, FE0300)
+          cat > "$SMOKE_DIR/Bad.cs" << 'EOF'
+          using Ferrous;
+          using Ferrous.Results;
+
+          [Typestate(IsInitial = true)]
+          public sealed class Draft
+          {
+              [ConsumesSelf]
+              public Published Publish() => new Published();
+          }
+
+          [Typestate]
+          public sealed class Published { }
+
+          public static class BadChecks
+          {
+              public static void TriggerAll()
+              {
+                  Result.Ok<int, string>(1); // FE0001
+                  var d = new Draft();
+                  _ = d.Publish();
+                  _ = d.ToString();          // FE0200
+                  _ = new Published();       // FE0300
+              }
+          }
+          EOF
+
+          BUILD_OUT="$(dotnet build "$SMOKE_DIR/Smoke.csproj" --no-restore 2>&1 || true)"
+          echo "$BUILD_OUT" | grep -q "FE0001"
+          echo "$BUILD_OUT" | grep -q "FE0200"
+          echo "$BUILD_OUT" | grep -q "FE0300"
+          echo "Transitive metapackage smoke test passed (Unions + FE0001 + FE0200 + FE0300)."

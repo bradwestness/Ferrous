@@ -29,6 +29,7 @@ Or pick individual packages a la carte:
 | **`Ferrous.Annotations`** | Analyzer | Roslyn analyzer (`FE0001`) enforcing `[MustUse]` on methods, constructors, types, and awaited tasks |
 | **`Ferrous.Ownership`** | Analyzer | CFG-based Roslyn analyzer (`FE0200`/`FE0201`) enforcing move semantics (`[Consuming]` / `[ConsumesSelf]`) |
 | **`Ferrous.States`** | Analyzer | Typestate protocol verifier (`FE0300`/`FE0301`/`FE0302`) for linear state machines (`[Typestate]`) |
+| **`Ferrous.CodeFixes`** | Code Fixes | Roslyn IDE quick-fixes for `FE0001` (`_ = ...`) and `FE0301` (`[ConsumesSelf]`) |
 
 ## Quick Examples
 
