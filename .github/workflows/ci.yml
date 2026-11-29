@@ -40,6 +40,9 @@ jobs:
       - name: Unit Tests
         run: dotnet test --configuration Release --no-build --verbosity normal
 
+      - name: Dogfood CLI Audit
+        run: dotnet run --project src/Ferrous.Tool/Ferrous.Tool.csproj --configuration Release --no-build -f net10.0 -- audit .
+
       - name: Enforce Coverage Floor (>= 90% Lines per Package)
         shell: bash
         run: |

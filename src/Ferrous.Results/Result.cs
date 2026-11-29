@@ -157,6 +157,7 @@ public readonly struct Result<T, TError> : IEquatable<Result<T, TError>>
     /// <summary>
     /// Maps a <see cref="Result{T, TError}"/> to <see cref="Result{TResult, TError}"/> by applying <paramref name="selector"/> to an <c>Ok</c> value.
     /// </summary>
+    [SuppressMessage("Usage", "FE0402", Justification = "Throws only on illegal default-initialized Result<T, TError> sentinel state.")]
     public Result<TResult, TError> Map<TResult>(Func<T, TResult> selector)
     {
         ArgumentNullException.ThrowIfNull(selector);
@@ -171,6 +172,7 @@ public readonly struct Result<T, TError> : IEquatable<Result<T, TError>>
     /// <summary>
     /// Maps a <see cref="Result{T, TError}"/> to <see cref="Result{T, TNewError}"/> by applying <paramref name="selector"/> to an <c>Err</c> value.
     /// </summary>
+    [SuppressMessage("Usage", "FE0402", Justification = "Throws only on illegal default-initialized Result<T, TError> sentinel state.")]
     public Result<T, TNewError> MapErr<TNewError>(Func<TError, TNewError> selector)
     {
         ArgumentNullException.ThrowIfNull(selector);
@@ -185,6 +187,7 @@ public readonly struct Result<T, TError> : IEquatable<Result<T, TError>>
     /// <summary>
     /// Calls <paramref name="binder"/> if the result is <c>Ok</c>; otherwise propagates the <c>Err</c> value.
     /// </summary>
+    [SuppressMessage("Usage", "FE0402", Justification = "Throws only on illegal default-initialized Result<T, TError> sentinel state.")]
     public Result<TResult, TError> AndThen<TResult>(Func<T, Result<TResult, TError>> binder)
     {
         ArgumentNullException.ThrowIfNull(binder);
@@ -199,6 +202,7 @@ public readonly struct Result<T, TError> : IEquatable<Result<T, TError>>
     /// <summary>
     /// Calls <paramref name="recovery"/> if the result is <c>Err</c>; otherwise propagates the <c>Ok</c> value.
     /// </summary>
+    [SuppressMessage("Usage", "FE0402", Justification = "Throws only on illegal default-initialized Result<T, TError> sentinel state.")]
     public Result<T, TNewError> OrElse<TNewError>(Func<TError, Result<T, TNewError>> recovery)
     {
         ArgumentNullException.ThrowIfNull(recovery);
