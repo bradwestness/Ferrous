@@ -21,9 +21,13 @@
   - `dotnet fe graph` — scans a solution for `[Typestate]` / `[ConsumesSelf]` state machines, emits Mermaid `stateDiagram-v2` (or ASCII/DOT) graphs, and flags unreachable or dead-end states across assemblies.
   - `dotnet fe init [--strict]` — one-command onboarding that installs `Ferrous` and configures `.editorconfig` severities for `FE*` diagnostics (`--strict` elevates warnings to errors).
   - `dotnet fe audit` — Cargo-style single-command health check combining `FE*` diagnostics, `Nullable` / `TreatWarningsAsErrors` hygiene, vulnerable NuGet package checks, and optional license allowlists.
-- **Additional Compile-Time Analyzers:**
-  - **`[Exhaustive]` Enum `switch` Analyzer (`FE0400`):** Compile-time exhaustiveness checking on C# `enum` `switch` expressions/statements without requiring a `_ =>` discard.
-  - **`[NoThrow]` Analyzer:** Flags `throw` statements or unguarded throwing calls inside `[NoThrow]` / `Result<T, TError>`-returning methods to keep error paths explicit.
+- **Clippy-Style Pedantic Analyzer Suite (`Ferrous.Pedantic` / `FE0400`–`FE0404`):**
+  - `FE0400` (`exhaustive_enums`): Compile-time exhaustiveness checking on C# `enum` `switch` expressions/statements (including optional `[Exhaustive]` enums).
+  - `FE0401` (`clippy::unwrap_used` / `expect_used`): Flags `.Unwrap()`, `.UnwrapErr()`, `.Expect()`, and `.ExpectErr()` on `Result<T, TError>` / `Option<T>` in production code.
+  - `FE0402` (`clippy::panic_in_result_fn`): Flags `throw` statements/expressions inside `[NoThrow]` or `Result<T, TError>`-returning methods.
+  - `FE0403` (zero-alloc closure lint): Flags capturing lambdas in `ScopeGuard.Defer(() => ...)`, recommending `ScopeGuard.Defer(state, static s => ...)`.
+  - `FE0404` (uninitialized struct guard): Catches `default` or parameterless `new()` of `Result<T, TError>` and `[DiscriminatedUnion]` structs at compile time.
+  - Optional `<FerrousPedantic>true</FerrousPedantic>` MSBuild/globalconfig preset elevating `FE*` diagnostics to Rust-strict severities in one property.
 - **Async & LINQ Combinators for `Ferrous.Results`:**
   - `MapAsync`, `AndThenAsync`, `OrElseAsync`, `MatchAsync` extensions on `Task<Result<T, TError>>` / `ValueTask<Result<T, TError>>`.
   - Optional LINQ query comprehension (`Select` / `SelectMany`) for ergonomic `?`-style error propagation chains.
