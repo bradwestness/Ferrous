@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -34,7 +35,12 @@ public sealed class OwnershipAnalyzerTests
 
         ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(code);
 
-        Assert.Single(diagnostics, d => d.Id == OwnershipAnalyzer.UseAfterMoveDiagnosticId);
+        Diagnostic diag = Assert.Single(diagnostics, d => d.Id == OwnershipAnalyzer.UseAfterMoveDiagnosticId);
+        string msg = diag.GetMessage(CultureInfo.InvariantCulture);
+        Assert.Contains("value moved into 'Send()' at line", msg, StringComparison.Ordinal);
+        Assert.Contains("help:", msg, StringComparison.Ordinal);
+        Assert.Single(diag.AdditionalLocations);
+        Assert.Equal("https://github.com/bradwestness/Ferrous/wiki/Ownership-Analyzer", diag.Descriptor.HelpLinkUri);
     }
 
     [Fact]
@@ -67,7 +73,12 @@ public sealed class OwnershipAnalyzerTests
 
         ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(code);
 
-        Assert.Single(diagnostics, d => d.Id == OwnershipAnalyzer.UseAfterMoveDiagnosticId);
+        Diagnostic diag = Assert.Single(diagnostics, d => d.Id == OwnershipAnalyzer.UseAfterMoveDiagnosticId);
+        string msg = diag.GetMessage(CultureInfo.InvariantCulture);
+        Assert.Contains("value moved into 'Publish()' at line", msg, StringComparison.Ordinal);
+        Assert.Contains("help:", msg, StringComparison.Ordinal);
+        Assert.Single(diag.AdditionalLocations);
+        Assert.Equal("https://github.com/bradwestness/Ferrous/wiki/Ownership-Analyzer", diag.Descriptor.HelpLinkUri);
     }
 
     [Fact]
@@ -97,7 +108,11 @@ public sealed class OwnershipAnalyzerTests
 
         ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(code);
 
-        Assert.Single(diagnostics, d => d.Id == OwnershipAnalyzer.UseAfterPossibleMoveDiagnosticId);
+        Diagnostic diag = Assert.Single(diagnostics, d => d.Id == OwnershipAnalyzer.UseAfterPossibleMoveDiagnosticId);
+        string msg = diag.GetMessage(CultureInfo.InvariantCulture);
+        Assert.Contains("value may have been moved into 'Consume()' at line", msg, StringComparison.Ordinal);
+        Assert.Contains("help:", msg, StringComparison.Ordinal);
+        Assert.Single(diag.AdditionalLocations);
     }
 
     [Fact]
@@ -125,7 +140,11 @@ public sealed class OwnershipAnalyzerTests
 
         ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(code);
 
-        Assert.Single(diagnostics, d => d.Id == OwnershipAnalyzer.UseAfterPossibleMoveDiagnosticId);
+        Diagnostic diag = Assert.Single(diagnostics, d => d.Id == OwnershipAnalyzer.UseAfterPossibleMoveDiagnosticId);
+        string msg = diag.GetMessage(CultureInfo.InvariantCulture);
+        Assert.Contains("value may have been moved into 'Close()' at line", msg, StringComparison.Ordinal);
+        Assert.Contains("help:", msg, StringComparison.Ordinal);
+        Assert.Single(diag.AdditionalLocations);
     }
 
     [Fact]
@@ -182,7 +201,12 @@ public sealed class OwnershipAnalyzerTests
 
         ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(code);
 
-        Assert.Single(diagnostics, d => d.Id == OwnershipAnalyzer.UseAfterMoveDiagnosticId);
+        Diagnostic diag = Assert.Single(diagnostics, d => d.Id == OwnershipAnalyzer.UseAfterMoveDiagnosticId);
+        string msg = diag.GetMessage(CultureInfo.InvariantCulture);
+        Assert.Contains("value moved into 'new Vault(...)' at line", msg, StringComparison.Ordinal);
+        Assert.Contains("help:", msg, StringComparison.Ordinal);
+        Assert.Single(diag.AdditionalLocations);
+        Assert.Equal("https://github.com/bradwestness/Ferrous/wiki/Ownership-Analyzer", diag.Descriptor.HelpLinkUri);
     }
 
     private static async Task<ImmutableArray<Diagnostic>> AnalyzeAsync(string source)

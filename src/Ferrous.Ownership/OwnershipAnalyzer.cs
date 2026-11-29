@@ -25,28 +25,30 @@ public sealed class OwnershipAnalyzer : DiagnosticAnalyzer
 
     private const string ConsumingAttributeName = "Ferrous.ConsumingAttribute";
     private const string ConsumesSelfAttributeName = "Ferrous.ConsumesSelfAttribute";
+    private const string HelpLinkUri = "https://github.com/bradwestness/Ferrous/wiki/Ownership-Analyzer";
 
     private static readonly DiagnosticDescriptor UseAfterMoveRule = new(
         id: UseAfterMoveDiagnosticId,
         title: "Use of moved value",
-        messageFormat: "Value '{0}' was already consumed and cannot be used again",
+        messageFormat: "use of moved value '{0}': {1}; help: reassign '{0}' before reusing it, or avoid consuming it",
         category: "Usage",
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "A variable passed to a [Consuming] parameter or used as the receiver of a [ConsumesSelf] method cannot be read, mutated, or consumed again unless reassigned.");
+        description: "A variable passed to a [Consuming] parameter or used as the receiver of a [ConsumesSelf] method cannot be read, mutated, or consumed again unless reassigned.",
+        helpLinkUri: HelpLinkUri);
 
     private static readonly DiagnosticDescriptor UseAfterPossibleMoveRule = new(
         id: UseAfterPossibleMoveDiagnosticId,
         title: "Use of possibly moved value",
-        messageFormat: "Value '{0}' may have been consumed on another branch or loop iteration",
+        messageFormat: "use of possibly moved value '{0}': {1}; help: ensure '{0}' is definitely reassigned before use",
         category: "Usage",
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "A variable that may have been consumed on a conditional branch or prior loop iteration cannot be used unless definitely reassigned.");
+        description: "A variable that may have been consumed on a conditional branch or prior loop iteration cannot be used unless definitely reassigned.",
+        helpLinkUri: HelpLinkUri);
 
     /// <inheritdoc />
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics
-        => [UseAfterMoveRule, UseAfterPossibleMoveRule];
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [UseAfterMoveRule, UseAfterPossibleMoveRule];
 
     /// <inheritdoc />
     public override void Initialize(AnalysisContext context)
@@ -111,14 +113,14 @@ public sealed class OwnershipAnalyzer : DiagnosticAnalyzer
         INamedTypeSymbol? consumesSelfAttr)
     {
         int blockCount = cfg.Blocks.Length;
-        var inStates = new Dictionary<ISymbol, MoveState>[blockCount];
-        var outStates = new Dictionary<ISymbol, MoveState>[blockCount];
+        var inStates = new Dictionary<ISymbol, MoveInfo>[blockCount];
+        var outStates = new Dictionary<ISymbol, MoveInfo>[blockCount];
         var predecessors = new List<int>[blockCount];
 
         for (int i = 0; i < blockCount; i++)
         {
-            inStates[i] = new Dictionary<ISymbol, MoveState>(SymbolEqualityComparer.Default);
-            outStates[i] = new Dictionary<ISymbol, MoveState>(SymbolEqualityComparer.Default);
+            inStates[i] = new Dictionary<ISymbol, MoveInfo>(SymbolEqualityComparer.Default);
+            outStates[i] = new Dictionary<ISymbol, MoveInfo>(SymbolEqualityComparer.Default);
             predecessors[i] = [];
         }
 
@@ -154,10 +156,10 @@ public sealed class OwnershipAnalyzer : DiagnosticAnalyzer
                     continue;
                 }
 
-                Dictionary<ISymbol, MoveState> merged = MergePredecessors(predecessors[i], outStates, cfg);
+                Dictionary<ISymbol, MoveInfo> merged = MergePredecessors(predecessors[i], outStates, cfg);
                 inStates[i] = merged;
 
-                var state = new Dictionary<ISymbol, MoveState>(merged, SymbolEqualityComparer.Default);
+                var state = new Dictionary<ISymbol, MoveInfo>(merged, SymbolEqualityComparer.Default);
                 SimulateBlock(cfg, block, state, report: false, context, consumingAttr, consumesSelfAttr, null);
 
                 if (!StatesEqual(outStates[i], state))
@@ -178,17 +180,17 @@ public sealed class OwnershipAnalyzer : DiagnosticAnalyzer
                 continue;
             }
 
-            var state = new Dictionary<ISymbol, MoveState>(inStates[i], SymbolEqualityComparer.Default);
+            var state = new Dictionary<ISymbol, MoveInfo>(inStates[i], SymbolEqualityComparer.Default);
             SimulateBlock(cfg, block, state, report: true, context, consumingAttr, consumesSelfAttr, reportedLocations);
         }
     }
 
-    private static Dictionary<ISymbol, MoveState> MergePredecessors(
+    private static Dictionary<ISymbol, MoveInfo> MergePredecessors(
         List<int> predOrdinals,
-        Dictionary<ISymbol, MoveState>[] outStates,
+        Dictionary<ISymbol, MoveInfo>[] outStates,
         ControlFlowGraph cfg)
     {
-        var result = new Dictionary<ISymbol, MoveState>(SymbolEqualityComparer.Default);
+        var result = new Dictionary<ISymbol, MoveInfo>(SymbolEqualityComparer.Default);
         var reachablePreds = new List<int>(predOrdinals.Count);
         foreach (int p in predOrdinals)
         {
@@ -214,14 +216,14 @@ public sealed class OwnershipAnalyzer : DiagnosticAnalyzer
 
         foreach (ISymbol sym in allSymbols)
         {
-            MoveState? combined = null;
+            MoveInfo? combined = null;
             foreach (int p in reachablePreds)
             {
-                MoveState predState = outStates[p].TryGetValue(sym, out MoveState s) ? s : MoveState.Live;
+                MoveInfo predState = outStates[p].TryGetValue(sym, out MoveInfo info) ? info : MoveInfo.Live;
                 combined = combined is null ? predState : Join(combined.Value, predState);
             }
 
-            if (combined is not null && combined.Value != MoveState.Live)
+            if (combined is not null && combined.Value.State != MoveState.Live)
             {
                 result[sym] = combined.Value;
             }
@@ -230,19 +232,24 @@ public sealed class OwnershipAnalyzer : DiagnosticAnalyzer
         return result;
     }
 
-    private static MoveState Join(MoveState a, MoveState b)
-        => a == b ? a : MoveState.MaybeMoved;
+    private static MoveInfo Join(MoveInfo a, MoveInfo b)
+    {
+        MoveState joinedState = a.State == b.State ? a.State : MoveState.MaybeMoved;
+        Location? moveSite = a.MoveSite ?? b.MoveSite;
+        string? consumer = a.ConsumerName ?? b.ConsumerName;
+        return new MoveInfo(joinedState, moveSite, consumer);
+    }
 
-    private static bool StatesEqual(Dictionary<ISymbol, MoveState> a, Dictionary<ISymbol, MoveState> b)
+    private static bool StatesEqual(Dictionary<ISymbol, MoveInfo> a, Dictionary<ISymbol, MoveInfo> b)
     {
         if (a.Count != b.Count)
         {
             return false;
         }
 
-        foreach (KeyValuePair<ISymbol, MoveState> kvp in a)
+        foreach (KeyValuePair<ISymbol, MoveInfo> kvp in a)
         {
-            if (!b.TryGetValue(kvp.Key, out MoveState other) || other != kvp.Value)
+            if (!b.TryGetValue(kvp.Key, out MoveInfo other) || other.State != kvp.Value.State)
             {
                 return false;
             }
@@ -254,7 +261,7 @@ public sealed class OwnershipAnalyzer : DiagnosticAnalyzer
     private static void SimulateBlock(
         ControlFlowGraph cfg,
         BasicBlock block,
-        Dictionary<ISymbol, MoveState> state,
+        Dictionary<ISymbol, MoveInfo> state,
         bool report,
         OperationBlockAnalysisContext context,
         INamedTypeSymbol? consumingAttr,
@@ -275,7 +282,7 @@ public sealed class OwnershipAnalyzer : DiagnosticAnalyzer
     private static void VisitOperation(
         ControlFlowGraph cfg,
         IOperation operation,
-        Dictionary<ISymbol, MoveState> state,
+        Dictionary<ISymbol, MoveInfo> state,
         bool report,
         OperationBlockAnalysisContext context,
         INamedTypeSymbol? consumingAttr,
@@ -328,7 +335,8 @@ public sealed class OwnershipAnalyzer : DiagnosticAnalyzer
                     ISymbol? receiver = TryGetTrackedSymbol(UnwrapConversions(invocation.Instance));
                     if (receiver is not null)
                     {
-                        state[receiver] = MoveState.Moved;
+                        string consumer = $"{invocation.TargetMethod.Name}()";
+                        state[receiver] = new MoveInfo(MoveState.Moved, invocation.Syntax.GetLocation(), consumer);
                     }
                 }
 
@@ -341,7 +349,8 @@ public sealed class OwnershipAnalyzer : DiagnosticAnalyzer
                             ISymbol? argSym = TryGetTrackedSymbol(UnwrapConversions(arg.Value));
                             if (argSym is not null)
                             {
-                                state[argSym] = MoveState.Moved;
+                                string consumer = $"{invocation.TargetMethod.Name}()";
+                                state[argSym] = new MoveInfo(MoveState.Moved, arg.Syntax.GetLocation(), consumer);
                             }
                         }
                     }
@@ -369,7 +378,8 @@ public sealed class OwnershipAnalyzer : DiagnosticAnalyzer
                             ISymbol? argSym = TryGetTrackedSymbol(UnwrapConversions(arg.Value));
                             if (argSym is not null)
                             {
-                                state[argSym] = MoveState.Moved;
+                                string consumer = $"new {creation.Type?.Name ?? "object"}(...)";
+                                state[argSym] = new MoveInfo(MoveState.Moved, arg.Syntax.GetLocation(), consumer);
                             }
                         }
                     }
@@ -417,7 +427,7 @@ public sealed class OwnershipAnalyzer : DiagnosticAnalyzer
 
     private static void VisitClosureReferences(
         IOperation operation,
-        Dictionary<ISymbol, MoveState> outerState,
+        Dictionary<ISymbol, MoveInfo> outerState,
         bool report,
         OperationBlockAnalysisContext context,
         HashSet<Location>? reportedLocations)
@@ -443,7 +453,7 @@ public sealed class OwnershipAnalyzer : DiagnosticAnalyzer
     private static void CheckUse(
         ISymbol symbol,
         Location location,
-        Dictionary<ISymbol, MoveState> state,
+        Dictionary<ISymbol, MoveInfo> state,
         bool report,
         OperationBlockAnalysisContext context,
         HashSet<Location>? reportedLocations)
@@ -453,7 +463,7 @@ public sealed class OwnershipAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        if (!state.TryGetValue(symbol, out MoveState moveState) || moveState == MoveState.Live)
+        if (!state.TryGetValue(symbol, out MoveInfo info) || info.State == MoveState.Live)
         {
             return;
         }
@@ -463,11 +473,37 @@ public sealed class OwnershipAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        DiagnosticDescriptor descriptor = moveState == MoveState.Moved
+        DiagnosticDescriptor descriptor = info.State == MoveState.Moved
             ? UseAfterMoveRule
             : UseAfterPossibleMoveRule;
 
-        context.ReportDiagnostic(Diagnostic.Create(descriptor, location, symbol.Name));
+        string moveDetail = FormatMoveDetail(info);
+        IEnumerable<Location>? additionalLocations = info.MoveSite is not null ? [info.MoveSite] : null;
+
+        context.ReportDiagnostic(Diagnostic.Create(
+            descriptor,
+            location,
+            additionalLocations: additionalLocations,
+            messageArgs: [symbol.Name, moveDetail]));
+    }
+
+    private static string FormatMoveDetail(MoveInfo info)
+    {
+        string verb = info.State == MoveState.Moved ? "value moved" : "value may have been moved";
+        string consumer = string.IsNullOrEmpty(info.ConsumerName) ? string.Empty : $" into '{info.ConsumerName}'";
+        string linePart = string.Empty;
+
+        if (info.MoveSite is not null && info.MoveSite.IsInSource)
+        {
+            int line = info.MoveSite.GetLineSpan().StartLinePosition.Line + 1;
+            linePart = $" at line {line}";
+        }
+
+        string branchSuffix = info.State == MoveState.MaybeMoved
+            ? " on another branch or loop iteration"
+            : string.Empty;
+
+        return $"{verb}{consumer}{linePart}{branchSuffix}";
     }
 
     private static ISymbol? TryGetTrackedSymbol(IOperation operation) => operation switch
@@ -505,5 +541,23 @@ public sealed class OwnershipAnalyzer : DiagnosticAnalyzer
         Live = 0,
         MaybeMoved = 1,
         Moved = 2,
+    }
+
+    private readonly struct MoveInfo
+    {
+        public static readonly MoveInfo Live = new(MoveState.Live, null, null);
+
+        public MoveInfo(MoveState state, Location? moveSite, string? consumerName)
+        {
+            State = state;
+            MoveSite = moveSite;
+            ConsumerName = consumerName;
+        }
+
+        public MoveState State { get; }
+
+        public Location? MoveSite { get; }
+
+        public string? ConsumerName { get; }
     }
 }

@@ -19,15 +19,17 @@ public sealed class MustUseAnalyzer : DiagnosticAnalyzer
     public const string DiagnosticId = "FE0001";
 
     private const string MustUseAttributeMetadataName = "Ferrous.MustUseAttribute";
+    private const string HelpLinkUri = "https://github.com/bradwestness/Ferrous/wiki/MustUse-Analyzer";
 
     private static readonly DiagnosticDescriptor Rule = new(
         id: DiagnosticId,
         title: "Return value must be used",
-        messageFormat: "Value of '{0}' must be used{1}",
+        messageFormat: "unused value of '{0}' that must be used{1}; help: assign it to a variable or explicitly discard it with '_ = ...'",
         category: "Usage",
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        description: "Values produced by methods, constructors, or types annotated with [MustUse] should be inspected, assigned, or explicitly discarded with '_ = ...'.");
+        description: "Values produced by methods, constructors, or types annotated with [MustUse] should be inspected, assigned, or explicitly discarded with '_ = ...'.",
+        helpLinkUri: HelpLinkUri);
 
     /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [Rule];
@@ -188,7 +190,7 @@ public sealed class MustUseAnalyzer : DiagnosticAnalyzer
 
     private static void ReportDiagnostic(OperationAnalysisContext context, IExpressionStatementOperation statement, string targetName, string? reason)
     {
-        string suffix = string.IsNullOrWhiteSpace(reason) ? string.Empty : $": {reason}";
+        string suffix = string.IsNullOrWhiteSpace(reason) ? string.Empty : $" (note: {reason})";
         context.ReportDiagnostic(Diagnostic.Create(Rule, statement.Syntax.GetLocation(), targetName, suffix));
     }
 }

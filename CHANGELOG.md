@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Upgraded all `FE*` Roslyn diagnostics (`Ferrous.Annotations`, `Ferrous.Unions`, `Ferrous.Ownership`, `Ferrous.States`) to `rustc`-style messages with `note:` / `help:` hints, clickable Wiki `helpLinkUri`s, and move-site `AdditionalLocations` in `Ferrous.Ownership` (`FE0200` / `FE0201`).
+- Enabled compile-time analyzer dogfooding across `Ferrous.Guard`, `Ferrous.Results`, and all test projects, and documented diagnostic and dogfooding standards in `AGENTS.md`.
+
 ## [1.0.1] - 2026-11-29
 
 ### Changed

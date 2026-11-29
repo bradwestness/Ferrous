@@ -9,7 +9,9 @@
    [MustUse("Inspect the error code.")]
    int Save() => 0;
 
-   Save(); // warning FE0001: Value of 'Save()' must be used: Inspect the error code.
+   Save();
+   // warning FE0001: unused value of 'Save()' that must be used (note: Inspect the error code.);
+   //   help: assign it to a variable or explicitly discard it with '_ = ...'
    ```
 2. Ignoring a return value whose **type** is annotated with `[MustUse]`—including `Result<T, TError>`, `Option<T>`, and `ScopeGuard`:
    ```csharp

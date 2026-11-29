@@ -29,33 +29,37 @@ public sealed class TypestateAnalyzer : DiagnosticAnalyzer
 
     private const string TypestateAttributeName = "Ferrous.TypestateAttribute";
     private const string ConsumesSelfAttributeName = "Ferrous.ConsumesSelfAttribute";
+    private const string HelpLinkUri = "https://github.com/bradwestness/Ferrous/wiki/Typestate-Protocol";
 
     private static readonly DiagnosticDescriptor DirectConstructionRule = new(
         id: DirectConstructionDiagnosticId,
         title: "Non-initial typestate cannot be constructed directly",
-        messageFormat: "Typestate '{0}' is not an initial state and may only be constructed inside a [ConsumesSelf] transition method",
+        messageFormat: "cannot construct non-initial typestate '{0}' directly; help: transition from an initial state via a [ConsumesSelf] method, or mark '{0}' with [Typestate(IsInitial = true)] if it is an entry state",
         category: "Usage",
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "Mark entry states with [Typestate(IsInitial = true)]. Non-initial states must be produced by [ConsumesSelf] transition methods to preserve protocol ordering.");
+        description: "Mark entry states with [Typestate(IsInitial = true)]. Non-initial states must be produced by [ConsumesSelf] transition methods to preserve protocol ordering.",
+        helpLinkUri: HelpLinkUri);
 
     private static readonly DiagnosticDescriptor MissingConsumesSelfRule = new(
         id: MissingConsumesSelfDiagnosticId,
         title: "Typestate transition should be annotated with [ConsumesSelf]",
-        messageFormat: "Method '{0}' transitions from typestate '{1}' to '{2}' without [ConsumesSelf]",
+        messageFormat: "typestate transition '{1}.{0}()' returns '{2}' without consuming 'this'; help: add [ConsumesSelf] so callers cannot reuse the stale '{1}' instance",
         category: "Design",
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        description: "Annotate typestate transition methods with [ConsumesSelf] so Ferrous.Ownership prevents callers from reusing the stale state instance.");
+        description: "Annotate typestate transition methods with [ConsumesSelf] so Ferrous.Ownership prevents callers from reusing the stale state instance.",
+        helpLinkUri: HelpLinkUri);
 
     private static readonly DiagnosticDescriptor DiscardedTransitionRule = new(
         id: DiscardedTransitionDiagnosticId,
         title: "Typestate transition result must be captured",
-        messageFormat: "Resulting typestate '{0}' from transition '{1}' was discarded",
+        messageFormat: "unused typestate '{0}' returned by consuming transition '{1}()'; help: capture the new state (such as 'var next = ...') or explicitly discard it with '_ = ...'",
         category: "Usage",
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        description: "Capture the new state returned by a [ConsumesSelf] transition method, or explicitly discard it with '_ = ...'.");
+        description: "Capture the new state returned by a [ConsumesSelf] transition method, or explicitly discard it with '_ = ...'.",
+        helpLinkUri: HelpLinkUri);
 
     /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics

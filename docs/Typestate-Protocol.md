@@ -39,7 +39,13 @@ var draft = new Draft();
 var published = draft.Publish();
 var archived = published.Archive();
 
-// Invalid — caught at compile time:
-_ = draft.Body;      // error FE0200 (Ferrous.Ownership): `draft` was consumed
-_ = new Published(); // error FE0300 (Ferrous.States): non-initial state
+// Invalid — caught at compile time with Rust-style hints:
+_ = draft.Body;
+// error FE0200: use of moved value 'draft': value moved into 'Publish()' at line 25;
+//   help: reassign 'draft' before reusing it, or avoid consuming it
+
+_ = new Published();
+// error FE0300: cannot construct non-initial typestate 'Published' directly;
+//   help: transition from an initial state via a [ConsumesSelf] method,
+//   or mark 'Published' with [Typestate(IsInitial = true)] if it is an entry state
 ```

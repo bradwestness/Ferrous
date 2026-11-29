@@ -99,7 +99,10 @@ using Ferrous;
 [MustUse("Check the error code.")]
 int Save() => 0;
 
-Save();     // warning FE0001: Value of 'Save()' must be used: Check the error code.
+Save();
+// warning FE0001: unused value of 'Save()' that must be used (note: Check the error code.);
+//   help: assign it to a variable or explicitly discard it with '_ = ...'
+
 _ = Save(); // OK (explicit discard)
 ```
 
@@ -122,9 +125,17 @@ public sealed class Published { }
 
 var draft = new Draft();
 var published = draft.Publish(); // OK: consumes `draft`
-_ = draft.Body;                  // error FE0200: Value 'draft' was already consumed
-_ = new Published();             // error FE0300: Non-initial typestate cannot be constructed directly
+_ = draft.Body;
+// error FE0200: use of moved value 'draft': value moved into 'Publish()' at line 16;
+//   help: reassign 'draft' before reusing it, or avoid consuming it
+
+_ = new Published();
+// error FE0300: cannot construct non-initial typestate 'Published' directly;
+//   help: transition from an initial state via a [ConsumesSelf] method,
+//   or mark 'Published' with [Typestate(IsInitial = true)] if it is an entry state
 ```
+
+Every `FE*` diagnostic follows a `rustc`-inspired format—concise problem summary, causal move-site location (wired into IDE `AdditionalLocations` so you can jump straight to where a value was moved), an actionable `help:` hint, and a clickable `helpLinkUri` pointing directly to the Wiki guide.
 
 ## Target Frameworks
 

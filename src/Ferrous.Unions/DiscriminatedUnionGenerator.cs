@@ -21,14 +21,17 @@ public sealed class DiscriminatedUnionGenerator : IIncrementalGenerator
     public const string InvalidUnionDiagnosticId = "FE0100";
 
     private const string AttributeMetadataName = "Ferrous.DiscriminatedUnionAttribute";
+    private const string HelpLinkUri = "https://github.com/bradwestness/Ferrous/wiki/Discriminated-Unions";
 
     private static readonly DiagnosticDescriptor InvalidUnionRule = new(
         id: InvalidUnionDiagnosticId,
         title: "Invalid discriminated union declaration",
-        messageFormat: "Type '{0}' cannot be generated as a discriminated union: {1}",
+        messageFormat: "cannot generate discriminated union '{0}': {1}; help: {2}",
         category: "Usage",
         defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true,
+        description: "Types annotated with [DiscriminatedUnion] must be partial structs declaring at least one static partial variant factory method returning the union type.",
+        helpLinkUri: HelpLinkUri);
 
     /// <inheritdoc />
     public void Initialize(IncrementalGeneratorInitializationContext context)
@@ -77,7 +80,12 @@ public sealed class DiscriminatedUnionGenerator : IIncrementalGenerator
         {
             return new UnionParseResult(
                 null,
-                Diagnostic.Create(InvalidUnionRule, location, typeSymbol.Name, "[DiscriminatedUnion] currently requires a `partial struct`."));
+                Diagnostic.Create(
+                    InvalidUnionRule,
+                    location,
+                    typeSymbol.Name,
+                    "type is not a struct",
+                    $"change '{typeSymbol.Name}' to a 'readonly partial struct'"));
         }
 
         if (context.TargetNode is TypeDeclarationSyntax typeDecl &&
@@ -85,7 +93,12 @@ public sealed class DiscriminatedUnionGenerator : IIncrementalGenerator
         {
             return new UnionParseResult(
                 null,
-                Diagnostic.Create(InvalidUnionRule, location, typeSymbol.Name, "the struct must be declared `partial`."));
+                Diagnostic.Create(
+                    InvalidUnionRule,
+                    location,
+                    typeSymbol.Name,
+                    "struct is missing the 'partial' modifier",
+                    $"add the 'partial' keyword to '{typeSymbol.Name}'"));
         }
 
         bool emitNativeProtocol = true;
@@ -146,7 +159,8 @@ public sealed class DiscriminatedUnionGenerator : IIncrementalGenerator
                     InvalidUnionRule,
                     location,
                     typeSymbol.Name,
-                    "declare at least one `static partial` variant factory method returning the union type."));
+                    "no 'static partial' variant factory methods found",
+                    $"declare at least one method like 'public static partial {typeSymbol.Name} Variant(...);'"));
         }
 
         string? ns = typeSymbol.ContainingNamespace.IsGlobalNamespace

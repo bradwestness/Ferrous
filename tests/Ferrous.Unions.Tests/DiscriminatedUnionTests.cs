@@ -107,11 +107,14 @@ public sealed class DiscriminatedUnionTests
             public struct NonPartialUnion
             {
             }
+
+            [DiscriminatedUnion]
+            public partial record ClassUnion;
             """;
 
         GeneratorDriverRunResult result = RunGenerator(invalidCode);
 
-        Assert.Equal(2, result.Diagnostics.Count(d => d.Id == DiscriminatedUnionGenerator.InvalidUnionDiagnosticId));
+        Assert.Equal(3, result.Diagnostics.Count(d => d.Id == DiscriminatedUnionGenerator.InvalidUnionDiagnosticId));
     }
 
     [Fact]

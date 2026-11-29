@@ -32,7 +32,10 @@ public sealed class MustUseAnalyzerTests
         ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(code);
 
         Diagnostic diag = Assert.Single(diagnostics, d => d.Id == MustUseAnalyzer.DiagnosticId);
-        Assert.Contains("Check the error code.", diag.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+        string msg = diag.GetMessage(CultureInfo.InvariantCulture);
+        Assert.Contains("note: Check the error code.", msg, StringComparison.Ordinal);
+        Assert.Contains("help:", msg, StringComparison.Ordinal);
+        Assert.Equal("https://github.com/bradwestness/Ferrous/wiki/MustUse-Analyzer", diag.Descriptor.HelpLinkUri);
     }
 
     [Fact]

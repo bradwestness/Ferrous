@@ -20,8 +20,12 @@ void Send([Consuming] Buffer buf) { /* takes ownership */ }
 
 var buf = new Buffer();
 Send(buf);
-_ = buf.Length; // error FE0200
+_ = buf.Length;
+// error FE0200: use of moved value 'buf': value moved into 'Send()' at line 6;
+//   help: reassign 'buf' before reusing it, or avoid consuming it
 ```
+
+`FE0200` and `FE0201` also attach the move site via Roslyn `AdditionalLocations`, letting Visual Studio, Rider, and VS Code jump directly to the line that consumed the variable.
 
 ### Conditional Moves & Loops (`FE0201`)
 

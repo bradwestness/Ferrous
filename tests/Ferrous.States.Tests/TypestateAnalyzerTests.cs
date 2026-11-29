@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -37,7 +38,9 @@ public sealed class TypestateAnalyzerTests
 
         ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(code);
 
-        Assert.Single(diagnostics, d => d.Id == TypestateAnalyzer.DirectConstructionDiagnosticId);
+        Diagnostic diag = Assert.Single(diagnostics, d => d.Id == TypestateAnalyzer.DirectConstructionDiagnosticId);
+        Assert.Contains("help:", diag.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+        Assert.Equal("https://github.com/bradwestness/Ferrous/wiki/Typestate-Protocol", diag.Descriptor.HelpLinkUri);
     }
 
     [Fact]
