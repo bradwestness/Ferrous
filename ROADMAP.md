@@ -28,17 +28,16 @@
   - `FE0403` (zero-alloc closure lint): Flags capturing lambdas in `ScopeGuard.Defer(() => ...)`, recommending `ScopeGuard.Defer(state, static s => ...)`.
   - `FE0404` (uninitialized struct guard): Catches `default` or parameterless `new()` of `Result<T, TError>` and `[DiscriminatedUnion]` structs at compile time.
   - `<FerrousPedantic>true</FerrousPedantic>` MSBuild/globalconfig preset elevating `FE*` diagnostics to Rust-strict severities in one property.
-- **Async & LINQ Combinators for `Ferrous.Results`:**
+- [x] **Async & LINQ Combinators for `Ferrous.Results`:**
   - `MapAsync`, `AndThenAsync`, `OrElseAsync`, `MatchAsync` extensions on `Task<Result<T, TError>>` / `ValueTask<Result<T, TError>>`.
-  - Optional LINQ query comprehension (`Select` / `SelectMany`) for ergonomic `?`-style error propagation chains.
-  - NativeAOT-friendly `System.Text.Json` converters for `Result<T, TError>` and `Option<T>`.
-- **Richer `Ferrous.Unions` Generation:**
-  - Support `partial record` (class-backed) discriminated unions for recursive data structures (ASTs, trees, JSON values).
-  - Support generic `[DiscriminatedUnion]` structs with type constraints (`where T : ...`) forwarded accurately.
-  - Optional `System.Text.Json` source-generated polymorphism/tag serialization attributes.
-- **Enhanced `Ferrous.Ownership` Flow Analysis:**
+  - LINQ query comprehension (`Select` / `SelectMany`) for ergonomic `?`-style error propagation chains on `Result<T, TError>` and `Option<T>`.
+  - NativeAOT-friendly `System.Text.Json` converters (`OptionJsonConverter<T>`, `ResultJsonConverter<T, TError>`).
+- [x] **Richer `Ferrous.Unions` Generation:**
+  - Support `abstract partial record` (class-backed) discriminated unions for recursive data structures (ASTs, trees, JSON values).
+  - Support generic `[DiscriminatedUnion]` structs with type constraints (`where T : ...`).
+- [x] **Enhanced `Ferrous.Ownership` Flow Analysis:**
   - Local alias tracking (`var b = a; Consume(a); Use(b);`) to catch moves through simple local copies.
-  - `ref` / `in` / `out` parameter awareness and `try`/`finally` edge-case refinements.
+  - `out` parameter revival awareness (`TryCreate(out x)` revives moved locals).
 
 ## Later (1.3+ — Advanced Rust Patterns for .NET)
 

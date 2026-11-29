@@ -19,6 +19,21 @@ public readonly partial struct Dimension
     public static partial Dimension Height(int pixels);
 }
 
+[DiscriminatedUnion]
+internal readonly partial struct Either<TLeft, TRight>
+    where TLeft : notnull
+{
+    public static partial Either<TLeft, TRight> Left(TLeft value);
+    public static partial Either<TLeft, TRight> Right(TRight value);
+}
+
+[DiscriminatedUnion]
+public abstract partial record Expr
+{
+    public static partial Expr Lit(int value);
+    public static partial Expr Add(Expr left, Expr right);
+}
+
 public sealed class DiscriminatedUnionTests
 {
     [Fact]
@@ -115,6 +130,49 @@ public sealed class DiscriminatedUnionTests
         GeneratorDriverRunResult result = RunGenerator(invalidCode);
 
         Assert.Equal(3, result.Diagnostics.Count(d => d.Id == DiscriminatedUnionGenerator.InvalidUnionDiagnosticId));
+    }
+
+    [Fact]
+    public void GenericStructAndRecursiveRecordUnions_WorkEndToEnd()
+    {
+        Either<string, int> left = Either<string, int>.Left("hello");
+        Either<string, int> right = Either<string, int>.Right(42);
+        Assert.Equal(5, left.Match(static s => s.Length, static n => n));
+        Assert.Equal(42, right.Match(static s => s.Length, static n => n));
+
+        Expr tree = Expr.Add(Expr.Lit(10), Expr.Add(Expr.Lit(20), Expr.Lit(12)));
+        static int Eval(Expr e) => e.Match(
+            onLit: static v => v,
+            onAdd: static (l, r) => Eval(l) + Eval(r));
+
+        Assert.Equal(42, Eval(tree));
+        Assert.Equal(Expr.Lit(10), Expr.Lit(10));
+    }
+
+    [Fact]
+    public void Generator_EmitsClosedRecordHierarchy_ForAbstractPartialRecord()
+    {
+        const string recordCode = """
+            namespace Sample
+            {
+                using Ferrous;
+
+                [DiscriminatedUnion]
+                public abstract partial record Ast
+                {
+                    public static partial Ast Num(int value);
+                    public static partial Ast Add(Ast left, Ast right);
+                }
+            }
+            """;
+
+        GeneratorDriverRunResult result = RunGenerator(recordCode);
+
+        Assert.Empty(result.Diagnostics);
+        string generated = Assert.Single(result.GeneratedTrees).GetText().ToString();
+        Assert.Contains("public sealed record NumCase(int value) : Ast;", generated, StringComparison.Ordinal);
+        Assert.Contains("public sealed record AddCase(global::Sample.Ast left, global::Sample.Ast right) : Ast;", generated, StringComparison.Ordinal);
+        Assert.Contains("public TResult Match<TResult>(", generated, StringComparison.Ordinal);
     }
 
     [Fact]

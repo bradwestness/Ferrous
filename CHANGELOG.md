@@ -7,10 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-11-29
+
 ### Added
 - `Ferrous.Core`: added `[Exhaustive]` and `[NoThrow]` attributes.
 - `Ferrous.Pedantic`: Clippy-style pedantic Roslyn analyzer suite (`FE0400` exhaustive enums, `FE0401` unwrap/expect used, `FE0402` throw in Result/NoThrow, `FE0403` capturing `ScopeGuard.Defer` closure, `FE0404` uninitialized `Result`/union `default`) plus `<FerrousPedantic>true</FerrousPedantic>` MSBuild preset, bundled in the `Ferrous` metapackage.
 - `Ferrous.Tool`: `dotnet fe` .NET CLI tool (`expand`, `graph`, `init [--strict]`, `audit`).
+- `Ferrous.Results`: async combinators (`MapAsync`, `AndThenAsync`, `OrElseAsync`, `MatchAsync`), LINQ query comprehension (`Select`, `SelectMany`), and NativeAOT-safe `System.Text.Json` converters (`OptionJsonConverter<T>`, `ResultJsonConverter<T, TError>`).
+- `Ferrous.Unions`: recursive `abstract partial record` (class-backed) discriminated unions and generic struct union support.
+- `Ferrous.Ownership`: local alias tracking (`var b = a; Consume(a); Use(b);`) and `out`-parameter revival.
 
 ## [1.0.2] - 2026-11-29
 
@@ -61,7 +66,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `Ferrous`: top-level NuGet metapackage bundling all `Ferrous.*` packages.
 - Multi-targeting for `net10.0` and `net11.0` (plus `netstandard2.0` for `Ferrous.Core`), NativeAOT/trimming compatibility, strict `.editorconfig`, CI with 90% coverage floor, Wiki auto-publishing, and NuGet OIDC Trusted Publishing release workflow.
 
-[Unreleased]: https://github.com/bradwestness/Ferrous/compare/v1.0.2...HEAD
+[Unreleased]: https://github.com/bradwestness/Ferrous/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/bradwestness/Ferrous/compare/v1.0.2...v1.1.0
 [1.0.2]: https://github.com/bradwestness/Ferrous/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/bradwestness/Ferrous/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/bradwestness/Ferrous/compare/v0.2.0...v1.0.0

@@ -268,14 +268,15 @@ public sealed class OwnershipAnalyzer : DiagnosticAnalyzer
         INamedTypeSymbol? consumesSelfAttr,
         HashSet<Location>? reportedLocations)
     {
+        var aliases = new Dictionary<ISymbol, ISymbol>(SymbolEqualityComparer.Default);
         foreach (IOperation op in block.Operations)
         {
-            VisitOperation(cfg, op, state, report, context, consumingAttr, consumesSelfAttr, reportedLocations);
+            VisitOperation(cfg, op, state, aliases, report, context, consumingAttr, consumesSelfAttr, reportedLocations);
         }
 
         if (block.BranchValue is not null)
         {
-            VisitOperation(cfg, block.BranchValue, state, report, context, consumingAttr, consumesSelfAttr, reportedLocations);
+            VisitOperation(cfg, block.BranchValue, state, aliases, report, context, consumingAttr, consumesSelfAttr, reportedLocations);
         }
     }
 
@@ -283,6 +284,7 @@ public sealed class OwnershipAnalyzer : DiagnosticAnalyzer
         ControlFlowGraph cfg,
         IOperation operation,
         Dictionary<ISymbol, MoveInfo> state,
+        Dictionary<ISymbol, ISymbol> aliases,
         bool report,
         OperationBlockAnalysisContext context,
         INamedTypeSymbol? consumingAttr,
@@ -293,16 +295,17 @@ public sealed class OwnershipAnalyzer : DiagnosticAnalyzer
         {
             case ISimpleAssignmentOperation assignment:
                 // Evaluate RHS first so `x = ConsumeAndReturn(x)` checks `x` before reviving it
-                VisitOperation(cfg, assignment.Value, state, report, context, consumingAttr, consumesSelfAttr, reportedLocations);
+                VisitOperation(cfg, assignment.Value, state, aliases, report, context, consumingAttr, consumesSelfAttr, reportedLocations);
                 ISymbol? assignedSymbol = TryGetTrackedSymbol(assignment.Target);
                 if (assignedSymbol is not null)
                 {
                     state.Remove(assignedSymbol);
+                    UpdateAlias(assignedSymbol, assignment.Value, aliases);
                 }
                 else
                 {
                     // Member or indexer assignment (e.g. `x.Prop = 1`) reads `x`
-                    VisitOperation(cfg, assignment.Target, state, report, context, consumingAttr, consumesSelfAttr, reportedLocations);
+                    VisitOperation(cfg, assignment.Target, state, aliases, report, context, consumingAttr, consumesSelfAttr, reportedLocations);
                 }
 
                 return;
@@ -310,7 +313,8 @@ public sealed class OwnershipAnalyzer : DiagnosticAnalyzer
             case IVariableDeclaratorOperation declarator:
                 if (declarator.Initializer is not null)
                 {
-                    VisitOperation(cfg, declarator.Initializer.Value, state, report, context, consumingAttr, consumesSelfAttr, reportedLocations);
+                    VisitOperation(cfg, declarator.Initializer.Value, state, aliases, report, context, consumingAttr, consumesSelfAttr, reportedLocations);
+                    UpdateAlias(declarator.Symbol, declarator.Initializer.Value, aliases);
                 }
 
                 state.Remove(declarator.Symbol);
@@ -319,12 +323,24 @@ public sealed class OwnershipAnalyzer : DiagnosticAnalyzer
             case IInvocationOperation invocation:
                 if (invocation.Instance is not null)
                 {
-                    VisitOperation(cfg, invocation.Instance, state, report, context, consumingAttr, consumesSelfAttr, reportedLocations);
+                    VisitOperation(cfg, invocation.Instance, state, aliases, report, context, consumingAttr, consumesSelfAttr, reportedLocations);
                 }
 
                 foreach (IArgumentOperation arg in invocation.Arguments)
                 {
-                    VisitOperation(cfg, arg.Value, state, report, context, consumingAttr, consumesSelfAttr, reportedLocations);
+                    if (arg.Parameter?.RefKind == RefKind.Out)
+                    {
+                        ISymbol? outSym = TryGetTrackedSymbol(UnwrapConversions(arg.Value));
+                        if (outSym is not null)
+                        {
+                            state.Remove(outSym);
+                            aliases.Remove(outSym);
+                        }
+
+                        continue;
+                    }
+
+                    VisitOperation(cfg, arg.Value, state, aliases, report, context, consumingAttr, consumesSelfAttr, reportedLocations);
                 }
 
                 // Apply consumption AFTER checking all operands for prior moves
@@ -336,7 +352,7 @@ public sealed class OwnershipAnalyzer : DiagnosticAnalyzer
                     if (receiver is not null)
                     {
                         string consumer = $"{invocation.TargetMethod.Name}()";
-                        state[receiver] = new MoveInfo(MoveState.Moved, invocation.Syntax.GetLocation(), consumer);
+                        MarkMoved(receiver, new MoveInfo(MoveState.Moved, invocation.Syntax.GetLocation(), consumer), state, aliases);
                     }
                 }
 
@@ -350,7 +366,7 @@ public sealed class OwnershipAnalyzer : DiagnosticAnalyzer
                             if (argSym is not null)
                             {
                                 string consumer = $"{invocation.TargetMethod.Name}()";
-                                state[argSym] = new MoveInfo(MoveState.Moved, arg.Syntax.GetLocation(), consumer);
+                                MarkMoved(argSym, new MoveInfo(MoveState.Moved, arg.Syntax.GetLocation(), consumer), state, aliases);
                             }
                         }
                     }
@@ -361,12 +377,24 @@ public sealed class OwnershipAnalyzer : DiagnosticAnalyzer
             case IObjectCreationOperation creation:
                 foreach (IArgumentOperation arg in creation.Arguments)
                 {
-                    VisitOperation(cfg, arg.Value, state, report, context, consumingAttr, consumesSelfAttr, reportedLocations);
+                    if (arg.Parameter?.RefKind == RefKind.Out)
+                    {
+                        ISymbol? outSym = TryGetTrackedSymbol(UnwrapConversions(arg.Value));
+                        if (outSym is not null)
+                        {
+                            state.Remove(outSym);
+                            aliases.Remove(outSym);
+                        }
+
+                        continue;
+                    }
+
+                    VisitOperation(cfg, arg.Value, state, aliases, report, context, consumingAttr, consumesSelfAttr, reportedLocations);
                 }
 
                 if (creation.Initializer is not null)
                 {
-                    VisitOperation(cfg, creation.Initializer, state, report, context, consumingAttr, consumesSelfAttr, reportedLocations);
+                    VisitOperation(cfg, creation.Initializer, state, aliases, report, context, consumingAttr, consumesSelfAttr, reportedLocations);
                 }
 
                 if (consumingAttr is not null)
@@ -379,7 +407,7 @@ public sealed class OwnershipAnalyzer : DiagnosticAnalyzer
                             if (argSym is not null)
                             {
                                 string consumer = $"new {creation.Type?.Name ?? "object"}(...)";
-                                state[argSym] = new MoveInfo(MoveState.Moved, arg.Syntax.GetLocation(), consumer);
+                                MarkMoved(argSym, new MoveInfo(MoveState.Moved, arg.Syntax.GetLocation(), consumer), state, aliases);
                             }
                         }
                     }
@@ -418,10 +446,43 @@ public sealed class OwnershipAnalyzer : DiagnosticAnalyzer
             default:
                 foreach (IOperation child in operation.ChildOperations)
                 {
-                    VisitOperation(cfg, child, state, report, context, consumingAttr, consumesSelfAttr, reportedLocations);
+                    VisitOperation(cfg, child, state, aliases, report, context, consumingAttr, consumesSelfAttr, reportedLocations);
                 }
 
                 return;
+        }
+    }
+
+    private static void UpdateAlias(ISymbol target, IOperation value, Dictionary<ISymbol, ISymbol> aliases)
+    {
+        ISymbol? source = TryGetTrackedSymbol(UnwrapConversions(value));
+        if (source is not null && !SymbolEqualityComparer.Default.Equals(source, target))
+        {
+            ISymbol root = aliases.TryGetValue(source, out ISymbol? existingRoot) ? existingRoot : source;
+            aliases[target] = root;
+        }
+        else
+        {
+            aliases.Remove(target);
+        }
+    }
+
+    private static void MarkMoved(
+        ISymbol symbol,
+        MoveInfo info,
+        Dictionary<ISymbol, MoveInfo> state,
+        Dictionary<ISymbol, ISymbol> aliases)
+    {
+        ISymbol root = aliases.TryGetValue(symbol, out ISymbol? existingRoot) ? existingRoot : symbol;
+        state[symbol] = info;
+        state[root] = info;
+
+        foreach (KeyValuePair<ISymbol, ISymbol> kvp in aliases)
+        {
+            if (SymbolEqualityComparer.Default.Equals(kvp.Value, root))
+            {
+                state[kvp.Key] = info;
+            }
         }
     }
 

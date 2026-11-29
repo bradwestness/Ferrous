@@ -209,6 +209,37 @@ public sealed class OwnershipAnalyzerTests
         Assert.Equal("https://github.com/bradwestness/Ferrous/wiki/Ownership-Analyzer", diag.Descriptor.HelpLinkUri);
     }
 
+    [Fact]
+    public async Task LocalAlias_UseAfterConsumingOriginal_ReportsFE0200_AndOutParamRevives()
+    {
+        const string code = """
+            using Ferrous;
+
+            public sealed class Handle { public int Id => 1; }
+
+            public static class Demo
+            {
+                public static void Close([Consuming] Handle h) { }
+                public static void Recreate(out Handle h) => h = new Handle();
+
+                public static void Run()
+                {
+                    var a = new Handle();
+                    var b = a;
+                    Close(a);
+                    _ = b.Id; // FE0200 via alias tracking
+                    Recreate(out b);
+                    _ = b.Id; // OK: revived by `out` parameter
+                }
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(code);
+
+        Diagnostic diag = Assert.Single(diagnostics, d => d.Id == OwnershipAnalyzer.UseAfterMoveDiagnosticId);
+        Assert.Contains("use of moved value 'b'", diag.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+    }
+
     private static async Task<ImmutableArray<Diagnostic>> AnalyzeAsync(string source)
     {
         SyntaxTree tree = CSharpSyntaxTree.ParseText(source);
