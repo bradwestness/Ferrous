@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-11-29
+
+### Changed
+- Added CI, NuGet, `.NET 10.0 | 11.0`, and MIT License badges to the root `README.md` (included in the `Ferrous` metapackage on NuGet.org).
+- Expanded `ROADMAP.md` with `Ferrous.Tool` (`dotnet fe` CLI) and the Clippy-style pedantic analyzer suite (`Ferrous.Pedantic`, `FE0400`–`FE0404`).
+
 ## [1.0.0] - 2026-11-29
 
 ### Added
@@ -36,7 +42,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `Ferrous`: top-level NuGet metapackage bundling all `Ferrous.*` packages.
 - Multi-targeting for `net10.0` and `net11.0` (plus `netstandard2.0` for `Ferrous.Core`), NativeAOT/trimming compatibility, strict `.editorconfig`, CI with 90% coverage floor, Wiki auto-publishing, and NuGet OIDC Trusted Publishing release workflow.
 
-[Unreleased]: https://github.com/bradwestness/Ferrous/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/bradwestness/Ferrous/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/bradwestness/Ferrous/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/bradwestness/Ferrous/compare/v0.2.0...v1.0.0
 [0.2.0]: https://github.com/bradwestness/Ferrous/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/bradwestness/Ferrous/releases/tag/v0.1.0
