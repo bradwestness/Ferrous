@@ -14,8 +14,16 @@
 - **Transitive Metapackage Smoke Test:**
   - CI integration test consuming the packed `Ferrous` `.nupkg` from a local feed to guarantee all source generators and analyzers activate transitively for downstream users.
 
-## Next (1.1 – 1.2 — Deeper Ergonomics & Interop)
+## Next (1.1 – 1.2 — Deeper Ergonomics, CLI Tooling & Interop)
 
+- **`Ferrous.Tool` (`dotnet fe` .NET CLI Tool):**
+  - `dotnet fe expand [TypeName]` — `cargo expand`-style terminal viewer for Roslyn source-generated `.g.cs` output (`[DiscriminatedUnion]` and other generators) without manual `EmitCompilerGeneratedFiles` hunting.
+  - `dotnet fe graph` — scans a solution for `[Typestate]` / `[ConsumesSelf]` state machines, emits Mermaid `stateDiagram-v2` (or ASCII/DOT) graphs, and flags unreachable or dead-end states across assemblies.
+  - `dotnet fe init [--strict]` — one-command onboarding that installs `Ferrous` and configures `.editorconfig` severities for `FE*` diagnostics (`--strict` elevates warnings to errors).
+  - `dotnet fe audit` — Cargo-style single-command health check combining `FE*` diagnostics, `Nullable` / `TreatWarningsAsErrors` hygiene, vulnerable NuGet package checks, and optional license allowlists.
+- **Additional Compile-Time Analyzers:**
+  - **`[Exhaustive]` Enum `switch` Analyzer (`FE0400`):** Compile-time exhaustiveness checking on C# `enum` `switch` expressions/statements without requiring a `_ =>` discard.
+  - **`[NoThrow]` Analyzer:** Flags `throw` statements or unguarded throwing calls inside `[NoThrow]` / `Result<T, TError>`-returning methods to keep error paths explicit.
 - **Async & LINQ Combinators for `Ferrous.Results`:**
   - `MapAsync`, `AndThenAsync`, `OrElseAsync`, `MatchAsync` extensions on `Task<Result<T, TError>>` / `ValueTask<Result<T, TError>>`.
   - Optional LINQ query comprehension (`Select` / `SelectMany`) for ergonomic `?`-style error propagation chains.
