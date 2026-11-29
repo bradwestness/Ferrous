@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-11-29
+
+### Added
+- **Phase 3: Ownership & Typestates (Static Analysis):**
+  - `Ferrous.Core`: added `[Typestate(IsInitial = ...)]` attribute.
+  - `Ferrous.Ownership`: CFG-based Roslyn diagnostic analyzer enforcing Rust-style affine move semantics (`FE0200` definite use-after-move, `FE0201` possible use-after-move across branches and loops, reassignment revival, and closure capture checks).
+  - `Ferrous.States`: Roslyn diagnostic analyzer enforcing linear typestate protocols (`FE0300` non-initial direct construction, `FE0301` transition missing `[ConsumesSelf]`, `FE0302` discarded transition result).
+  - Wired `Ferrous.Ownership` and `Ferrous.States` into the `Ferrous` metapackage with transitive analyzer flow.
+- Dedicated per-package NuGet `README.md` files for all `Ferrous.*` packages (with the `Ferrous` metapackage falling back to the root `README.md`).
+- Wiki documentation for Ownership and Typestate protocols, and reworked `ROADMAP.md` into a Now / Next / Later roadmap.
+
 ## [0.2.0] - 2026-11-29
 
 ### Added
@@ -25,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `Ferrous`: top-level NuGet metapackage bundling all `Ferrous.*` packages.
 - Multi-targeting for `net10.0` and `net11.0` (plus `netstandard2.0` for `Ferrous.Core`), NativeAOT/trimming compatibility, strict `.editorconfig`, CI with 90% coverage floor, Wiki auto-publishing, and NuGet OIDC Trusted Publishing release workflow.
 
-[Unreleased]: https://github.com/bradwestness/Ferrous/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/bradwestness/Ferrous/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/bradwestness/Ferrous/compare/v0.2.0...v1.0.0
 [0.2.0]: https://github.com/bradwestness/Ferrous/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/bradwestness/Ferrous/releases/tag/v0.1.0

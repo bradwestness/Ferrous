@@ -2,7 +2,7 @@
 
 Rust quality-of-life primitives, Roslyn source generators, and static analyzers for .NET.
 
-`Ferrous` brings Rust's zero-allocation RAII patterns, `Result<T, TError>` / `Option<T>`, zero-boxing discriminated unions (with seamless `.NET 10` polyfill → `.NET 11` C# 15 native `[Union]` light-up), `#[must_use]` diagnostics, and affine ownership / typestate verification to C#.
+`Ferrous` brings Rust's zero-allocation RAII patterns, `Result<T, TError>` / `Option<T>`, zero-boxing discriminated unions (with seamless `.NET 10` polyfill → `.NET 11` C# 15 native `[Union]` light-up), `#[must_use]` diagnostics, and CFG-based affine ownership / typestate verification to C#.
 
 ## Packages
 
@@ -14,16 +14,16 @@ dotnet add package Ferrous
 
 Or pick individual packages a la carte:
 
-| Package | Phase | Status | Description |
-| :--- | :---: | :---: | :--- |
-| **`Ferrous`** | Meta | Released | Metapackage pulling in all runtime libraries, generators, and analyzers |
-| **`Ferrous.Core`** | 1 | Released | Shared attributes (`[MustUse]`, `[DiscriminatedUnion]`, `[Consuming]`, `[ConsumesSelf]`) |
-| **`Ferrous.Guard`** | 1 | Released | Zero-allocation `ref struct` scope guards (`ScopeGuard.Defer(...)`) |
-| **`Ferrous.Results`** | 1 | Released | Allocation-free `Result<T, TError>` and `Option<T>` |
-| **`Ferrous.Unions`** | 2 | Implemented | `IIncrementalGenerator` for zero-boxing discriminated unions (with automatic `.NET 11` C# 15 `[Union]` light-up) |
-| **`Ferrous.Annotations`** | 2 | Implemented | Roslyn analyzer (`FE0001`) enforcing `[MustUse]` on methods, constructors, types, and awaited tasks |
-| **`Ferrous.Ownership`** | 3 | Planned | CFG-based Roslyn analyzer enforcing move semantics (`[Consuming]`) |
-| **`Ferrous.States`** | 3 | Planned | Typestate protocol verification (`[ConsumesSelf]`) |
+| Package | Category | Description |
+| :--- | :---: | :--- |
+| **`Ferrous`** | Metapackage | Pulls in all runtime libraries, source generators, and Roslyn analyzers |
+| **`Ferrous.Core`** | Contracts | Shared attributes (`[MustUse]`, `[DiscriminatedUnion]`, `[Consuming]`, `[ConsumesSelf]`, `[Typestate]`) |
+| **`Ferrous.Guard`** | Runtime | Zero-allocation `ref struct` scope guards (`ScopeGuard.Defer(...)`) |
+| **`Ferrous.Results`** | Runtime | Allocation-free `Result<T, TError>` and `Option<T>` |
+| **`Ferrous.Unions`** | Generator | `IIncrementalGenerator` for zero-boxing discriminated unions (with automatic `.NET 11` C# 15 `[Union]` light-up) |
+| **`Ferrous.Annotations`** | Analyzer | Roslyn analyzer (`FE0001`) enforcing `[MustUse]` on methods, constructors, types, and awaited tasks |
+| **`Ferrous.Ownership`** | Analyzer | CFG-based Roslyn analyzer (`FE0200`/`FE0201`) enforcing move semantics (`[Consuming]` / `[ConsumesSelf]`) |
+| **`Ferrous.States`** | Analyzer | Typestate protocol verifier (`FE0300`/`FE0301`/`FE0302`) for linear state machines (`[Typestate]`) |
 
 ## Quick Examples
 
@@ -98,6 +98,29 @@ Save();     // warning FE0001: Value of 'Save()' must be used: Check the error c
 _ = Save(); // OK (explicit discard)
 ```
 
+### Ownership & Typestate Protocols (`Ferrous.Ownership` + `Ferrous.States`)
+
+```csharp
+using Ferrous;
+
+[Typestate(IsInitial = true)]
+public sealed class Draft
+{
+    public string Body { get; set; } = "";
+
+    [ConsumesSelf]
+    public Published Publish() => new Published();
+}
+
+[Typestate]
+public sealed class Published { }
+
+var draft = new Draft();
+var published = draft.Publish(); // OK: consumes `draft`
+_ = draft.Body;                  // error FE0200: Value 'draft' was already consumed
+_ = new Published();             // error FE0300: Non-initial typestate cannot be constructed directly
+```
+
 ## Target Frameworks
 
 - Runtime packages target `net10.0` and `net11.0` (NativeAOT-compatible and trimmable).
@@ -111,4 +134,4 @@ dotnet build -c Release
 dotnet test -c Release
 ```
 
-See [ROADMAP.md](https://github.com/bradwestness/Ferrous/blob/main/ROADMAP.md) for the full 3-phase plan, [CHANGELOG.md](https://github.com/bradwestness/Ferrous/blob/main/CHANGELOG.md) for release notes, and the [Wiki](https://github.com/bradwestness/Ferrous/wiki) for detailed guides.
+See [ROADMAP.md](https://github.com/bradwestness/Ferrous/blob/main/ROADMAP.md) for what's next, [CHANGELOG.md](https://github.com/bradwestness/Ferrous/blob/main/CHANGELOG.md) for release notes, and the [Wiki](https://github.com/bradwestness/Ferrous/wiki) for detailed guides.

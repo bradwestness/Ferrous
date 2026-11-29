@@ -9,4 +9,8 @@ Welcome to the **Ferrous** documentation!
 - [[Getting Started|Getting-Started]] — Install `Ferrous` (metapackage) or individual packages
 - [[Scope Guards|Scope-Guards]] — Zero-allocation `using var` defer/drop guards
 - [[Results & Options|Results-and-Options]] — Allocation-free `Result<T, TError>` and `Option<T>`
-- [Roadmap](https://github.com/bradwestness/Ferrous/blob/main/ROADMAP.md) — Full 3-phase plan
+- [[Discriminated Unions|Discriminated-Unions]] — Zero-boxing `[DiscriminatedUnion]` generator with `.NET 11` C# 15 light-up
+- [[MustUse Analyzer|MustUse-Analyzer]] — `FE0001` `[MustUse]` enforcement
+- [[Ownership Analyzer|Ownership-Analyzer]] — `FE0200`/`FE0201` CFG-based move semantics
+- [[Typestate Protocol|Typestate-Protocol]] — `FE0300`/`FE0301`/`FE0302` linear state machines
+- [Roadmap](https://github.com/bradwestness/Ferrous/blob/main/ROADMAP.md) — Now / Next / Later roadmap

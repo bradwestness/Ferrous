@@ -1,34 +1,39 @@
 # Ferrous Roadmap
 
-## Phase 1: Core Utilities (The Foundation)
+`Ferrous` `1.0.0` completes the initial 3-phase vision: zero-allocation RAII guards (`Ferrous.Guard`), `Result<T, TError>` / `Option<T>` (`Ferrous.Results`), zero-boxing discriminated unions with `.NET 11` C# 15 `[Union]` light-up (`Ferrous.Unions`), `[MustUse]` enforcement (`Ferrous.Annotations`), CFG-based affine move semantics (`Ferrous.Ownership`), and linear typestate verification (`Ferrous.States`), all bundled under the `Ferrous` metapackage.
 
-Zero-allocation runtime structures that bring Rust's RAII and functional error-handling patterns to .NET.
+---
 
-- [x] **`Ferrous.Core`** — Shared attribute contracts (`[MustUse]`, `[DiscriminatedUnion]`, `[Consuming]`, `[ConsumesSelf]`) so runtime types can opt into Phase 2/3 analyzers immediately.
-- [x] **`Ferrous.Guard`** — Stack-allocated `ref struct` scope guards (`ScopeGuard`, `ScopeGuard<TState>`) with pattern-based `Dispose()` for GC-free `using var` and `.Dismiss()` support.
-- [x] **`Ferrous.Results`** — Allocation-free `readonly struct` `Result<T, E>` and `Option<T>` with explicit uninitialized-`default` protection, rich combinators (`Map`, `MapErr`, `AndThen`, `OrElse`, `Match`, `TryGet*`), and `.NET 11` native union light-up.
-- [x] **`Ferrous`** — Top-level NuGet metapackage referencing all `Ferrous.*` packages with transitive analyzer asset flow.
+## Now (1.0.x — Polish & IDE Ergonomics)
 
-## Phase 2: Expressive Syntax (Source Generators & Validation)
+- **Roslyn CodeFixProviders:**
+  - Quick-fix for `FE0001` (`[MustUse]`) to insert an explicit `_ = ...` discard or introduce a local variable.
+  - Quick-fix for `FE0301` (`[Typestate]` transition missing `[ConsumesSelf]`) to add `[ConsumesSelf]` automatically.
+- **BenchmarkDotNet Suite (`benchmarks/Ferrous.Benchmarks`):**
+  - Allocation and throughput baselines verifying zero-allocation guarantees for `ScopeGuard<TState>`, `Result<T, TError>`, `Option<T>`, and generated `[DiscriminatedUnion]` structs vs exceptions and `OneOf`-style boxing unions.
+- **Transitive Metapackage Smoke Test:**
+  - CI integration test consuming the packed `Ferrous` `.nupkg` from a local feed to guarantee all source generators and analyzers activate transitively for downstream users.
 
-Compile-time code generation and Roslyn diagnostics.
+## Next (1.1 – 1.2 — Deeper Ergonomics & Interop)
 
-- [x] **`Ferrous.Unions`** (`IIncrementalGenerator`, `netstandard2.0`)
-  - Attribute-driven `[DiscriminatedUnion]` generator for Rust-style tagged unions with inline named variants (including duplicate payload types).
-  - **`.NET 10` polyfill → `.NET 11` light-up:** Generates zero-boxing `readonly struct` unions with `.Match()`, `Equals`, `GetHashCode`, and `TryGet*` on `.NET 10`, and automatically emits C# 15's custom `[Union]` protocol (`HasValue` / `TryGetValue`) on `.NET 11+` (or when `<LangVersion>15</LangVersion>` is enabled) for native exhaustive `switch` expressions with zero boxing.
-- [x] **`Ferrous.Annotations`** (`DiagnosticAnalyzer`, `netstandard2.0`)
-  - Enforces `[MustUse]` on methods, constructors, and types (including `Result<T, E>`, `Option<T>`, and `ScopeGuard`).
-  - Unwraps `Task<T>` / `ValueTask<T>` so `await`ing a `[MustUse]` return value without consuming it still triggers a diagnostic.
-  - Respects explicit discard (`_ = ...`) as an intentional opt-out.
+- **Async & LINQ Combinators for `Ferrous.Results`:**
+  - `MapAsync`, `AndThenAsync`, `OrElseAsync`, `MatchAsync` extensions on `Task<Result<T, TError>>` / `ValueTask<Result<T, TError>>`.
+  - Optional LINQ query comprehension (`Select` / `SelectMany`) for ergonomic `?`-style error propagation chains.
+  - NativeAOT-friendly `System.Text.Json` converters for `Result<T, TError>` and `Option<T>`.
+- **Richer `Ferrous.Unions` Generation:**
+  - Support `partial record` (class-backed) discriminated unions for recursive data structures (ASTs, trees, JSON values).
+  - Support generic `[DiscriminatedUnion]` structs with type constraints (`where T : ...`) forwarded accurately.
+  - Optional `System.Text.Json` source-generated polymorphism/tag serialization attributes.
+- **Enhanced `Ferrous.Ownership` Flow Analysis:**
+  - Local alias tracking (`var b = a; Consume(a); Use(b);`) to catch moves through simple local copies.
+  - `ref` / `in` / `out` parameter awareness and `try`/`finally` edge-case refinements.
 
-## Phase 3: The "Borrow Checker" (Advanced Static Analysis)
+## Later (1.3+ — Advanced Rust Patterns for .NET)
 
-Flow-sensitive static analysis replicating Rust's affine ownership and typestate guarantees.
-
-- [ ] **`Ferrous.Ownership`** (`DiagnosticAnalyzer`, `netstandard2.0`)
-  - Forward data-flow analysis over Roslyn's `IOperation` + `ControlFlowGraph` (`ControlFlowGraph.Create`).
-  - Tracks local variable liveness across branches (`if`/`else`, `switch`), loops, `try`/`catch`/`finally`, and lambdas/closures.
-  - Passing a local to a `[Consuming]` parameter marks the symbol moved; any subsequent read/mutation emits a compile-time error.
-- [ ] **`Ferrous.States`** (Typestate Protocol)
-  - Pairs with `Ferrous.Ownership` via `[ConsumesSelf]` on state-transition methods (e.g., `Published Publish()` on `Draft`), invalidating the receiver variable after transition.
-  - Prevents direct construction or reuse of stale state instances.
+- **Borrowing / Exclusivity Lints (`[Borrow]` / `[BorrowMut]`):**
+  - Lightweight compile-time aliasing checks flagging simultaneous mutable + shared borrows of the same local in a single invocation (e.g., `Swap(ref x, ref x)` or `Copy(mutBuf, mutBuf)`).
+- **Typestate Graph Visualization & Exhaustiveness:**
+  - Source-generated Mermaid state diagrams from `[Typestate]` / `[ConsumesSelf]` graphs in XML docs or build artifacts.
+  - Optional `[TerminalState]` / leak detection warning when an intermediate typestate falls out of scope without reaching a terminal state (linear types).
+- **Drop-Order / Resource Leak Analyzer:**
+  - Pair `Ferrous.Guard` and `IDisposable` with `[MustUse]` / CFG liveness to catch un-disposed `ScopeGuard` or linear handles on early-return paths.

@@ -13,6 +13,11 @@
 - [[Discriminated Unions|Discriminated-Unions]]
 - [[MustUse Analyzer|MustUse-Analyzer]]
 
+### Phase 3: Ownership & Typestates
+
+- [[Ownership Analyzer|Ownership-Analyzer]]
+- [[Typestate Protocol|Typestate-Protocol]]
+
 ### Project
 
 - [Roadmap](https://github.com/bradwestness/Ferrous/blob/main/ROADMAP.md)

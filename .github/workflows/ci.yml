@@ -52,6 +52,8 @@ jobs:
               "Ferrous.Results": 90.0,
               "Ferrous.Annotations": 90.0,
               "Ferrous.Unions": 90.0,
+              "Ferrous.Ownership": 90.0,
+              "Ferrous.States": 90.0,
           }
           best = {}
           for f in glob.glob("./TestResults/coverage/**/coverage.cobertura.xml", recursive=True):
@@ -81,4 +83,6 @@ jobs:
           dotnet pack src/Ferrous.Results/Ferrous.Results.csproj --configuration Release --no-build --output ./artifacts
           dotnet pack src/Ferrous.Annotations/Ferrous.Annotations.csproj --configuration Release --no-build --output ./artifacts
           dotnet pack src/Ferrous.Unions/Ferrous.Unions.csproj --configuration Release --no-build --output ./artifacts
+          dotnet pack src/Ferrous.Ownership/Ferrous.Ownership.csproj --configuration Release --no-build --output ./artifacts
+          dotnet pack src/Ferrous.States/Ferrous.States.csproj --configuration Release --no-build --output ./artifacts
           dotnet pack src/Ferrous/Ferrous.csproj --configuration Release --no-build --output ./artifacts

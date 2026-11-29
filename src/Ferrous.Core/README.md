@@ -4,7 +4,8 @@ Shared attribute contracts for the [Ferrous](https://github.com/bradwestness/Fer
 
 - `[MustUse]` — marks methods, constructors, or types whose values must not be silently ignored (enforced by `Ferrous.Annotations`).
 - `[DiscriminatedUnion]` — marks a `partial struct` for zero-boxing tagged union code generation (powered by `Ferrous.Unions`).
-- `[Consuming]` / `[ConsumesSelf]` — ownership and typestate transition markers (enforced by Phase 3 analyzers).
+- `[Consuming]` / `[ConsumesSelf]` — affine ownership and move-semantics markers (enforced by `Ferrous.Ownership`).
+- `[Typestate]` — linear state-machine marker for entry and transition states (enforced by `Ferrous.States`).
 
 ## Installation
 

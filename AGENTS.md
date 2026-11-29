@@ -7,10 +7,13 @@ Guidance for AI coding agents working in the **Ferrous** repository.
 `Ferrous` is a family of zero-allocation .NET runtime primitives, Roslyn source generators, and static analyzers inspired by Rust:
 
 - `src/Ferrous` — Top-level NuGet metapackage (`IncludeBuildOutput=false`) pulling in all `Ferrous.*` packages with `PrivateAssets="none"` so analyzers/generators flow transitively.
-- `src/Ferrous.Core` — Shared attribute contracts (`[MustUse]`, `[DiscriminatedUnion]`, `[Consuming]`, `[ConsumesSelf]`), multi-targeted `netstandard2.0;net10.0;net11.0`.
+- `src/Ferrous.Core` — Shared attribute contracts (`[MustUse]`, `[DiscriminatedUnion]`, `[Consuming]`, `[ConsumesSelf]`, `[Typestate]`), multi-targeted `netstandard2.0;net10.0;net11.0`.
 - `src/Ferrous.Guard` — Stack-allocated `ref struct` scope guards (`ScopeGuard`, `ScopeGuard<TState>`).
 - `src/Ferrous.Results` — Allocation-free `readonly struct` `Result<T, TError>` and `Option<T>`.
-- Planned Phases 2 & 3 (see `ROADMAP.md`): `Ferrous.Unions`, `Ferrous.Annotations`, `Ferrous.Ownership`, `Ferrous.States` (`netstandard2.0` Roslyn packages).
+- `src/Ferrous.Annotations` — Roslyn analyzer (`FE0001`) enforcing `[MustUse]` (`netstandard2.0`).
+- `src/Ferrous.Unions` — Incremental source generator (`FE0100`) for zero-boxing `[DiscriminatedUnion]` structs with automatic `.NET 11` `[Union]` light-up (`netstandard2.0`).
+- `src/Ferrous.Ownership` — CFG-based Roslyn analyzer (`FE0200`/`FE0201`) enforcing `[Consuming]` and `[ConsumesSelf]` move semantics (`netstandard2.0`).
+- `src/Ferrous.States` — Roslyn analyzer (`FE0300`/`FE0301`/`FE0302`) enforcing linear `[Typestate]` protocols (`netstandard2.0`).
 
 ## Repository Invariants
 

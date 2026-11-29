@@ -1,0 +1,210 @@
+using System.Collections.Immutable;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Diagnostics;
+using Ferrous.Ownership;
+using Xunit;
+
+namespace Ferrous.States.Tests;
+
+public sealed class TypestateAnalyzerTests
+{
+    [Fact]
+    public async Task DirectConstructionOfNonInitialTypestate_ReportsFE0300()
+    {
+        const string code = """
+            using Ferrous;
+
+            [Typestate(IsInitial = true)]
+            public sealed class Draft
+            {
+                [ConsumesSelf]
+                public Published Publish() => new Published();
+            }
+
+            [Typestate]
+            public sealed class Published { }
+
+            public static class Demo
+            {
+                public static void Run()
+                {
+                    _ = new Draft();      // OK: initial state
+                    _ = new Published();  // FE0300: non-initial state
+                }
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(code);
+
+        Assert.Single(diagnostics, d => d.Id == TypestateAnalyzer.DirectConstructionDiagnosticId);
+    }
+
+    [Fact]
+    public async Task TransitionMethodMissingConsumesSelf_ReportsFE0301()
+    {
+        const string code = """
+            using Ferrous;
+
+            [Typestate(IsInitial = true)]
+            public sealed class Unauthenticated
+            {
+                public Authenticated Login() => new Authenticated();
+            }
+
+            [Typestate]
+            public sealed class Authenticated { }
+            """;
+
+        ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(code);
+
+        Assert.Single(diagnostics, d => d.Id == TypestateAnalyzer.MissingConsumesSelfDiagnosticId);
+    }
+
+    [Fact]
+    public async Task DiscardedTransitionResult_ReportsFE0302()
+    {
+        const string code = """
+            using Ferrous;
+
+            [Typestate(IsInitial = true)]
+            public sealed class Draft
+            {
+                [ConsumesSelf]
+                public Published Publish() => new Published();
+            }
+
+            [Typestate]
+            public sealed class Published { }
+
+            public static class Demo
+            {
+                public static void Run()
+                {
+                    var draft = new Draft();
+                    draft.Publish();
+                }
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(code);
+
+        Assert.Single(diagnostics, d => d.Id == TypestateAnalyzer.DiscardedTransitionDiagnosticId);
+    }
+
+    [Fact]
+    public async Task ValidLinearProtocolWithOwnershipAndStates_PassesCleanly_AndFlagsStaleUse()
+    {
+        const string code = """
+            using Ferrous;
+
+            [Typestate(IsInitial = true)]
+            public sealed class Draft
+            {
+                public string Body { get; set; } = "";
+
+                [ConsumesSelf]
+                public Published Publish() => new Published();
+            }
+
+            [Typestate]
+            public sealed class Published
+            {
+                [ConsumesSelf]
+                public Archived Archive() => new Archived();
+            }
+
+            [Typestate]
+            public sealed class Archived { }
+
+            public static class Demo
+            {
+                public static Archived ValidFlow()
+                {
+                    var draft = new Draft();
+                    var published = draft.Publish();
+                    return published.Archive();
+                }
+
+                public static Archived InvalidReuse()
+                {
+                    var draft = new Draft();
+                    var published = draft.Publish();
+                    _ = draft.Body;
+                    return published.Archive();
+                }
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(code, includeOwnership: true);
+
+        Assert.DoesNotContain(diagnostics, d => d.Id.StartsWith("FE03", StringComparison.Ordinal));
+        Assert.Single(diagnostics, d => d.Id == OwnershipAnalyzer.UseAfterMoveDiagnosticId);
+    }
+
+    [Fact]
+    public async Task SameStateMethod_InternalFactory_AndNonTransitionCalls_ReportNoDiagnostics()
+    {
+        const string code = """
+            using Ferrous;
+
+            [Typestate(IsInitial = true)]
+            public sealed class Draft
+            {
+                public Draft WithTitle(string title) => this;
+
+                public void Ping() { }
+
+                [ConsumesSelf]
+                public int FinalizeCount() => 1;
+            }
+
+            [Typestate]
+            public sealed class Published
+            {
+                public static Published CreateInternal() => new Published();
+            }
+
+            public static class Demo
+            {
+                public static void Run()
+                {
+                    var draft = new Draft();
+                    draft.Ping();
+                    draft.FinalizeCount();
+                    _ = draft.WithTitle("hello");
+                    _ = Published.CreateInternal();
+                }
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(code);
+
+        Assert.DoesNotContain(diagnostics, d => d.Id.StartsWith("FE03", StringComparison.Ordinal));
+    }
+
+    private static async Task<ImmutableArray<Diagnostic>> AnalyzeAsync(string source, bool includeOwnership = false)
+    {
+        SyntaxTree tree = CSharpSyntaxTree.ParseText(source);
+        MetadataReference[] references =
+        [
+            .. AppDomain.CurrentDomain.GetAssemblies()
+                .Where(a => !a.IsDynamic && !string.IsNullOrEmpty(a.Location))
+                .Select(a => MetadataReference.CreateFromFile(a.Location)),
+            MetadataReference.CreateFromFile(typeof(TypestateAttribute).Assembly.Location),
+        ];
+
+        CSharpCompilation compilation = CSharpCompilation.Create(
+            assemblyName: "TypestateTestAssembly",
+            syntaxTrees: [tree],
+            references: references,
+            options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        ImmutableArray<DiagnosticAnalyzer> analyzers = includeOwnership
+            ? [new TypestateAnalyzer(), new OwnershipAnalyzer()]
+            : [new TypestateAnalyzer()];
+
+        CompilationWithAnalyzers withAnalyzers = compilation.WithAnalyzers(analyzers);
+        return await withAnalyzers.GetAnalyzerDiagnosticsAsync();
+    }
+}
