@@ -1,50 +1,33 @@
 # Ferrous Roadmap
 
-`Ferrous` `1.0.0` completes the initial 3-phase vision: zero-allocation RAII guards (`Ferrous.Guard`), `Result<T, TError>` / `Option<T>` (`Ferrous.Results`), zero-boxing discriminated unions with `.NET 11` C# 15 `[Union]` light-up (`Ferrous.Unions`), `[MustUse]` enforcement (`Ferrous.Annotations`), CFG-based affine move semantics (`Ferrous.Ownership`), and linear typestate verification (`Ferrous.States`), all bundled under the `Ferrous` metapackage.
+`Ferrous` uses a forward-looking **Now / Next / Later** roadmap. For everything already shipped (through `v1.1.1`), see [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
-## Now (1.0.x — Polish & IDE Ergonomics)
-
-- [x] **Roslyn CodeFixProviders:**
-  - Quick-fix for `FE0001` (`[MustUse]`) to insert an explicit `_ = ...` discard (`MustUseCodeFixProvider`).
-  - Quick-fix for `FE0301` (`[Typestate]` transition missing `[ConsumesSelf]`) to add `[ConsumesSelf]` automatically (`TypestateCodeFixProvider`).
-- [x] **BenchmarkDotNet Suite (`benchmarks/Ferrous.Benchmarks`):**
-  - Allocation and throughput baselines verifying zero-allocation guarantees for `ScopeGuard<TState>`, `Result<T, TError>`, and generated `[DiscriminatedUnion]` structs vs exceptions and boxed objects.
-- [x] **Transitive Metapackage Smoke Test:**
-  - CI integration test consuming the packed `Ferrous` `.nupkg` from a local feed to guarantee all source generators and analyzers activate transitively for downstream users.
-
-## Next (1.1 – 1.2 — Deeper Ergonomics, CLI Tooling & Interop)
-
-- [x] **`Ferrous.Tool` (`dotnet fe` .NET CLI Tool):**
-  - `dotnet fe expand [TypeName]` — `cargo expand`-style terminal viewer for Roslyn source-generated `.g.cs` output (`[DiscriminatedUnion]`) without manual `EmitCompilerGeneratedFiles` hunting.
-  - `dotnet fe graph` — scans C# sources for `[Typestate]` / `[ConsumesSelf]` state machines, emits Mermaid `stateDiagram-v2` (or text) graphs, and flags unreachable states.
-  - `dotnet fe init [--strict]` — one-command `.editorconfig` setup for `FE*` diagnostics (`--strict` elevates warnings to errors).
-  - `dotnet fe audit` — Cargo-style hygiene audit (`Nullable`, `TreatWarningsAsErrors`, `AnalysisLevel`, `Ferrous`).
-- [x] **Clippy-Style Pedantic Analyzer Suite (`Ferrous.Pedantic` / `FE0400`–`FE0404`):**
-  - `FE0400` (`exhaustive_enums`): Compile-time exhaustiveness checking on C# `enum` `switch` expressions/statements (including `[Exhaustive]` enums).
-  - `FE0401` (`clippy::unwrap_used` / `expect_used`): Flags `.Unwrap()`, `.UnwrapErr()`, `.Expect()`, and `.ExpectErr()` on `Result<T, TError>` / `Option<T>`.
-  - `FE0402` (`clippy::panic_in_result_fn`): Flags `throw` statements/expressions inside `[NoThrow]` or `Result<T, TError>`-returning methods.
-  - `FE0403` (zero-alloc closure lint): Flags capturing lambdas in `ScopeGuard.Defer(() => ...)`, recommending `ScopeGuard.Defer(state, static s => ...)`.
-  - `FE0404` (uninitialized struct guard): Catches `default` or parameterless `new()` of `Result<T, TError>` and `[DiscriminatedUnion]` structs at compile time.
-  - `<FerrousPedantic>true</FerrousPedantic>` MSBuild/globalconfig preset elevating `FE*` diagnostics to Rust-strict severities in one property.
-- [x] **Async & LINQ Combinators for `Ferrous.Results`:**
-  - `MapAsync`, `AndThenAsync`, `OrElseAsync`, `MatchAsync` extensions on `Task<Result<T, TError>>` / `ValueTask<Result<T, TError>>`.
-  - LINQ query comprehension (`Select` / `SelectMany`) for ergonomic `?`-style error propagation chains on `Result<T, TError>` and `Option<T>`.
-  - NativeAOT-friendly `System.Text.Json` converters (`OptionJsonConverter<T>`, `ResultJsonConverter<T, TError>`).
-- [x] **Richer `Ferrous.Unions` Generation:**
-  - Support `abstract partial record` (class-backed) discriminated unions for recursive data structures (ASTs, trees, JSON values).
-  - Support generic `[DiscriminatedUnion]` structs with type constraints (`where T : ...`).
-- [x] **Enhanced `Ferrous.Ownership` Flow Analysis:**
-  - Local alias tracking (`var b = a; Consume(a); Use(b);`) to catch moves through simple local copies.
-  - `out` parameter revival awareness (`TryCreate(out x)` revives moved locals).
-
-## Later (1.3+ — Advanced Rust Patterns for .NET)
+## Now (1.2 — Advanced Compile-Time Safety)
 
 - **Borrowing / Exclusivity Lints (`[Borrow]` / `[BorrowMut]`):**
-  - Lightweight compile-time aliasing checks flagging simultaneous mutable + shared borrows of the same local in a single invocation (e.g., `Swap(ref x, ref x)` or `Copy(mutBuf, mutBuf)`).
-- **Typestate Graph Visualization & Exhaustiveness:**
-  - Source-generated Mermaid state diagrams from `[Typestate]` / `[ConsumesSelf]` graphs in XML docs or build artifacts.
-  - Optional `[TerminalState]` / leak detection warning when an intermediate typestate falls out of scope without reaching a terminal state (linear types).
+  - Compile-time aliasing checks flagging simultaneous mutable + shared borrows of the same local in a single invocation (e.g., `Swap(ref x, ref x)` or `Copy(mutBuf, mutBuf)`).
+- **Linear Typestate Completeness (`[TerminalState]`):**
+  - Optional `[TerminalState]` marker + CFG leak detection warning when a non-terminal typestate falls out of scope without transitioning to a terminal state.
 - **Drop-Order / Resource Leak Analyzer:**
-  - Pair `Ferrous.Guard` and `IDisposable` with `[MustUse]` / CFG liveness to catch un-disposed `ScopeGuard` or linear handles on early-return paths.
+  - Pair `Ferrous.Guard` and `IDisposable` with CFG liveness to catch un-disposed `ScopeGuard` or linear handles on early-return paths.
+
+## Next (1.3 — IDE Fixes, CLI Depth & Serialization)
+
+- **Expanded `Ferrous.CodeFixes`:**
+  - Quick-fixes for `FE0400` (scaffold missing `enum` `switch` arms), `FE0401` (rewrite `.Unwrap()` to `.Match(...)` / `.UnwrapOr(...)`), and `FE0403` (convert capturing `ScopeGuard.Defer(() => ...)` to `ScopeGuard.Defer(state, static s => ...)`).
+- **Deeper `dotnet fe` CLI Capabilities (`Ferrous.Tool`):**
+  - `dotnet fe audit --packages` integrating vulnerable/deprecated transitive NuGet checks and optional SPDX license allowlists (`cargo deny`-style).
+  - `dotnet fe graph --write` to update embedded Mermaid state diagrams in Markdown docs or XML comments directly.
+- **`System.Text.Json` Support for `[DiscriminatedUnion]`:**
+  - Optional source-generated NativeAOT-safe `JsonConverter<T>` emission for `[DiscriminatedUnion]` structs and `abstract partial record` unions (externally tagged or discriminator-tagged).
+
+## Later (2.0+ — Deeper Static Analysis & Refined Types)
+
+- **Cross-Method / Inter-Procedural Ownership Summaries:**
+  - Propagate ownership and borrow contracts across internal helper methods and `try`/`finally` boundaries with minimal annotations.
+- **Refined Value Primitives (`NonZero<T>`, `NonEmptyString`, `Bounded<T>`):**
+  - Zero-allocation `readonly struct` wrappers with smart constructors returning `Option<T>` / `Result<T, TError>`.
+- **Next-Gen C# Union Evolution:**
+  - Track evolving .NET / C# union proposals and keep `Ferrous.Unions` and `Ferrous.Results` aligned with zero-boxing native compiler protocols.

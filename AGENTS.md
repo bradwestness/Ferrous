@@ -36,6 +36,7 @@ Guidance for AI coding agents working in the **Ferrous** repository.
    - Every package under `src/Ferrous.*/` should have its own concise `README.md` (packed via `src/Directory.Build.props`, falling back to the root `README.md` for the `Ferrous` metapackage).
    - Keep the root `README.md` updated with examples and status as each phase is implemented, using absolute `https://github.com/bradwestness/Ferrous/...` URLs for NuGet.org compatibility.
    - Update `CHANGELOG.md` under `## [Unreleased]` for notable changes.
+   - Keep `ROADMAP.md` forward-looking: remove shipped items (they live in `CHANGELOG.md`) and promote upcoming items up through **Now / Next / Later** rather than leaving checked-off items behind.
 
 ## Standard Verification Commands
 
