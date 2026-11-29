@@ -8,6 +8,11 @@
 - [[Scope Guards|Scope-Guards]]
 - [[Results & Options|Results-and-Options]]
 
+### Phase 2: Expressive Syntax
+
+- [[Discriminated Unions|Discriminated-Unions]]
+- [[MustUse Analyzer|MustUse-Analyzer]]
+
 ### Project
 
 - [Roadmap](https://github.com/bradwestness/Ferrous/blob/main/ROADMAP.md)

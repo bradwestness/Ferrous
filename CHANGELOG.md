@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Phase 2: Expressive Syntax (Source Generators & Validation):**
+  - `Ferrous.Annotations`: Roslyn diagnostic analyzer (`FE0001`) enforcing `[MustUse]` on methods, constructors, types (including `Result<T, TError>`, `Option<T>`, `ScopeGuard`), and awaited `Task<T>` / `ValueTask<T>` return values, while respecting explicit `_ = ...` discards.
+  - `Ferrous.Unions`: `IIncrementalGenerator` for `[DiscriminatedUnion]` partial structs generating zero-boxing tagged unions with `Kind` enum, `Is*`, `TryGet*`, exhaustive `Match`, structural equality, `FE0100` validation diagnostics, and automatic `System.Runtime.CompilerServices.UnionAttribute` light-up when available.
+  - Wired `Ferrous.Annotations` and `Ferrous.Unions` into the `Ferrous` metapackage with transitive analyzer flow.
+
 ## [0.1.0] - 2026-11-29
 
 ### Added

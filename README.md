@@ -20,8 +20,8 @@ Or pick individual packages a la carte:
 | **`Ferrous.Core`** | 1 | Implemented | Shared attributes (`[MustUse]`, `[DiscriminatedUnion]`, `[Consuming]`, `[ConsumesSelf]`) |
 | **`Ferrous.Guard`** | 1 | Implemented | Zero-allocation `ref struct` scope guards (`Guard.Defer(...)`) |
 | **`Ferrous.Results`** | 1 | Implemented | Allocation-free `Result<T, E>` and `Option<T>` with `.NET 11` `[Union]` light-up |
-| **`Ferrous.Unions`** | 2 | Planned | `IIncrementalGenerator` for zero-boxing discriminated unions (`.NET 10` polyfill + `.NET 11` `[Union]` protocol) |
-| **`Ferrous.Annotations`** | 2 | Planned | Roslyn analyzer enforcing `[MustUse]` on methods, constructors, and types |
+| **`Ferrous.Unions`** | 2 | Implemented | `IIncrementalGenerator` for zero-boxing discriminated unions (with automatic `.NET 11+` `[Union]` light-up) |
+| **`Ferrous.Annotations`** | 2 | Implemented | Roslyn analyzer (`FE0001`) enforcing `[MustUse]` on methods, constructors, and types |
 | **`Ferrous.Ownership`** | 3 | Planned | CFG-based Roslyn analyzer enforcing move semantics (`[Consuming]`) |
 | **`Ferrous.States`** | 3 | Planned | Typestate protocol verification (`[ConsumesSelf]`) |
 

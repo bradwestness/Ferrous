@@ -50,6 +50,8 @@ jobs:
           thresholds = {
               "Ferrous.Guard": 90.0,
               "Ferrous.Results": 90.0,
+              "Ferrous.Annotations": 90.0,
+              "Ferrous.Unions": 90.0,
           }
           best = {}
           for f in glob.glob("./TestResults/coverage/**/coverage.cobertura.xml", recursive=True):
@@ -77,4 +79,6 @@ jobs:
           dotnet pack src/Ferrous.Core/Ferrous.Core.csproj --configuration Release --no-build --output ./artifacts
           dotnet pack src/Ferrous.Guard/Ferrous.Guard.csproj --configuration Release --no-build --output ./artifacts
           dotnet pack src/Ferrous.Results/Ferrous.Results.csproj --configuration Release --no-build --output ./artifacts
+          dotnet pack src/Ferrous.Annotations/Ferrous.Annotations.csproj --configuration Release --no-build --output ./artifacts
+          dotnet pack src/Ferrous.Unions/Ferrous.Unions.csproj --configuration Release --no-build --output ./artifacts
           dotnet pack src/Ferrous/Ferrous.csproj --configuration Release --no-build --output ./artifacts

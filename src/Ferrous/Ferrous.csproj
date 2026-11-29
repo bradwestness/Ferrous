@@ -13,5 +13,9 @@
     <ProjectReference Include="..\Ferrous.Core\Ferrous.Core.csproj" PrivateAssets="none" />
     <ProjectReference Include="..\Ferrous.Guard\Ferrous.Guard.csproj" PrivateAssets="none" />
     <ProjectReference Include="..\Ferrous.Results\Ferrous.Results.csproj" PrivateAssets="none" />
+
+    <!-- Roslyn source generators & analyzers -->
+    <ProjectReference Include="..\Ferrous.Annotations\Ferrous.Annotations.csproj" PrivateAssets="none" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\Ferrous.Unions\Ferrous.Unions.csproj" PrivateAssets="none" ReferenceOutputAssembly="false" />
   </ItemGroup>
 </Project>

@@ -71,6 +71,8 @@ jobs:
           dotnet pack src/Ferrous.Core/Ferrous.Core.csproj --configuration Release --no-build -p:Version=${{ steps.version.outputs.value }} --output ./artifacts
           dotnet pack src/Ferrous.Guard/Ferrous.Guard.csproj --configuration Release --no-build -p:Version=${{ steps.version.outputs.value }} --output ./artifacts
           dotnet pack src/Ferrous.Results/Ferrous.Results.csproj --configuration Release --no-build -p:Version=${{ steps.version.outputs.value }} --output ./artifacts
+          dotnet pack src/Ferrous.Annotations/Ferrous.Annotations.csproj --configuration Release --no-build -p:Version=${{ steps.version.outputs.value }} --output ./artifacts
+          dotnet pack src/Ferrous.Unions/Ferrous.Unions.csproj --configuration Release --no-build -p:Version=${{ steps.version.outputs.value }} --output ./artifacts
           dotnet pack src/Ferrous/Ferrous.csproj --configuration Release --no-build -p:Version=${{ steps.version.outputs.value }} --output ./artifacts
 
       - name: Authenticate to NuGet.org (OIDC Trusted Publishing)

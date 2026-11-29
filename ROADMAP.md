@@ -13,10 +13,10 @@ Zero-allocation runtime structures that bring Rust's RAII and functional error-h
 
 Compile-time code generation and Roslyn diagnostics.
 
-- [ ] **`Ferrous.Unions`** (`IIncrementalGenerator`, `netstandard2.0`)
+- [x] **`Ferrous.Unions`** (`IIncrementalGenerator`, `netstandard2.0`)
   - Attribute-driven `[DiscriminatedUnion]` generator for Rust-style tagged unions with inline named variants (including duplicate payload types).
   - **`.NET 10` polyfill → `.NET 11` light-up:** Generates zero-boxing `readonly struct` unions with `.Match()`, `Equals`, `GetHashCode`, and `TryGet*` on `.NET 10`, and automatically emits C# 15's custom `[Union]` protocol (`HasValue` / `TryGetValue`) on `.NET 11+` (or when `<LangVersion>15</LangVersion>` is enabled) for native exhaustive `switch` expressions with zero boxing.
-- [ ] **`Ferrous.Annotations`** (`DiagnosticAnalyzer`, `netstandard2.0`)
+- [x] **`Ferrous.Annotations`** (`DiagnosticAnalyzer`, `netstandard2.0`)
   - Enforces `[MustUse]` on methods, constructors, and types (including `Result<T, E>`, `Option<T>`, and `ScopeGuard`).
   - Unwraps `Task<T>` / `ValueTask<T>` so `await`ing a `[MustUse]` return value without consuming it still triggers a diagnostic.
   - Respects explicit discard (`_ = ...`) as an intentional opt-out.

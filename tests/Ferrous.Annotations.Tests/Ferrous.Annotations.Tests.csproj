@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Ferrous.Annotations\Ferrous.Annotations.csproj" />
+    <ProjectReference Include="..\..\src\Ferrous.Core\Ferrous.Core.csproj" />
+    <ProjectReference Include="..\..\src\Ferrous.Guard\Ferrous.Guard.csproj" />
+    <ProjectReference Include="..\..\src\Ferrous.Results\Ferrous.Results.csproj" />
+  </ItemGroup>
+</Project>
