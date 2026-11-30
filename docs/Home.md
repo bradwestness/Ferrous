@@ -21,7 +21,7 @@ Each guide walks through realistic usage examples and explains what Rust and Fer
 - [[MustUse Analyzer|MustUse-Analyzer]] — `FE0001` `[MustUse]` enforcement
 - [[Ownership Analyzer|Ownership-Analyzer]] — `FE0200`–`FE0204` CFG-based move semantics, inter-procedural forwarding, borrowing exclusivity/escape, & live-span/enumerator collection mutation checks
 - [[Typestate Protocol|Typestate-Protocol]] — `FE0300`–`FE0303` linear state machines & terminal-state leak checks
-- [[Pedantic Analyzers|Pedantic-Analyzers]] — `FE0400`–`FE0437` Clippy-style lints, memory/`unsafe`, division-by-zero, mutable hash keys, owned `IDisposable` fields, recursion, & immutable DTO checks + `<FerrousPedantic>true</FerrousPedantic>`
+- [[Pedantic Analyzers|Pedantic-Analyzers]] — `FE0400`–`FE0441` Clippy-style lints, `Span`/`Memory`/`ArrayPool`/`[InlineArray]` safety, division-by-zero, mutable hash keys, owned `IDisposable` fields, & recursion + `<FerrousPedantic>true</FerrousPedantic>`
 - [[Testing & Docs|Testing-and-Docs]] — `Ferrous.Testing` (`CompileAssert`, `PropAssert`/`Gen<T>`, `AllocAssert`, `AssertOk`/`AssertErr`), `dotnet fe doctest`, `dotnet fe doc`, and `dotnet new ferrous`
 - [[Web & Data (ASP.NET Core / EF Core / HTTP)|Web-and-Data]] — `Ferrous.AspNetCore` Minimal API `ProblemDetails` & OpenAPI, `Ferrous.EntityFrameworkCore` value converters & `Result` queries, and `Ferrous.Http` outbound `HttpClient`
 - [[CLI Tool|CLI-Tool]] — `dotnet fe` (`expand`, `graph`, `init`, `audit`, `doctest`, `test`, `doc`, `migrate`, `bench`) & IDE migration refactorings

@@ -331,11 +331,17 @@ public sealed class ResourceLeakAnalyzer : DiagnosticAnalyzer
     {
         IOperation unwrapped = Unwrap(value);
 
-        // Always track ScopeGuard / ScopeGuard<T> created via ScopeGuard.Defer(...) or new
+        // Always track ScopeGuard / ScopeGuard<T>, MemoryHandle, and IMemoryOwner<T> (including factory calls like .Pin() / .Rent())
         if (localType is INamedTypeSymbol named)
         {
             if ((scopeGuard is not null && SymbolEqualityComparer.Default.Equals(named, scopeGuard))
                 || (scopeGuardT is not null && SymbolEqualityComparer.Default.Equals(named.OriginalDefinition, scopeGuardT)))
+            {
+                return true;
+            }
+
+            string origName = named.OriginalDefinition.ToDisplayString();
+            if (origName is "System.Buffers.MemoryHandle" or "System.Buffers.IMemoryOwner<T>")
             {
                 return true;
             }

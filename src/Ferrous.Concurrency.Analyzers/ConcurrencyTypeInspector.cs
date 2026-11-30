@@ -24,6 +24,7 @@ internal static class ConcurrencyTypeInspector
         "System.Collections.Generic.SortedDictionary`2",
         "System.Collections.Generic.SortedSet`1",
         "System.Text.StringBuilder",
+        "System.Memory`1",
         "Microsoft.EntityFrameworkCore.DbContext");
 
     private static readonly ImmutableHashSet<string> ThreadSafeWrapperTypes = ImmutableHashSet.Create(

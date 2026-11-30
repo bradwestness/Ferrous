@@ -262,6 +262,16 @@ public sealed class PedanticSafetyAnalyzer : DiagnosticAnalyzer
                 $"{context.ContainingSymbol.Name}()",
                 "TryParse(...)"));
         }
+        else if (method.Name == "CopyTo"
+            && method.ContainingType?.OriginalDefinition?.ToDisplayString() is "System.Span<T>" or "System.ReadOnlySpan<T>")
+        {
+            context.ReportDiagnostic(Diagnostic.Create(
+                ThrowingBclCallRule,
+                invocation.Syntax.GetLocation(),
+                $"{method.ContainingType.Name}.CopyTo()",
+                $"{context.ContainingSymbol.Name}()",
+                "TryCopyTo(...)"));
+        }
     }
 
     private static void AnalyzePropertyReference(

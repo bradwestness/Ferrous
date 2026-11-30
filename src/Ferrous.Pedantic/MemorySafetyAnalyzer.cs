@@ -130,10 +130,124 @@ public sealed class MemorySafetyAnalyzer : DiagnosticAnalyzer
 
             if (current is BaseMethodDeclarationSyntax or LocalFunctionStatementSyntax or AnonymousFunctionExpressionSyntax)
             {
-                return;
+                break;
+            }
+        }
+
+        // Check for unbounded dynamic stackalloc T[size] outside loops
+        if (context.Node is StackAllocArrayCreationExpressionSyntax { Type: ArrayTypeSyntax { RankSpecifiers.Count: > 0 } arrayType }
+            && arrayType.RankSpecifiers[0].Sizes.Count == 1)
+        {
+            ExpressionSyntax sizeExpr = arrayType.RankSpecifiers[0].Sizes[0];
+            if (sizeExpr is not OmittedArraySizeExpressionSyntax
+                && !context.SemanticModel.GetConstantValue(sizeExpr, context.CancellationToken).HasValue
+                && !HasUpperBoundGuard(context.Node, sizeExpr.ToString()))
+            {
+                context.ReportDiagnostic(Diagnostic.Create(
+                    DanglingPointerRule,
+                    context.Node.GetLocation(),
+                    $"unbounded dynamic 'stackalloc' of length '{sizeExpr}' can throw an uncatchable StackOverflowException"));
             }
         }
     }
+
+    private static bool HasUpperBoundGuard(SyntaxNode stackAllocNode, string sizeText)
+    {
+        for (SyntaxNode? node = stackAllocNode.Parent; node is not null; node = node.Parent)
+        {
+            if (node is IfStatementSyntax ifStmt
+                && ifStmt.Statement.Span.Contains(stackAllocNode.Span)
+                && ConditionBoundsUpper(ifStmt.Condition, sizeText))
+            {
+                return true;
+            }
+
+            if (node is ConditionalExpressionSyntax ternary
+                && ternary.WhenTrue.Span.Contains(stackAllocNode.Span)
+                && ConditionBoundsUpper(ternary.Condition, sizeText))
+            {
+                return true;
+            }
+
+            if (node is BlockSyntax block)
+            {
+                foreach (StatementSyntax stmt in block.Statements)
+                {
+                    if (stmt.SpanStart >= stackAllocNode.SpanStart)
+                    {
+                        break;
+                    }
+
+                    if (stmt is IfStatementSyntax guardIf
+                        && IsEarlyExit(guardIf.Statement)
+                        && ConditionChecksTooLarge(guardIf.Condition, sizeText))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            if (node is BaseMethodDeclarationSyntax or LocalFunctionStatementSyntax or AnonymousFunctionExpressionSyntax)
+            {
+                break;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool ConditionBoundsUpper(ExpressionSyntax condition, string sizeText)
+    {
+        foreach (BinaryExpressionSyntax bin in condition.DescendantNodesAndSelf().OfType<BinaryExpressionSyntax>())
+        {
+            if ((bin.IsKind(SyntaxKind.LessThanOrEqualExpression) || bin.IsKind(SyntaxKind.LessThanExpression))
+                && bin.Left.ToString() == sizeText)
+            {
+                return true;
+            }
+        }
+
+        foreach (IsPatternExpressionSyntax isPat in condition.DescendantNodesAndSelf().OfType<IsPatternExpressionSyntax>())
+        {
+            if (isPat.Expression.ToString() == sizeText
+                && isPat.Pattern.ToString().Contains("<", StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool ConditionChecksTooLarge(ExpressionSyntax condition, string sizeText)
+    {
+        foreach (BinaryExpressionSyntax bin in condition.DescendantNodesAndSelf().OfType<BinaryExpressionSyntax>())
+        {
+            if ((bin.IsKind(SyntaxKind.GreaterThanExpression) || bin.IsKind(SyntaxKind.GreaterThanOrEqualExpression))
+                && bin.Left.ToString() == sizeText)
+            {
+                return true;
+            }
+        }
+
+        foreach (IsPatternExpressionSyntax isPat in condition.DescendantNodesAndSelf().OfType<IsPatternExpressionSyntax>())
+        {
+            if (isPat.Expression.ToString() == sizeText
+                && isPat.Pattern.ToString().Contains(">", StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsEarlyExit(StatementSyntax statement) => statement switch
+    {
+        ReturnStatementSyntax or ThrowStatementSyntax => true,
+        BlockSyntax block => block.Statements.Any(static s => s is ReturnStatementSyntax or ThrowStatementSyntax),
+        _ => false,
+    };
 
     private static void AnalyzeInvocation(OperationAnalysisContext context)
     {

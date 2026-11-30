@@ -65,7 +65,36 @@ public sealed class IndexingSafetyAnalyzer : DiagnosticAnalyzer
             compilationContext.RegisterOperationAction(
                 opContext => AnalyzeIndexerAccess(opContext, noThrowAttr, resultType),
                 OperationKind.PropertyReference);
+
+            compilationContext.RegisterOperationAction(
+                opContext => AnalyzeSliceInvocation(opContext, noThrowAttr, resultType),
+                OperationKind.Invocation);
         });
+    }
+
+    private static void AnalyzeSliceInvocation(
+        OperationAnalysisContext context,
+        INamedTypeSymbol? noThrowAttr,
+        INamedTypeSymbol? resultType)
+    {
+        if (!PedanticSymbolHelpers.IsInNoThrowOrResultMethod(context.ContainingSymbol, noThrowAttr, resultType))
+        {
+            return;
+        }
+
+        var inv = (IInvocationOperation)context.Operation;
+        if (inv.TargetMethod.Name != "Slice" || inv.Instance is null || inv.Arguments.Length == 0)
+        {
+            return;
+        }
+
+        string? origType = inv.TargetMethod.ContainingType?.OriginalDefinition?.ToDisplayString();
+        if (origType is not ("System.Span<T>" or "System.ReadOnlySpan<T>" or "System.Memory<T>" or "System.ReadOnlyMemory<T>"))
+        {
+            return;
+        }
+
+        CheckIndexing(context, inv, inv.Instance, inv.Arguments[0].Value);
     }
 
     private static void AnalyzeArrayAccess(

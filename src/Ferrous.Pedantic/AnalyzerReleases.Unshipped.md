@@ -43,3 +43,7 @@ FE0434 | Reliability | Warning | OwnedDisposableFieldAnalyzer
 FE0435 | Usage | Disabled | WildcardMatchArmAnalyzer
 FE0436 | Reliability | Warning | UnconditionalRecursionAnalyzer
 FE0437 | Performance | Warning | EqualityAndHashAnalyzer
+FE0438 | Reliability | Warning | MemoryPoolSafetyAnalyzer
+FE0439 | Reliability | Warning | ArrayPoolSafetyAnalyzer
+FE0440 | Usage | Warning | ReadOnlyMemorySafetyAnalyzer
+FE0441 | Performance | Warning | InlineArraySafetyAnalyzer

@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.7.0] - 2026-11-30
+
+### Added
+- `Ferrous.Pedantic`: added 4 modern .NET memory, `Span<T>`, `Memory<T>`, and pool safety analyzers:
+  - `MemoryPoolSafetyAnalyzer` (`FE0438`): detects `IMemoryOwner<T>.Memory` and `MemoryHandle.Pointer` escaping their owning `using` / `Dispose()` scope (use-after-free / use-after-unpin, Rust `E0597`).
+  - `ArrayPoolSafetyAnalyzer` (`FE0439`): CFG-based `ArrayPool<T>.Rent`/`Return` lifecycle analyzer detecting use-after-return (including derived `Span<T>`/`Memory<T>`), double-return, and unsliced 0-arg `.AsSpan()`/`.AsMemory()` over oversized pooled buffers.
+  - `ReadOnlyMemorySafetyAnalyzer` (`FE0440`): flags `MemoryMarshal.AsMemory(ReadOnlyMemory<T>)`, `MemoryMarshal.CreateSpan(MemoryMarshal.GetReference(ReadOnlySpan<T>))`, and `Unsafe.AsRef(MemoryMarshal.GetReference(ReadOnlySpan<T>))` breaking read-only immutability.
+  - `InlineArraySafetyAnalyzer` (`FE0441`): flags by-value parameters of C# 12+ `[InlineArray(N)]` structs (`N >= 4`) that copy the entire inline buffer on the stack.
+- Synced `FE0438`–`FE0441` into `Ferrous.Pedantic.globalconfig`, `CompileAssert`, and `dotnet fe init`.
+
+### Changed
+- `Ferrous.Pedantic`:
+  - Extended `FE0430` (`MemorySafetyAnalyzer`) to flag non-constant, unguarded `stackalloc T[len]` outside loops (`StackOverflowException` hazard).
+  - Extended `FE0419` (`ResourceLeakAnalyzer`) to track factory-created `MemoryHandle` (`Memory<T>.Pin()`) and `IMemoryOwner<T>` (`MemoryPool<T>.Rent(...)`) leaks.
+  - Extended `FE0420` (`IndexingSafetyAnalyzer`) to flag unchecked `Span<T>`/`ReadOnlySpan<T>`/`Memory<T>`/`ReadOnlyMemory<T>` `.Slice(...)` and range indexing inside `[NoThrow]` / `Result`-returning methods.
+  - Extended `FE0410` (`PedanticSafetyAnalyzer`) to flag throwing `Span<T>.CopyTo(dest)` / `ReadOnlySpan<T>.CopyTo(dest)` inside `[NoThrow]` / `Result`-returning methods (suggesting `TryCopyTo`).
+- `Ferrous.Concurrency.Analyzers`: extended `FE0500` to flag mutable `System.Memory<T>` captured across thread boundaries (while allowing `ReadOnlyMemory<T>`).
+
 ## [2.6.0] - 2026-11-30
 
 ### Added

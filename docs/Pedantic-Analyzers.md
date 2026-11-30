@@ -65,6 +65,10 @@ In C#, every `struct` implicitly has a zero-initialized `default` value—even w
 | **`FE0435`** | Disabled (opt-in) | `clippy::wildcard_enum_match_arm` | Wildcard `_ =>` or `default:` catch-all arm on `enum`, `[Closed]`/`closed`, or `[DiscriminatedUnion]` switches. |
 | **`FE0436`** | Warning | `clippy::unconditional_recursion` | Method or property accessor that unconditionally calls itself without a base case. |
 | **`FE0437`** | Warning | Zero-boxing hash keys | `struct` used as a `Dictionary`/`HashSet` key without implementing `IEquatable<T>`. |
+| **`FE0438`** | Warning | Rust `E0597` pool safety | `IMemoryOwner<T>.Memory` or `MemoryHandle.Pointer` escaping its owning `using` scope (use-after-free / use-after-unpin). |
+| **`FE0439`** | Warning | `ArrayPool<T>` lifecycle | Use-after-return (including derived `Span`/`Memory`), double-return, or unsliced 0-arg `.AsSpan()`/`.AsMemory()` on rented `ArrayPool<T>` buffers. |
+| **`FE0440`** | Warning | `&[T]` immutability | `MemoryMarshal.AsMemory(ReadOnlyMemory<T>)` or `MemoryMarshal.GetReference(ReadOnlySpan<T>)` → `CreateSpan`/`Unsafe.AsRef` breaking read-only immutability. |
+| **`FE0441`** | Warning | Inline buffer copy guard | Passing a C# 12+ `[InlineArray(N)]` struct (`N >= 4`) by value instead of `ref`/`in`/`Span<T>`. |
 
 ### IDE Quick-Fixes (`Ferrous.CodeFixes`)
 
