@@ -1,10 +1,10 @@
 using System.Collections.Immutable;
 using System.Globalization;
+using Ferrous.Guard;
+using Ferrous.Results;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
-using Ferrous.Guard;
-using Ferrous.Results;
 using Xunit;
 
 namespace Ferrous.Pedantic.Tests;

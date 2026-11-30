@@ -188,4 +188,7 @@ jobs:
           echo "$BUILD_OUT" | grep -q "FE0001"
           echo "$BUILD_OUT" | grep -q "FE0200"
           echo "$BUILD_OUT" | grep -q "FE0300"
-          echo "Transitive metapackage smoke test passed (Unions + FE0001 + FE0200 + FE0300)."
+          # Verify the FerrousPedantic preset is imported from the package and elevates severities
+          PEDANTIC_OUT="$(dotnet build "$SMOKE_DIR/Smoke.csproj" --no-restore --no-incremental -p:FerrousPedantic=true 2>&1 || true)"
+          echo "$PEDANTIC_OUT" | grep -q "error FE0001"
+          echo "Transitive metapackage smoke test passed (Unions + FE0001 + FE0200 + FE0300 + FerrousPedantic preset)."

@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Ferrous is the new name for this project; diagnostics use the `FE` prefix and the CLI is `dotnet fe`.
+
 ## [1.1.1] - 2026-11-29
 
 ### Changed

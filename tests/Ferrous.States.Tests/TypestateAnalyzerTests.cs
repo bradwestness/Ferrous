@@ -1,9 +1,9 @@
 using System.Collections.Immutable;
 using System.Globalization;
+using Ferrous.Ownership;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
-using Ferrous.Ownership;
 using Xunit;
 
 namespace Ferrous.States.Tests;

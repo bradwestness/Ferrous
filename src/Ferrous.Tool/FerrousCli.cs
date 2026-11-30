@@ -1,11 +1,11 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
+using Ferrous.Results;
+using Ferrous.Unions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Ferrous.Results;
-using Ferrous.Unions;
 
 namespace Ferrous.Tool;
 
