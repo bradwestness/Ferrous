@@ -46,14 +46,15 @@ jobs:
 
       - name: Assemble Site & Generate API Docs
         run: |
-          mkdir -p ./site-dist/assets
+          mkdir -p ./site-dist/assets ./site-dist/music-store/assets
           cp -r ./site/* ./site-dist/
           cp ./assets/logo.png ./assets/icon.png ./site-dist/assets/
+          cp ./music-store-src/assets/logo.png ./music-store-src/assets/icon.png ./site-dist/music-store/assets/
           echo "ferrous.westness.cc" > ./site-dist/CNAME
           dotnet run --project src/Ferrous.Tool/Ferrous.Tool.csproj --configuration Release --no-build -f net10.0 -- \
             doc ./src --output ./site-dist/api --title "Ferrous API Reference" --logo ./assets/icon.png
           dotnet run --project src/Ferrous.Tool/Ferrous.Tool.csproj --configuration Release --no-build -f net10.0 -- \
-            doc ./music-store-src/src --output ./site-dist/music-store/api --title "Ferrous Music Store API" --logo ./assets/icon.png
+            doc ./music-store-src/src --output ./site-dist/music-store/api --title "Ferrous Music Store API" --logo ./music-store-src/assets/icon.png
 
       - name: Setup Pages
         uses: actions/configure-pages@v6
