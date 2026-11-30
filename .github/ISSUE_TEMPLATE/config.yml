@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Ferrous Wiki & Documentation
+    url: https://github.com/bradwestness/Ferrous/wiki
+    about: Browse guides, examples, and diagnostic references for all Ferrous packages.

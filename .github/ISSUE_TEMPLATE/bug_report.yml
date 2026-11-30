@@ -1,0 +1,45 @@
+name: Bug Report
+description: Report a bug, false positive, or false negative in a Ferrous package or analyzer
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: package
+    attributes:
+      label: Affected Package
+      options:
+        - Ferrous (metapackage)
+        - Ferrous.Core
+        - Ferrous.Guard
+        - Ferrous.Results
+        - Ferrous.Concurrency
+        - Ferrous.Concurrency.Analyzers
+        - Ferrous.Annotations
+        - Ferrous.Unions
+        - Ferrous.Ownership
+        - Ferrous.States
+        - Ferrous.Pedantic
+        - Ferrous.CodeFixes
+        - Ferrous.Tool
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Ferrous & .NET SDK Version
+      placeholder: "e.g., Ferrous 1.5.0, .NET SDK 11.0.100, TFM net11.0"
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal Reproduction
+      description: Paste a minimal C# snippet that reproduces the issue.
+      render: csharp
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs. Actual Behavior
+    validations:
+      required: true

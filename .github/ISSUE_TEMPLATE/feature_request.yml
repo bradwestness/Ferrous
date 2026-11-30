@@ -1,0 +1,24 @@
+name: Feature Request
+description: Propose a new Rust-inspired primitive, Roslyn analyzer rule, code fix, or CLI command
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / Motivation
+      description: What bug, footgun, or ergonomic gap in vanilla .NET would this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed API or Diagnostic
+      description: Sketch an example of how it would look in C# (or the expected FE* diagnostic).
+      render: csharp
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Additional Context
+      description: Related Rust/Clippy lints, .NET 11 / C# 15 interactions, or edge cases.
