@@ -1,6 +1,6 @@
 # Ferrous.Core
 
-Shared attribute contracts for the [Ferrous](https://github.com/bradwestness/Ferrous) package family:
+Shared attribute contracts for the [Ferrous](https://ferrous.westness.cc/) package family:
 
 - `[MustUse]` — marks methods, constructors, or types whose values must not be silently ignored (enforced by `Ferrous.Annotations`).
 - `[DiscriminatedUnion]` — marks a `partial struct` for zero-boxing tagged union code generation (powered by `Ferrous.Unions`).
@@ -19,4 +19,4 @@ Or install the full suite via the metapackage:
 dotnet add package Ferrous
 ```
 
-See the [Ferrous Repository](https://github.com/bradwestness/Ferrous) and [Wiki](https://github.com/bradwestness/Ferrous/wiki) for full documentation.
+See the [ferrous.westness.cc](https://ferrous.westness.cc/) and [Wiki](https://github.com/bradwestness/Ferrous/wiki) for full documentation.

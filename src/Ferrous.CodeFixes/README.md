@@ -1,6 +1,6 @@
 # Ferrous.CodeFixes
 
-Roslyn IDE `CodeFixProvider`s for the [Ferrous](https://github.com/bradwestness/Ferrous) analyzer suite:
+Roslyn IDE `CodeFixProvider`s for the [Ferrous](https://ferrous.westness.cc/) analyzer suite:
 
 - **`FE0001` (`MustUseCodeFixProvider`)**: Inserts an explicit `_ = ...` discard for ignored `[MustUse]` values.
 - **`FE0301` (`TypestateCodeFixProvider`)**: Adds `[ConsumesSelf]` to typestate transition methods.
@@ -17,4 +17,4 @@ Or install everything at once via the `Ferrous` metapackage:
 dotnet add package Ferrous
 ```
 
-See the [Ferrous Repository](https://github.com/bradwestness/Ferrous) and [Wiki](https://github.com/bradwestness/Ferrous/wiki) for full documentation.
+See the [ferrous.westness.cc](https://ferrous.westness.cc/) and [Wiki](https://github.com/bradwestness/Ferrous/wiki) for full documentation.

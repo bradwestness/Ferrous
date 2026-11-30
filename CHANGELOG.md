@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.4.2] - 2026-11-30
+
+### Changed
+- Pointed NuGet `<PackageProjectUrl>` (including `Ferrous.Templates`), package README links, root README logo link, and `dotnet fe doc` footer homepage link to `https://ferrous.westness.cc/` while keeping `<RepositoryUrl>` pointed at GitHub.
+
 ## [2.4.1] - 2026-11-30
 
 ### Fixed

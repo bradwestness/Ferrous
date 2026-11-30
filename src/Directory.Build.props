@@ -9,7 +9,7 @@
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageIcon>icon.png</PackageIcon>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageProjectUrl>https://github.com/bradwestness/Ferrous</PackageProjectUrl>
+    <PackageProjectUrl>https://ferrous.westness.cc/</PackageProjectUrl>
     <RepositoryUrl>https://github.com/bradwestness/Ferrous</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageTags>rust;dotnet;roslyn;analyzers;source-generator;result;option;discriminated-unions;ownership;typestate;guard</PackageTags>

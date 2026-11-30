@@ -1,6 +1,6 @@
 # Ferrous.EntityFrameworkCore
 
-Entity Framework Core integrations for [Ferrous](https://github.com/bradwestness/Ferrous).
+Entity Framework Core integrations for [Ferrous](https://ferrous.westness.cc/).
 
 ## Features
 

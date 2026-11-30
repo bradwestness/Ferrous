@@ -20,4 +20,4 @@ Save();     // warning FE0001: Value of 'Save()' must be used: Inspect the error
 _ = Save(); // OK (explicit discard)
 ```
 
-See the [MustUse Analyzer Guide](https://github.com/bradwestness/Ferrous/wiki/MustUse-Analyzer) and [Ferrous Repository](https://github.com/bradwestness/Ferrous) for full documentation.
+See the [MustUse Analyzer Guide](https://github.com/bradwestness/Ferrous/wiki/MustUse-Analyzer) and [ferrous.westness.cc](https://ferrous.westness.cc/) for full documentation.

@@ -1,6 +1,6 @@
 # Ferrous.Tool (`dotnet fe`)
 
-Cargo-inspired .NET CLI tool for the [Ferrous](https://github.com/bradwestness/Ferrous) ecosystem.
+Cargo-inspired .NET CLI tool for the [Ferrous](https://ferrous.westness.cc/) ecosystem.
 
 ## Installation
 
@@ -33,4 +33,4 @@ dotnet fe test .
 dotnet fe doc ./src --output ./docs-site --open
 ```
 
-See the [CLI Tool Guide](https://github.com/bradwestness/Ferrous/wiki/CLI-Tool) and [Ferrous Repository](https://github.com/bradwestness/Ferrous) for full documentation.
+See the [CLI Tool Guide](https://github.com/bradwestness/Ferrous/wiki/CLI-Tool) and [ferrous.westness.cc](https://ferrous.westness.cc/) for full documentation.

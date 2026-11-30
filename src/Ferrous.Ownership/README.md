@@ -23,4 +23,4 @@ Send(packet);
 _ = packet.Size; // error FE0200: Value 'packet' was already consumed and cannot be used again
 ```
 
-See the [Ownership Analyzer Guide](https://github.com/bradwestness/Ferrous/wiki/Ownership-Analyzer) and [Ferrous Repository](https://github.com/bradwestness/Ferrous) for full documentation.
+See the [Ownership Analyzer Guide](https://github.com/bradwestness/Ferrous/wiki/Ownership-Analyzer) and [ferrous.westness.cc](https://ferrous.westness.cc/) for full documentation.

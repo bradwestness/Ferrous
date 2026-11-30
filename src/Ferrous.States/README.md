@@ -28,4 +28,4 @@ public sealed class Draft
 public sealed class Published { }
 ```
 
-See the [Typestate Protocol Guide](https://github.com/bradwestness/Ferrous/wiki/Typestate-Protocol) and [Ferrous Repository](https://github.com/bradwestness/Ferrous) for full documentation.
+See the [Typestate Protocol Guide](https://github.com/bradwestness/Ferrous/wiki/Typestate-Protocol) and [ferrous.westness.cc](https://ferrous.westness.cc/) for full documentation.

@@ -1,4 +1,4 @@
-![Ferrous Logo](https://raw.githubusercontent.com/bradwestness/Ferrous/main/assets/icon.png)
+[![Ferrous Logo](https://raw.githubusercontent.com/bradwestness/Ferrous/main/assets/icon.png)](https://ferrous.westness.cc/)
 
 # Ferrous
 

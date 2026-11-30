@@ -36,4 +36,4 @@ double areaNet11 = Shape.Circle(3.0) switch
 };
 ```
 
-See the [Discriminated Unions Guide](https://github.com/bradwestness/Ferrous/wiki/Discriminated-Unions) and [Ferrous Repository](https://github.com/bradwestness/Ferrous) for full documentation.
+See the [Discriminated Unions Guide](https://github.com/bradwestness/Ferrous/wiki/Discriminated-Unions) and [ferrous.westness.cc](https://ferrous.westness.cc/) for full documentation.

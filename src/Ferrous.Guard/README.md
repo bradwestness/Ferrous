@@ -22,4 +22,4 @@ transaction.Commit();
 rollback.Dismiss();
 ```
 
-See the [Scope Guards Guide](https://github.com/bradwestness/Ferrous/wiki/Scope-Guards) and [Ferrous Repository](https://github.com/bradwestness/Ferrous) for full documentation.
+See the [Scope Guards Guide](https://github.com/bradwestness/Ferrous/wiki/Scope-Guards) and [ferrous.westness.cc](https://ferrous.westness.cc/) for full documentation.

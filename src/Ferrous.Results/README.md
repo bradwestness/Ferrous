@@ -25,4 +25,4 @@ string status = ParsePort("8080")
         onErr: err => $"Failed: {err}");
 ```
 
-See the [Results & Options Guide](https://github.com/bradwestness/Ferrous/wiki/Results-and-Options) and [Ferrous Repository](https://github.com/bradwestness/Ferrous) for full documentation.
+See the [Results & Options Guide](https://github.com/bradwestness/Ferrous/wiki/Results-and-Options) and [ferrous.westness.cc](https://ferrous.westness.cc/) for full documentation.

@@ -1,6 +1,6 @@
 # Ferrous.AspNetCore
 
-ASP.NET Core Minimal API integrations for [Ferrous](https://github.com/bradwestness/Ferrous).
+ASP.NET Core Minimal API integrations for [Ferrous](https://ferrous.westness.cc/).
 
 ## Features
 

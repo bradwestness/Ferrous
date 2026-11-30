@@ -3,6 +3,12 @@
     <PackageType>Template</PackageType>
     <PackageId>Ferrous.Templates</PackageId>
     <Title>Ferrous Project Templates</Title>
+    <Authors>Brad Westness</Authors>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageIcon>icon.png</PackageIcon>
+    <PackageProjectUrl>https://ferrous.westness.cc/</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/bradwestness/Ferrous</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
     <Description>dotnet new templates pre-wired with Ferrous, Central Package Management, lockfiles, NativeAOT readiness, and FerrousPedantic strict safety.</Description>
     <PackageTags>dotnet-new;templates;ferrous;rust;csharp;analyzers</PackageTags>
     <TargetFramework>net10.0</TargetFramework>
@@ -22,6 +28,7 @@
   <ItemGroup>
     <Content Include="content\**\*" Exclude="content\**\bin\**;content\**\obj\**" />
     <Compile Remove="**\*" />
+    <None Include="..\..\assets\icon.png" Pack="true" PackagePath="\" Visible="false" />
     <None Include="README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
 </Project>

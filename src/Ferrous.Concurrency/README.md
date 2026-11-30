@@ -15,4 +15,4 @@ using (var guard = counter.Lock())
 }
 ```
 
-See the [Ferrous Repository](https://github.com/bradwestness/Ferrous) for full documentation.
+See the [ferrous.westness.cc](https://ferrous.westness.cc/) for full documentation.

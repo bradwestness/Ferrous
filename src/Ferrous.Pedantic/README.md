@@ -20,4 +20,4 @@ Clippy-style pedantic Roslyn analyzers (`FE0400`–`FE0404`) for .NET, plus an o
 </PropertyGroup>
 ```
 
-See the [Pedantic Analyzers Guide](https://github.com/bradwestness/Ferrous/wiki/Pedantic-Analyzers) and [Ferrous Repository](https://github.com/bradwestness/Ferrous) for full documentation.
+See the [Pedantic Analyzers Guide](https://github.com/bradwestness/Ferrous/wiki/Pedantic-Analyzers) and [ferrous.westness.cc](https://ferrous.westness.cc/) for full documentation.
