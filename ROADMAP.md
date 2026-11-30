@@ -6,7 +6,17 @@
 
 ---
 
-## Ongoing (Platform & Native Light-Up)
+## Now (2.4 — Async Railway Ergonomics & Outbound HTTP)
+
+- **Async `Result` / `Option` Railway Combinators (`Ferrous.Results`) (High Value / Low Effort):**
+  - Closest C# equivalent to Rust's `?` operator for multi-step pipelines: `BindAsync`, `MapAsync`, `MapErrAsync`, `Ensure`, `Tap`, `Zip`, and LINQ `SelectMany` query-comprehension support on `Result<T, TError>`, `Option<T>`, and `Task<Result<T, TError>>`.
+- **Exception-Free Outbound HTTP (`Ferrous.Http` / `HttpClient` Extensions) (High Value / Low–Medium Effort):**
+  - `GetResultAsync<T>`, `PostResultAsync<TReq, TRes>`, `PutResultAsync`, and `DeleteResultAsync` returning `Task<Result<T, HttpError>>` (a zero-boxing `[DiscriminatedUnion]` of `NetworkError`, `Timeout`, `HttpStatus(int, string)`, and `DeserializationError`)—completing the DB (`Ferrous.EntityFrameworkCore`) + Inbound HTTP (`Ferrous.AspNetCore`) + Outbound HTTP triangle.
+- **Additional Safety Lints & Cargo Parity (Medium Value / Low Effort):**
+  - `FE0428`: flag mutable collection properties (`List<T>`, `Dictionary<K, V>`) exposed on `public record` / `[Immutable]` DTOs.
+  - `dotnet fe bench`: lightweight `cargo bench`-style wrapper for running BenchmarkDotNet suites.
+
+## Next (Long-Horizon Platform & Native Light-Up)
 
 - **Next-Gen C# / .NET Native Light-Up (Strategic / Ongoing):**
   - Track evolving `.NET 12` / C# 16+ `csharplang` proposals—non-defaultable value types (`#146` ↔ `[NoDefault]`), roles & extension members (`#5485`/`#5496` ↔ `[Newtype]`), inline struct union refinements, and memory/`unsafe` safety models—so `Ferrous` continues polyfilling on LTS releases and lighting up natively on newer SDKs.
