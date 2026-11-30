@@ -1,6 +1,6 @@
 # Pedantic Analyzers (`Ferrous.Pedantic`)
 
-`Ferrous.Pedantic` brings Rust `clippy::pedantic` discipline to .NET (`FE0400`–`FE0409`) plus a one-line `<FerrousPedantic>true</FerrousPedantic>` MSBuild preset that elevates all `FE*` warnings (`FE0001`, `FE0200`–`FE0203`, `FE0300`–`FE0303`, `FE0400`–`FE0409`, `FE0500`–`FE0501`) to build errors.
+`Ferrous.Pedantic` brings Rust `clippy::pedantic` discipline to .NET (`FE0400`–`FE0427`) plus a one-line `<FerrousPedantic>true</FerrousPedantic>` MSBuild preset that elevates all `FE*` warnings (`FE0001`, `FE0200`–`FE0203`, `FE0300`–`FE0303`, `FE0400`–`FE0427`, `FE0500`–`FE0503`) to build errors. Test projects (`<IsTestProject>true</IsTestProject>`) automatically relax `FE0401`, `FE0406`, `FE0424`, and `FE0426` (opt out with `<FerrousRelaxInTests>false</FerrousRelaxInTests>`).
 
 ---
 
@@ -47,6 +47,18 @@ In C#, every `struct` implicitly has a zero-initialized `default` value—even w
 | **`FE0417`** | Warning | `clippy::undocumented_unsafe_blocks` | `unsafe` blocks or `Unsafe.*` / `MemoryMarshal.*` / `Marshal.*` calls missing a `// SAFETY:` comment, or overbroad `unsafe` modifiers on types/methods. |
 | **`FE0418`** | Warning | `&T` deep immutability | Property/field/indexer setters or mutating collection calls on `[Immutable]` parameters, fields, or properties (and nested members). |
 | **`FE0419`** | Warning | RAII drop-order leak guard | Locally created `ScopeGuard` or `IDisposable` handles that may exit scope or early-return without being disposed (handles `using`, `return`, `[Consuming]`, and `leaveOpen`). |
+| **`FE0420`** | Warning | `clippy::indexing_slicing` | Unchecked `arr[i]` / `list[i]` / `span[i]` / `str[i]` indexing inside `[NoThrow]` or `Result`-returning methods (recognizes proven `for` loops, `if`/`&&` guards, `(uint)` range checks, and early-return guards). |
+| **`FE0421`** | Warning | Inter-procedural `[NoThrow]` | Calling an internal/private helper that transitively throws inside a `[NoThrow]` or `Result`-returning method. |
+| **`FE0422`** | Warning | Inter-procedural `[NoAlloc]` | Calling an internal/private helper that transitively allocates on the heap inside a `[NoAlloc]` method. |
+| **`FE0423`** | Warning | `clippy::large_enum_variant` | Oversized inline `[DiscriminatedUnion]` struct (> 8 inline payload fields across variants; suggests `abstract partial record` or boxing large payloads). |
+| **`FE0424`** | Warning | `clippy::todo` | `throw new NotImplementedException()` stubs in production code (auto-relaxed in test projects). |
+| **`FE0425`** | Warning | `clippy::needless_collect` | Needless `.ToList()`/`.ToArray()` before `.Count`/`.Length`/`.Any()`, or `.Count() > 0` instead of `.Any()`. |
+| **`FE0426`** | Warning | `clippy::print_stdout` | Stray `Console.Write*` calls inside class libraries (`OutputType == Library`; auto-relaxed in test projects). |
+| **`FE0427`** | Warning | `clippy::unnecessary_unwrap` | Calling `.Unwrap()` / `.UnwrapErr()` inside an `if (x.IsOk)` / `IsSome` / `IsErr` guard instead of `TryGetOk` / `TryGetValue` / `TryGetErr`. |
+
+### IDE Quick-Fixes (`Ferrous.CodeFixes`)
+
+One-click IDE fixes are included for `FE0001`, `FE0301`, `FE0400`, `FE0401`, `FE0403`, `FE0407`, `FE0408`, `FE0409`, `FE0410`, `FE0414`, `FE0415`, `FE0417`, `FE0419`, `FE0420`, and `FE0501`.
 
 ---
 

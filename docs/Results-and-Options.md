@@ -83,6 +83,18 @@ Option<int> second = arr.Get(1);   // Some(20)
 Option<int> missing = arr.Get(99); // None
 ```
 
+### `anyhow`-Style Error Context (`ContextError` & `.WithContext(...)`)
+
+Attach layered context to `Result<T, TError>` errors with zero allocations on the `Ok` path:
+
+```csharp
+Result<Config, ContextError> config = ReadFile("appsettings.json")
+    .WithContext("loading application configuration")
+    .WithContext(() => $"bootstrapping node '{nodeId}'");
+
+// On Err: "bootstrapping node 'n1': loading application configuration: file not found"
+```
+
 ---
 
 ## Benefits Over Vanilla .NET

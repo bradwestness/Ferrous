@@ -108,6 +108,20 @@ public readonly partial struct Email
 Result<Email, string> parsed = Email.TryCreate("ada@example.com");
 ```
 
+### `#[tracing::instrument]`-Style Span Generation (`[Instrument]`)
+
+`Ferrous.Unions` also includes `InstrumentGenerator` for `[Instrument]` `partial` methods, emitting zero-reflection `System.Diagnostics.ActivitySource` spans with automatic parameter tagging:
+
+```csharp
+public sealed partial class OrderService
+{
+    [Instrument("orders.load", SourceName = "Acme.Orders")]
+    public partial Order Load(int orderId, string region);
+
+    private Order LoadCore(int orderId, string region) => /* ... */;
+}
+```
+
 ---
 
 ## Benefits Over Vanilla .NET

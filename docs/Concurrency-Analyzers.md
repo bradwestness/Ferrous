@@ -112,3 +112,22 @@ public sealed class UiDispatcher { }
 | **`FE0500`** | Warning | Thread-confined (`[ThreadConfined]` / `!Send` or thread-unsafe collection/`DbContext`) captured across `Task.Run`, `Parallel.*`, `ThreadPool.QueueUserWorkItem`, or `new Thread(...)`. |
 | **`FE0501`** | Warning | Unsynchronized mutable `static` field (non-`readonly` `static` field or `static readonly` mutable collection/array without `[ThreadStatic]`). |
 | **`FE0502`** | Warning | `SemaphoreSlim`, `ReaderWriterLockSlim`, or `Monitor` lock held across an `await` point (`clippy::await_holding_lock`). |
+| **`FE0503`** | Warning | Detached `Task.Run(...)` called inside a method with an active `TaskScope` in scope (suggests `scope.Spawn(...)`). |
+
+---
+
+## Structured Concurrency (`TaskScope`)
+
+`TaskScope` (compiled with `.NET 11` `runtime-async=on` on `net11.0`) guarantees every spawned child task either completes or is cooperatively cancelled and drained before leaving an `await using` block—with fail-fast sibling cancellation and support for dynamically spawned grandchildren:
+
+```csharp
+using Ferrous.Concurrency;
+
+await TaskScope.RunAsync(async scope =>
+{
+    Task<string> user = scope.Spawn(ct => FetchUserAsync(id, ct));
+    Task<int> orders = scope.Spawn(ct => CountOrdersAsync(id, ct));
+    await scope.WaitAllAsync();
+    // Both tasks are guaranteed complete; if either faulted, the sibling was cancelled & drained.
+});
+```
