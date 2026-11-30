@@ -182,10 +182,28 @@ public sealed class ConcurrencyV25Tests
             }
         }
 
-        // Ensure Ferrous.Core, Ferrous.Concurrency, and System.Threading.Channels are loaded
-        refs.Add(MetadataReference.CreateFromFile(typeof(ThreadConfinedAttribute).Assembly.Location));
-        refs.Add(MetadataReference.CreateFromFile(typeof(Mutex<>).Assembly.Location));
-        refs.Add(MetadataReference.CreateFromFile(typeof(ChannelWriter<>).Assembly.Location));
+        // Ensure Ferrous.Core, Ferrous.Concurrency, System.Threading.Channels, and System.Threading.Tasks.Parallel are loaded
+        var explicitLocations = new[]
+        {
+            typeof(ThreadConfinedAttribute).Assembly.Location,
+            typeof(Mutex<>).Assembly.Location,
+            typeof(ChannelWriter<>).Assembly.Location,
+            typeof(Parallel).Assembly.Location,
+            typeof(ThreadPool).Assembly.Location,
+            typeof(Thread).Assembly.Location,
+        };
+        var seen = new HashSet<string>(
+            AppDomain.CurrentDomain.GetAssemblies()
+                .Where(static a => !a.IsDynamic && !string.IsNullOrEmpty(a.Location))
+                .Select(static a => a.Location),
+            StringComparer.OrdinalIgnoreCase);
+        foreach (string location in explicitLocations)
+        {
+            if (seen.Add(location))
+            {
+                refs.Add(MetadataReference.CreateFromFile(location));
+            }
+        }
 
         CSharpCompilation compilation = CSharpCompilation.Create(
             "ConcurrencyV25Tests",

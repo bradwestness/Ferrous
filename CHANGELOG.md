@@ -7,8 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.8.1] - 2026-11-30
+
 ### Changed
 - `Ferrous.Tool` (`dotnet fe init`): `--strict` (and new `--props` flag) now also creates or safely updates `Directory.Build.props` with `<Nullable>enable</Nullable>`, `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>`, `<AnalysisLevel>latest-recommended</AnalysisLevel>`, and (under `--strict`) `<FerrousPedantic>true</FerrousPedantic>` so `dotnet fe init --strict` followed by `dotnet fe audit . --suppressions` passes in one step.
+- Updated `Ferrous` metapackage description, README, docs, and site to highlight strict `TreatWarningsAsErrors` builds and agentic coding guardrails.
+
+### Fixed
+- `Ferrous.Concurrency.Tests`: explicitly load `System.Threading.Tasks.Parallel`, `ThreadPool`, and `Thread` metadata references in `ConcurrencyV25Tests.AnalyzeAsync` to eliminate test-order flakiness when `Parallel.For` ran before another test loaded `System.Threading.Tasks.Parallel.dll`.
 
 ## [2.8.0] - 2026-11-30
 
