@@ -1,6 +1,4 @@
-<p align="center">
-  <img src="https://raw.githubusercontent.com/bradwestness/Ferrous/main/assets/logo.png" alt="Ferrous Logo" width="128" height="128" />
-</p>
+![Ferrous Logo](https://raw.githubusercontent.com/bradwestness/Ferrous/main/assets/icon.png)
 
 # Ferrous
 
@@ -16,7 +14,7 @@
 
 > **Polyfill on `.NET 10`, light up natively on `.NET 11+` / C# 15+:** `[DiscriminatedUnion]` emits native `[Union]` + `TryGetValue`, `FE0400` recognizes C# 15's `closed` (`IsClosedTypeAttribute`) hierarchies, and all `net11.0` targets compile with `runtime-async=on` automatically.
 >
-> **Hands-On Case Study:** Walk through a real-world, 7-chapter port of the .NET Music Store (ASP.NET Core + EF Core SQLite + OpenAPI + Typestates) at **[ferrous.westness.cc/music-store/](https://ferrous.westness.cc/music-store/)** ([Companion Repo](https://github.com/bradwestness/FerrousMusicStore) &middot; [Live Music Store API Docs](https://ferrous.westness.cc/music-store/api/)).
+> **Hands-On Case Study:** Walk through a real-world, 7-chapter port of the .NET Music Store (ASP.NET Core + EF Core SQLite + OpenAPI + Typestates) at **[ferrous.westness.cc/music-store/](https://ferrous.westness.cc/music-store/)** ([Companion Repo](https://github.com/bradwestness/FerrousMusicStore) · [Live Music Store API Docs](https://ferrous.westness.cc/music-store/api/)).
 
 ## Packages
 
