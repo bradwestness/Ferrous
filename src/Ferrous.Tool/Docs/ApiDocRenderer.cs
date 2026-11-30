@@ -204,7 +204,7 @@ internal static class ApiDocRenderer
               <meta name="viewport" content="width=device-width, initial-scale=1" />
               <title>{{Enc(pageTitle)}}</title>
               {{ApiDocAssets.ThemeInitScript}}
-              <link rel="stylesheet" href="styles.css" />
+              <link rel="stylesheet" href="styles.css?v={{ApiDocAssets.StylesHash}}" />
             </head>
             <body>
               <header class="topbar">
@@ -229,7 +229,7 @@ internal static class ApiDocRenderer
                   </footer>
                 </main>
               </div>
-              <script src="search.js"></script>
+              <script src="search.js?v={{ApiDocAssets.ScriptHash}}"></script>
               {{mermaidScript}}
             </body>
             </html>

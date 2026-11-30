@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-11-30
+
+### Changed
+- `Ferrous.Tool` (`dotnet fe doc`): added sticky collapsible left-hand namespace/type outline sidebar, system-aware light/dark theme toggle (saving overrides to `localStorage` and resetting when returning to system theme), responsive mobile slide-over drawer and scrollable tables, themed scrollbars, footer attribution, and SHA-256 cache-busting query strings for CSS/JS assets.
+
 ## [1.7.0] - 2026-11-30
 
 ### Added

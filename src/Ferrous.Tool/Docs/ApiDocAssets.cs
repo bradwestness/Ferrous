@@ -1,7 +1,19 @@
+using System.Security.Cryptography;
+using System.Text;
+
 namespace Ferrous.Tool.Docs;
 
 internal static class ApiDocAssets
 {
+    public static string StylesHash { get; } = ComputeShortHash(StylesCss);
+
+    public static string ScriptHash { get; } = ComputeShortHash(SearchAndThemeJs);
+
+    private static string ComputeShortHash(string content)
+    {
+        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(content));
+        return Convert.ToHexString(hash, 0, 4).ToLowerInvariant();
+    }
     public const string ThemeInitScript = """
         <script>
         (function () {
@@ -31,6 +43,7 @@ internal static class ApiDocAssets
     public const string StylesCss = """
         :root,
         [data-theme="dark"] {
+          color-scheme: dark;
           --bg: #0d1117;
           --fg: #e6edf3;
           --muted: #8b949e;
@@ -39,9 +52,12 @@ internal static class ApiDocAssets
           --accent: #f97316;
           --active-bg: rgba(249, 115, 22, 0.14);
           --backdrop: rgba(0, 0, 0, 0.55);
+          --scroll-thumb: #30363d;
+          --scroll-thumb-hover: #484f58;
           --topbar-h: 54px;
         }
         [data-theme="light"] {
+          color-scheme: light;
           --bg: #ffffff;
           --fg: #1f2328;
           --muted: #59636e;
@@ -50,9 +66,12 @@ internal static class ApiDocAssets
           --accent: #c2410c;
           --active-bg: rgba(194, 65, 12, 0.1);
           --backdrop: rgba(0, 0, 0, 0.35);
+          --scroll-thumb: #c8d1da;
+          --scroll-thumb-hover: #9aa4b0;
         }
         @media (prefers-color-scheme: light) {
           :root:not([data-theme]) {
+            color-scheme: light;
             --bg: #ffffff;
             --fg: #1f2328;
             --muted: #59636e;
@@ -61,9 +80,15 @@ internal static class ApiDocAssets
             --accent: #c2410c;
             --active-bg: rgba(194, 65, 12, 0.1);
             --backdrop: rgba(0, 0, 0, 0.35);
+            --scroll-thumb: #c8d1da;
+            --scroll-thumb-hover: #9aa4b0;
           }
         }
-        * { box-sizing: border-box; }
+        * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; }
+        *::-webkit-scrollbar { width: 8px; height: 8px; }
+        *::-webkit-scrollbar-track { background: transparent; }
+        *::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 999px; border: 2px solid transparent; background-clip: content-box; }
+        *::-webkit-scrollbar-thumb:hover { background: var(--scroll-thumb-hover); background-clip: content-box; }
         body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--fg); line-height: 1.5; }
         .topbar { position: sticky; top: 0; z-index: 40; min-height: var(--topbar-h); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.65rem; padding: 0.55rem 1rem; border-bottom: 1px solid var(--border); background: var(--card); }
         .topbar-left, .topbar-right { display: flex; align-items: center; gap: 0.55rem; }
