@@ -1,6 +1,6 @@
 # Ferrous Roadmap
 
-`Ferrous` uses a forward-looking **Now / Next / Later** roadmap. For everything already shipped and implemented in `Unreleased`, see [CHANGELOG.md](CHANGELOG.md).
+`Ferrous` uses a forward-looking **Now / Next / Later** roadmap. For everything already shipped (through `v1.3.0`), see [CHANGELOG.md](CHANGELOG.md).
 
 ---
 

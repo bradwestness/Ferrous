@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-11-30
+
 ### Added
 - `Ferrous.Core`: added `[ThreadConfined]`, `[Borrow]`, `[BorrowMut]`, `[NoDefault]`, and `[TerminalState]` attributes.
 - `Ferrous.Concurrency`: added data-owning `Mutex<T>` (backed by `System.Threading.Lock` + `ref struct MutexGuard<T>`) and `AsyncMutex<T>` (`ValueTask`-based async locking compiled with `.NET 11` `runtime-async=on` on `net11.0`).
