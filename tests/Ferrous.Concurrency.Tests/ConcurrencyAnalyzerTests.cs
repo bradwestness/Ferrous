@@ -138,7 +138,75 @@ public sealed class ConcurrencyAnalyzerTests
         Assert.Contains(fe0501, d => d.GetMessage(CultureInfo.InvariantCulture).Contains("SharedArray", StringComparison.Ordinal));
     }
 
-    private static async Task<ImmutableArray<Diagnostic>> AnalyzeAsync(string source)
+    [Fact]
+    public async Task LockHeldAcrossAwait_ReportsFE0502_AndReleasedBeforeAwaitPasses()
+    {
+        const string code = """
+            using System.Threading;
+            using System.Threading.Tasks;
+
+            public sealed class Worker
+            {
+                private readonly SemaphoreSlim _sem = new(1, 1);
+                private readonly ReaderWriterLockSlim _rw = new();
+                private readonly object _mon = new();
+
+                public async Task BadSemaphoreAsync()
+                {
+                    await _sem.WaitAsync();
+                    await Task.Delay(1); // FE0502
+                    _sem.Release();
+                }
+
+                public async Task BadRwAndMonitorAsync()
+                {
+                    _rw.EnterReadLock();
+                    await Task.Yield(); // FE0502
+                    _rw.ExitReadLock();
+
+                    Monitor.Enter(_mon);
+                    await Task.Yield(); // FE0502
+                    Monitor.Exit(_mon);
+                }
+
+                public async Task ConditionalAndLocalAsync(bool flag, SemaphoreSlim paramSem)
+                {
+                    if (flag)
+                    {
+                        await paramSem.WaitAsync();
+                    }
+
+                    await Task.Yield(); // FE0502 (held on if-branch)
+
+                    var localSem = new SemaphoreSlim(1, 1);
+                    localSem.Wait();
+                    await Task.Yield(); // FE0502
+                    localSem.Release();
+                }
+
+                public void SyncMethod()
+                {
+                    _sem.Wait();
+                    _sem.Release();
+                }
+
+                public async Task GoodReleasedBeforeAwaitAsync()
+                {
+                    await _sem.WaitAsync().ConfigureAwait(false);
+                    _sem.Release();
+                    await Task.Delay(1); // OK
+                }
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(code, new LockAcrossAwaitAnalyzer());
+
+        Diagnostic[] fe0502 = diagnostics.Where(d => d.Id == LockAcrossAwaitAnalyzer.LockHeldAcrossAwaitDiagnosticId).ToArray();
+        Assert.Equal(6, fe0502.Length);
+        Assert.All(fe0502, d => Assert.Single(d.AdditionalLocations));
+    }
+
+    private static async Task<ImmutableArray<Diagnostic>> AnalyzeAsync(string source, DiagnosticAnalyzer? analyzer = null)
     {
         SyntaxTree tree = CSharpSyntaxTree.ParseText(source);
         var refs = new List<MetadataReference>
@@ -167,7 +235,7 @@ public sealed class ConcurrencyAnalyzerTests
             references: refs,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
-        CompilationWithAnalyzers withAnalyzers = compilation.WithAnalyzers([new ConcurrencyAnalyzer()]);
+        CompilationWithAnalyzers withAnalyzers = compilation.WithAnalyzers([analyzer ?? new ConcurrencyAnalyzer()]);
         return await withAnalyzers.GetAnalyzerDiagnosticsAsync();
     }
 }

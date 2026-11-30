@@ -7,3 +7,4 @@ Rule ID | Category | Severity | Notes
 --------|----------|----------|-------
 FE0500 | Concurrency | Warning | ConcurrencyAnalyzer
 FE0501 | Concurrency | Warning | ConcurrencyAnalyzer
+FE0502 | Concurrency | Warning | LockAcrossAwaitAnalyzer

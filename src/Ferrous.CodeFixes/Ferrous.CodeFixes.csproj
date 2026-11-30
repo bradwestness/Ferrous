@@ -5,7 +5,7 @@
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <IncludeSymbols>false</IncludeSymbols>
     <NoWarn>$(NoWarn);NU5128</NoWarn>
-    <Description>Roslyn IDE code fix providers for Ferrous diagnostics (FE0001 explicit discard, FE0301 [ConsumesSelf]).</Description>
+    <Description>Roslyn IDE code fix providers for Ferrous diagnostics (FE0001, FE0301, FE0400, FE0401, FE0403).</Description>
   </PropertyGroup>
 
   <ItemGroup>
@@ -16,6 +16,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Ferrous.Annotations\Ferrous.Annotations.csproj" PrivateAssets="none" />
     <ProjectReference Include="..\Ferrous.States\Ferrous.States.csproj" PrivateAssets="none" />
+    <ProjectReference Include="..\Ferrous.Pedantic\Ferrous.Pedantic.csproj" PrivateAssets="none" />
   </ItemGroup>
 
   <ItemGroup>

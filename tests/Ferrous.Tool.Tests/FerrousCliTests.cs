@@ -119,8 +119,10 @@ public sealed class FerrousCliTests : IDisposable
         Assert.Contains("dotnet_diagnostic.FE0303.severity = error", editorConfig, StringComparison.Ordinal);
         Assert.Contains("dotnet_diagnostic.FE0404.severity = error", editorConfig, StringComparison.Ordinal);
         Assert.Contains("dotnet_diagnostic.FE0409.severity = error", editorConfig, StringComparison.Ordinal);
+        Assert.Contains("dotnet_diagnostic.FE0417.severity = error", editorConfig, StringComparison.Ordinal);
         Assert.Contains("dotnet_diagnostic.FE0500.severity = error", editorConfig, StringComparison.Ordinal);
         Assert.Contains("dotnet_diagnostic.FE0501.severity = error", editorConfig, StringComparison.Ordinal);
+        Assert.Contains("dotnet_diagnostic.FE0502.severity = error", editorConfig, StringComparison.Ordinal);
 
         // Second run is a clean idempotent no-op
         using var secondOut = new StringWriter();

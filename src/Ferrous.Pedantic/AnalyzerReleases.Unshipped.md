@@ -15,3 +15,11 @@ FE0406 | Usage | Warning | PedanticAnalyzer
 FE0407 | Usage | Warning | PedanticAnalyzer
 FE0408 | Usage | Warning | PedanticAnalyzer
 FE0409 | Concurrency | Warning | PedanticAnalyzer
+FE0410 | Usage | Warning | PedanticSafetyAnalyzer
+FE0411 | Usage | Warning | PedanticSafetyAnalyzer
+FE0412 | Performance | Warning | PedanticSafetyAnalyzer
+FE0413 | Performance | Warning | PedanticSafetyAnalyzer
+FE0414 | Usage | Warning | PedanticSafetyAnalyzer
+FE0415 | Usage | Warning | PedanticSafetyAnalyzer
+FE0416 | Usage | Warning | PedanticSafetyAnalyzer
+FE0417 | Usage | Warning | PedanticSafetyAnalyzer

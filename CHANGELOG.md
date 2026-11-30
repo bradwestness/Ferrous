@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-11-30
+
+### Added
+- `Ferrous.Core`: added `[NoAlloc]`, `[Checked]`, and `[Closed]` attributes.
+- `Ferrous.Results`: added zero-allocation generic-math `CheckedMath` (`CheckedAdd`, `CheckedSub`, `CheckedMul`, `CheckedDiv`, `SaturatingAdd`, `SaturatingSub`, `SaturatingMul`).
+- `Ferrous.Pedantic`:
+  - Extended `FE0400` to `[Closed]` and C# 15 native `closed` (`System.Runtime.CompilerServices.IsClosedTypeAttribute`) `abstract` class/record hierarchies.
+  - Added `PedanticSafetyAnalyzer` (`FE0410` throwing BCL calls in `[NoThrow]`/`Result`, `FE0411` swallowed `catch` blocks, `FE0412` hidden defensive struct copies, `FE0413` `[NoAlloc]` heap/boxing/capture/params checks, `FE0414` unchecked arithmetic in `[Checked]` scopes, `FE0415` lossy/sign-changing numeric casts, `FE0416` float `==`/`!=` and float hash keys, `FE0417` undocumented/overbroad `unsafe` & `// SAFETY:` comments).
+- `Ferrous.Concurrency.Analyzers`: added `LockAcrossAwaitAnalyzer` (`FE0502`) CFG check flagging `SemaphoreSlim`, `ReaderWriterLockSlim`, or `Monitor` locks held across `await`.
+- `Ferrous.CodeFixes`: added `PedanticCodeFixProvider` quick-fixes for `FE0400` (scaffold missing enum switch arms), `FE0401` (replace `.Unwrap()` with `.UnwrapOr(default)`), and `FE0403` (convert capturing `ScopeGuard.Defer` to stateful static lambda).
+- `Ferrous.Tool` & `Ferrous.Pedantic.globalconfig`: synced `FE0410`–`FE0417` and `FE0502`.
+
 ## [1.3.3] - 2026-11-30
 
 ### Added

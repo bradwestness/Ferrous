@@ -111,3 +111,4 @@ public sealed class UiDispatcher { }
 | :--- | :---: | :--- |
 | **`FE0500`** | Warning | Thread-confined (`[ThreadConfined]` / `!Send` or thread-unsafe collection/`DbContext`) captured across `Task.Run`, `Parallel.*`, `ThreadPool.QueueUserWorkItem`, or `new Thread(...)`. |
 | **`FE0501`** | Warning | Unsynchronized mutable `static` field (non-`readonly` `static` field or `static readonly` mutable collection/array without `[ThreadStatic]`). |
+| **`FE0502`** | Warning | `SemaphoreSlim`, `ReaderWriterLockSlim`, or `Monitor` lock held across an `await` point (`clippy::await_holding_lock`). |

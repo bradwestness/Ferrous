@@ -177,6 +177,8 @@ public sealed class PedanticAnalyzer : DiagnosticAnalyzer
         {
             Compilation compilation = compilationContext.Compilation;
             INamedTypeSymbol? exhaustiveAttr = compilation.GetTypeByMetadataName("Ferrous.ExhaustiveAttribute");
+            INamedTypeSymbol? closedAttr = compilation.GetTypeByMetadataName("Ferrous.ClosedAttribute");
+            INamedTypeSymbol? runtimeClosedAttr = compilation.GetTypeByMetadataName("System.Runtime.CompilerServices.IsClosedTypeAttribute");
             INamedTypeSymbol? noThrowAttr = compilation.GetTypeByMetadataName("Ferrous.NoThrowAttribute");
             INamedTypeSymbol? noDefaultAttr = compilation.GetTypeByMetadataName("Ferrous.NoDefaultAttribute");
             INamedTypeSymbol? unionAttr = compilation.GetTypeByMetadataName("Ferrous.DiscriminatedUnionAttribute");
@@ -185,11 +187,11 @@ public sealed class PedanticAnalyzer : DiagnosticAnalyzer
             INamedTypeSymbol? scopeGuardType = compilation.GetTypeByMetadataName("Ferrous.Guard.ScopeGuard");
 
             compilationContext.RegisterOperationAction(
-                opContext => AnalyzeSwitchExpression(opContext, exhaustiveAttr),
+                opContext => AnalyzeSwitchExpression(opContext, exhaustiveAttr, closedAttr, runtimeClosedAttr),
                 OperationKind.SwitchExpression);
 
             compilationContext.RegisterOperationAction(
-                opContext => AnalyzeSwitchStatement(opContext, exhaustiveAttr),
+                opContext => AnalyzeSwitchStatement(opContext, exhaustiveAttr, closedAttr, runtimeClosedAttr),
                 OperationKind.Switch);
 
             compilationContext.RegisterOperationAction(
@@ -232,15 +234,29 @@ public sealed class PedanticAnalyzer : DiagnosticAnalyzer
         });
     }
 
-    private static void AnalyzeSwitchExpression(OperationAnalysisContext context, INamedTypeSymbol? exhaustiveAttr)
+    private static void AnalyzeSwitchExpression(
+        OperationAnalysisContext context,
+        INamedTypeSymbol? exhaustiveAttr,
+        INamedTypeSymbol? closedAttr,
+        INamedTypeSymbol? runtimeClosedAttr)
     {
         var switchExpr = (ISwitchExpressionOperation)context.Operation;
-        if (switchExpr.Value.Type is not INamedTypeSymbol enumType || enumType.TypeKind != TypeKind.Enum)
+        if (switchExpr.Value.Type is not INamedTypeSymbol targetType)
         {
             return;
         }
 
-        bool requireExplicit = exhaustiveAttr is not null && HasAttribute(enumType, exhaustiveAttr);
+        if (targetType.TypeKind != TypeKind.Enum)
+        {
+            if (IsClosedHierarchy(targetType, closedAttr, runtimeClosedAttr))
+            {
+                AnalyzeClosedHierarchySwitchExpression(context, switchExpr, targetType, exhaustiveAttr);
+            }
+
+            return;
+        }
+
+        bool requireExplicit = exhaustiveAttr is not null && HasAttribute(targetType, exhaustiveAttr);
         var covered = new HashSet<object>();
         bool hasCatchAll = false;
 
@@ -265,18 +281,32 @@ public sealed class PedanticAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        ReportMissingEnumMembers(context, enumType, covered, switchExpr.Syntax.GetLocation());
+        ReportMissingEnumMembers(context, targetType, covered, switchExpr.Syntax.GetLocation());
     }
 
-    private static void AnalyzeSwitchStatement(OperationAnalysisContext context, INamedTypeSymbol? exhaustiveAttr)
+    private static void AnalyzeSwitchStatement(
+        OperationAnalysisContext context,
+        INamedTypeSymbol? exhaustiveAttr,
+        INamedTypeSymbol? closedAttr,
+        INamedTypeSymbol? runtimeClosedAttr)
     {
         var switchStmt = (ISwitchOperation)context.Operation;
-        if (switchStmt.Value.Type is not INamedTypeSymbol enumType || enumType.TypeKind != TypeKind.Enum)
+        if (switchStmt.Value.Type is not INamedTypeSymbol targetType)
         {
             return;
         }
 
-        bool requireExplicit = exhaustiveAttr is not null && HasAttribute(enumType, exhaustiveAttr);
+        if (targetType.TypeKind != TypeKind.Enum)
+        {
+            if (IsClosedHierarchy(targetType, closedAttr, runtimeClosedAttr))
+            {
+                AnalyzeClosedHierarchySwitchStatement(context, switchStmt, targetType, exhaustiveAttr);
+            }
+
+            return;
+        }
+
+        bool requireExplicit = exhaustiveAttr is not null && HasAttribute(targetType, exhaustiveAttr);
         var covered = new HashSet<object>();
         bool hasCatchAll = false;
 
@@ -313,7 +343,203 @@ public sealed class PedanticAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        ReportMissingEnumMembers(context, enumType, covered, switchStmt.Syntax.GetLocation());
+        ReportMissingEnumMembers(context, targetType, covered, switchStmt.Syntax.GetLocation());
+    }
+
+    private static void AnalyzeClosedHierarchySwitchExpression(
+        OperationAnalysisContext context,
+        ISwitchExpressionOperation switchExpr,
+        INamedTypeSymbol baseType,
+        INamedTypeSymbol? exhaustiveAttr)
+    {
+        bool requireExplicit = exhaustiveAttr is not null && HasAttribute(baseType, exhaustiveAttr);
+        var covered = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
+        bool hasCatchAll = false;
+
+        foreach (ISwitchExpressionArmOperation arm in switchExpr.Arms)
+        {
+            if (arm.Guard is not null)
+            {
+                continue;
+            }
+
+            if (arm.Pattern is IDiscardPatternOperation)
+            {
+                hasCatchAll = true;
+                continue;
+            }
+
+            CollectPatternTypes(arm.Pattern, covered);
+        }
+
+        if (hasCatchAll && !requireExplicit)
+        {
+            return;
+        }
+
+        ReportMissingSubtypes(context, baseType, covered, switchExpr.Syntax.GetLocation());
+    }
+
+    private static void AnalyzeClosedHierarchySwitchStatement(
+        OperationAnalysisContext context,
+        ISwitchOperation switchStmt,
+        INamedTypeSymbol baseType,
+        INamedTypeSymbol? exhaustiveAttr)
+    {
+        bool requireExplicit = exhaustiveAttr is not null && HasAttribute(baseType, exhaustiveAttr);
+        var covered = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
+        bool hasCatchAll = false;
+
+        foreach (ISwitchCaseOperation switchCase in switchStmt.Cases)
+        {
+            foreach (ICaseClauseOperation clause in switchCase.Clauses)
+            {
+                if (clause is IDefaultCaseClauseOperation)
+                {
+                    hasCatchAll = true;
+                    continue;
+                }
+
+                if (clause is IPatternCaseClauseOperation patternClause && patternClause.Guard is null)
+                {
+                    if (patternClause.Pattern is IDiscardPatternOperation)
+                    {
+                        hasCatchAll = true;
+                    }
+                    else
+                    {
+                        CollectPatternTypes(patternClause.Pattern, covered);
+                    }
+                }
+            }
+        }
+
+        if (hasCatchAll && !requireExplicit)
+        {
+            return;
+        }
+
+        ReportMissingSubtypes(context, baseType, covered, switchStmt.Syntax.GetLocation());
+    }
+
+    private static void CollectPatternTypes(IPatternOperation pattern, HashSet<ITypeSymbol> covered)
+    {
+        switch (pattern)
+        {
+            case ITypePatternOperation typePattern:
+                covered.Add(typePattern.MatchedType);
+                break;
+            case IDeclarationPatternOperation declPattern when declPattern.MatchedType is not null:
+                covered.Add(declPattern.MatchedType);
+                break;
+            case IRecursivePatternOperation recPattern when recPattern.MatchedType is not null:
+                covered.Add(recPattern.MatchedType);
+                break;
+            case IBinaryPatternOperation { OperatorKind: BinaryOperatorKind.Or } orPattern:
+                CollectPatternTypes(orPattern.LeftPattern, covered);
+                CollectPatternTypes(orPattern.RightPattern, covered);
+                break;
+        }
+    }
+
+    private static void ReportMissingSubtypes(
+        OperationAnalysisContext context,
+        INamedTypeSymbol baseType,
+        HashSet<ITypeSymbol> covered,
+        Location location)
+    {
+        var derived = new List<INamedTypeSymbol>();
+        CollectDerivedTypes(baseType.ContainingAssembly.GlobalNamespace, baseType, derived);
+        if (derived.Count == 0)
+        {
+            return;
+        }
+
+        var missing = new List<string>();
+        foreach (INamedTypeSymbol sub in derived)
+        {
+            bool handled = false;
+            for (INamedTypeSymbol? cur = sub; cur is not null; cur = cur.BaseType)
+            {
+                if (covered.Contains(cur) || covered.Contains(cur.OriginalDefinition))
+                {
+                    handled = true;
+                    break;
+                }
+            }
+
+            if (!handled)
+            {
+                missing.Add($"'{sub.Name}'");
+            }
+        }
+
+        if (missing.Count > 0)
+        {
+            context.ReportDiagnostic(Diagnostic.Create(
+                ExhaustiveEnumRule,
+                location,
+                baseType.Name,
+                string.Join(", ", missing)));
+        }
+    }
+
+    private static void CollectDerivedTypes(
+        INamespaceOrTypeSymbol container,
+        INamedTypeSymbol baseType,
+        List<INamedTypeSymbol> results)
+    {
+        if (container is INamespaceSymbol ns)
+        {
+            foreach (INamespaceSymbol childNs in ns.GetNamespaceMembers())
+            {
+                CollectDerivedTypes(childNs, baseType, results);
+            }
+
+            foreach (INamedTypeSymbol type in ns.GetTypeMembers())
+            {
+                CollectDerivedTypes(type, baseType, results);
+            }
+        }
+        else if (container is INamedTypeSymbol named)
+        {
+            if (!named.IsAbstract && DerivesFrom(named, baseType))
+            {
+                results.Add(named);
+            }
+
+            foreach (INamedTypeSymbol nested in named.GetTypeMembers())
+            {
+                CollectDerivedTypes(nested, baseType, results);
+            }
+        }
+    }
+
+    private static bool IsClosedHierarchy(
+        INamedTypeSymbol type,
+        INamedTypeSymbol? closedAttr,
+        INamedTypeSymbol? runtimeClosedAttr)
+    {
+        if (!type.IsAbstract)
+        {
+            return false;
+        }
+
+        return (closedAttr is not null && HasAttribute(type, closedAttr))
+            || (runtimeClosedAttr is not null && HasAttribute(type, runtimeClosedAttr));
+    }
+
+    private static bool DerivesFrom(INamedTypeSymbol candidate, INamedTypeSymbol baseType)
+    {
+        for (INamedTypeSymbol? cur = candidate.BaseType; cur is not null; cur = cur.BaseType)
+        {
+            if (SymbolEqualityComparer.Default.Equals(cur.OriginalDefinition, baseType.OriginalDefinition))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static void CollectEnumValues(IPatternOperation pattern, HashSet<object> covered)

@@ -310,8 +310,17 @@ public static class FerrousCli
         block.Append("dotnet_diagnostic.FE0407.severity = ").AppendLine(warnSeverity);
         block.Append("dotnet_diagnostic.FE0408.severity = ").AppendLine(warnSeverity);
         block.Append("dotnet_diagnostic.FE0409.severity = ").AppendLine(warnSeverity);
+        block.Append("dotnet_diagnostic.FE0410.severity = ").AppendLine(warnSeverity);
+        block.Append("dotnet_diagnostic.FE0411.severity = ").AppendLine(warnSeverity);
+        block.Append("dotnet_diagnostic.FE0412.severity = ").AppendLine(warnSeverity);
+        block.Append("dotnet_diagnostic.FE0413.severity = ").AppendLine(warnSeverity);
+        block.Append("dotnet_diagnostic.FE0414.severity = ").AppendLine(warnSeverity);
+        block.Append("dotnet_diagnostic.FE0415.severity = ").AppendLine(warnSeverity);
+        block.Append("dotnet_diagnostic.FE0416.severity = ").AppendLine(warnSeverity);
+        block.Append("dotnet_diagnostic.FE0417.severity = ").AppendLine(warnSeverity);
         block.Append("dotnet_diagnostic.FE0500.severity = ").AppendLine(warnSeverity);
         block.Append("dotnet_diagnostic.FE0501.severity = ").AppendLine(warnSeverity);
+        block.Append("dotnet_diagnostic.FE0502.severity = ").AppendLine(warnSeverity);
 
         File.AppendAllText(editorConfigPath, block.ToString());
 
