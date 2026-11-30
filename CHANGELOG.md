@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.1] - 2026-11-30
+
+### Fixed
+- `Ferrous.Testing`: bundled the 6 Ferrous analyzer/generator assemblies (`Ferrous.Annotations`, `Ferrous.Concurrency.Analyzers`, `Ferrous.Ownership`, `Ferrous.Pedantic`, `Ferrous.States`, `Ferrous.Unions`) into `lib/net10.0/` and `lib/net11.0/` of `Ferrous.Testing.nupkg` so `CompileAssert` works out-of-the-box for external NuGet consumers.
+
 ## [2.3.0] - 2026-11-30
 
 ### Added

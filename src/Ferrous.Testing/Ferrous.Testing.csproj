@@ -5,7 +5,8 @@
     <IsTrimmable>false</IsTrimmable>
     <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
     <EnableAotAnalyzer>false</EnableAotAnalyzer>
-    <Description>Rust-grade testing utilities for .NET: in-memory compile-fail assertions (CompileAssert, like Rust's trybuild), framework-agnostic Result/Option assertions, and zero-allocation assertions (AllocAssert).</Description>
+    <TargetsForTfmSpecificBuildOutput>$(TargetsForTfmSpecificBuildOutput);CopyAnalyzerDependenciesToPackage</TargetsForTfmSpecificBuildOutput>
+    <Description>Rust-grade testing utilities for .NET: in-memory compile-fail assertions (CompileAssert, like Rust's trybuild), property-based testing (PropAssert/Gen), framework-agnostic Result/Option assertions, and zero-allocation assertions (AllocAssert).</Description>
   </PropertyGroup>
 
   <ItemGroup>
@@ -17,11 +18,22 @@
     <ProjectReference Include="..\Ferrous.Guard\Ferrous.Guard.csproj" />
     <ProjectReference Include="..\Ferrous.Results\Ferrous.Results.csproj" />
     <ProjectReference Include="..\Ferrous.Concurrency\Ferrous.Concurrency.csproj" />
-    <ProjectReference Include="..\Ferrous.Annotations\Ferrous.Annotations.csproj" />
-    <ProjectReference Include="..\Ferrous.Ownership\Ferrous.Ownership.csproj" />
-    <ProjectReference Include="..\Ferrous.States\Ferrous.States.csproj" />
-    <ProjectReference Include="..\Ferrous.Pedantic\Ferrous.Pedantic.csproj" />
-    <ProjectReference Include="..\Ferrous.Concurrency.Analyzers\Ferrous.Concurrency.Analyzers.csproj" />
-    <ProjectReference Include="..\Ferrous.Unions\Ferrous.Unions.csproj" />
+    <ProjectReference Include="..\Ferrous.Annotations\Ferrous.Annotations.csproj" PrivateAssets="all" />
+    <ProjectReference Include="..\Ferrous.Ownership\Ferrous.Ownership.csproj" PrivateAssets="all" />
+    <ProjectReference Include="..\Ferrous.States\Ferrous.States.csproj" PrivateAssets="all" />
+    <ProjectReference Include="..\Ferrous.Pedantic\Ferrous.Pedantic.csproj" PrivateAssets="all" />
+    <ProjectReference Include="..\Ferrous.Concurrency.Analyzers\Ferrous.Concurrency.Analyzers.csproj" PrivateAssets="all" />
+    <ProjectReference Include="..\Ferrous.Unions\Ferrous.Unions.csproj" PrivateAssets="all" />
   </ItemGroup>
+
+  <Target Name="CopyAnalyzerDependenciesToPackage">
+    <ItemGroup>
+      <BuildOutputInPackage Include="$(OutputPath)Ferrous.Annotations.dll" />
+      <BuildOutputInPackage Include="$(OutputPath)Ferrous.Ownership.dll" />
+      <BuildOutputInPackage Include="$(OutputPath)Ferrous.States.dll" />
+      <BuildOutputInPackage Include="$(OutputPath)Ferrous.Pedantic.dll" />
+      <BuildOutputInPackage Include="$(OutputPath)Ferrous.Concurrency.Analyzers.dll" />
+      <BuildOutputInPackage Include="$(OutputPath)Ferrous.Unions.dll" />
+    </ItemGroup>
+  </Target>
 </Project>
