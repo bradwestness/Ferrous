@@ -73,7 +73,7 @@
       </ol>
       <div class="guide-toc-footer">
         <a href="api/">Live API Reference &rarr;</a>
-        <a href="https://github.com/bradwestness/FerrousMusicStore/tags">All Lesson Tags &rarr;</a>
+        <a href="https://github.com/bradwestness/FerrousMusicStore/tags">All Chapter Tags &rarr;</a>
       </div>
     </aside>
 
@@ -85,11 +85,11 @@
             <div class="chapter-eyebrow">Chapter 1</div>
             <h2>The Vanilla C# Baseline</h2>
           </div>
-          <a class="tag-pill" href="https://github.com/bradwestness/FerrousMusicStore/tree/lesson-01-vanilla">lesson-01-vanilla</a>
+          <a class="tag-pill" href="https://github.com/bradwestness/FerrousMusicStore/tree/chapter-01-vanilla">chapter-01-vanilla</a>
         </div>
 
         <p>
-          Every real-world .NET codebase starts somewhere familiar. In <code>lesson-01-vanilla</code>, our Music Store
+          Every real-world .NET codebase starts somewhere familiar. In <code>chapter-01-vanilla</code>, our Music Store
           looks clean and idiomatic: EF Core with SQLite, Minimal APIs, OpenAPI, and an xUnit test suite. Everything
           compiles with <code>&lt;Nullable&gt;enable&lt;/Nullable&gt;</code> and <code>TreatWarningsAsErrors</code>.
         </p>
@@ -105,7 +105,7 @@
         </ul>
 
         <div class="code-block">
-          <div class="code-label before">Vanilla C# — StoreService.cs (lesson-01-vanilla)</div>
+          <div class="code-label before">Vanilla C# — StoreService.cs (chapter-01-vanilla)</div>
           <pre><code>public async Task&lt;Order&gt; CheckoutAsync(CheckoutRequest request, CancellationToken ct = default)
 {
     if (request.Quantity &lt;= 0)
@@ -124,7 +124,7 @@
         <div class="callout">
           <div class="callout-title">First Step on Any Existing Codebase</div>
           <p>
-            Running <code>dotnet fe migrate ./src --report</code> against <code>lesson-01-vanilla</code> immediately
+            Running <code>dotnet fe migrate ./src --report</code> against <code>chapter-01-vanilla</code> immediately
             flags the throwing methods, nullable-returning methods, and raw <code>lock (_gate)</code> blocks—giving
             you an actionable migration punch list before you touch a single line of code.
           </p>
@@ -138,7 +138,7 @@
             <div class="chapter-eyebrow">Chapter 2</div>
             <h2>Eliminating Primitive Obsession</h2>
           </div>
-          <a class="tag-pill" href="https://github.com/bradwestness/FerrousMusicStore/tree/lesson-02-newtypes">lesson-02-newtypes</a>
+          <a class="tag-pill" href="https://github.com/bradwestness/FerrousMusicStore/tree/chapter-02-newtypes">chapter-02-newtypes</a>
         </div>
 
         <p>
@@ -209,7 +209,7 @@ public sealed class Album
             <div class="chapter-eyebrow">Chapter 3</div>
             <h2>Typed Errors &amp; Exhaustive Unions</h2>
           </div>
-          <a class="tag-pill" href="https://github.com/bradwestness/FerrousMusicStore/tree/lesson-03-results-unions">lesson-03-results-unions</a>
+          <a class="tag-pill" href="https://github.com/bradwestness/FerrousMusicStore/tree/chapter-03-results-unions">chapter-03-results-unions</a>
         </div>
 
         <p>
@@ -280,7 +280,7 @@ public readonly partial struct StoreError
             <div class="chapter-eyebrow">Chapter 4</div>
             <h2>Linear Typestate Checkout Protocol</h2>
           </div>
-          <a class="tag-pill" href="https://github.com/bradwestness/FerrousMusicStore/tree/lesson-04-typestate-checkout">lesson-04-typestate-checkout</a>
+          <a class="tag-pill" href="https://github.com/bradwestness/FerrousMusicStore/tree/chapter-04-typestate-checkout">chapter-04-typestate-checkout</a>
         </div>
 
         <p>
@@ -332,7 +332,7 @@ public sealed class ReservedOrder
         <div class="callout callout-catch">
           <div class="callout-title">Real Compiler Catch During Development (FE0303)</div>
           <p>
-            While writing Lesson 4, we initially wrote <code>DraftCart priced = discount &gt; 0m ? draft.ApplyPromo(discount) : draft;</code>.
+            While writing Chapter 4, we initially wrote <code>DraftCart priced = discount &gt; 0m ? draft.ApplyPromo(discount) : draft;</code>.
             Ferrous immediately rejected it with <code>error FE0303: non-terminal typestate 'draft' falls out of scope without transitioning</code>
             on the false branch! Calling <code>draft.ApplyPromo(discount).ReserveInventory(...)</code> linearly fixed
             the ownership flow—and the compiler proved that <code>ReservedOrder</code> can never leak without either
@@ -353,7 +353,7 @@ public sealed class ReservedOrder
             <div class="chapter-eyebrow">Chapter 5</div>
             <h2>Fearless Concurrency, RAII Rollback &amp; Pedantic Mode</h2>
           </div>
-          <a class="tag-pill" href="https://github.com/bradwestness/FerrousMusicStore/tree/lesson-05-concurrency-pedantic">lesson-05-concurrency-pedantic</a>
+          <a class="tag-pill" href="https://github.com/bradwestness/FerrousMusicStore/tree/chapter-05-concurrency-pedantic">chapter-05-concurrency-pedantic</a>
         </div>
 
         <p>
@@ -414,7 +414,7 @@ public Option&lt;int&gt; GetStock(AlbumId id)
             <div class="chapter-eyebrow">Chapter 6</div>
             <h2>Minimal APIs, OpenAPI &amp; Rust-Grade Testing</h2>
           </div>
-          <a class="tag-pill" href="https://github.com/bradwestness/FerrousMusicStore/tree/lesson-06-web-data-testing">lesson-06-web-data-testing</a>
+          <a class="tag-pill" href="https://github.com/bradwestness/FerrousMusicStore/tree/chapter-06-web-data-testing">chapter-06-web-data-testing</a>
         </div>
 
         <p>
