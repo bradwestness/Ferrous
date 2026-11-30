@@ -53,6 +53,8 @@ jobs:
           thresholds = {
               "Ferrous.Guard": 90.0,
               "Ferrous.Results": 90.0,
+              "Ferrous.Concurrency": 90.0,
+              "Ferrous.Concurrency.Analyzers": 90.0,
               "Ferrous.Annotations": 90.0,
               "Ferrous.Unions": 90.0,
               "Ferrous.Ownership": 90.0,
@@ -86,6 +88,8 @@ jobs:
           dotnet pack src/Ferrous.Core/Ferrous.Core.csproj --configuration Release --no-build --output ./artifacts
           dotnet pack src/Ferrous.Guard/Ferrous.Guard.csproj --configuration Release --no-build --output ./artifacts
           dotnet pack src/Ferrous.Results/Ferrous.Results.csproj --configuration Release --no-build --output ./artifacts
+          dotnet pack src/Ferrous.Concurrency/Ferrous.Concurrency.csproj --configuration Release --no-build --output ./artifacts
+          dotnet pack src/Ferrous.Concurrency.Analyzers/Ferrous.Concurrency.Analyzers.csproj --configuration Release --no-build --output ./artifacts
           dotnet pack src/Ferrous.Annotations/Ferrous.Annotations.csproj --configuration Release --no-build --output ./artifacts
           dotnet pack src/Ferrous.Unions/Ferrous.Unions.csproj --configuration Release --no-build --output ./artifacts
           dotnet pack src/Ferrous.Ownership/Ferrous.Ownership.csproj --configuration Release --no-build --output ./artifacts

@@ -1,3 +1,4 @@
+#pragma warning disable FE0406 // Tagged _isSome invariant guarantees _value initialization
 using System.Diagnostics.CodeAnalysis;
 
 namespace Ferrous.Results;

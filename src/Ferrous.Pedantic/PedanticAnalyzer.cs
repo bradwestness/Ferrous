@@ -8,7 +8,7 @@ namespace Ferrous.Pedantic;
 
 /// <summary>
 /// Clippy-style pedantic Roslyn diagnostic analyzer enforcing Rust-inspired safety and zero-allocation lints
-/// (<c>FE0400</c>–<c>FE0404</c>).
+/// (<c>FE0400</c>–<c>FE0409</c>).
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class PedanticAnalyzer : DiagnosticAnalyzer
@@ -25,8 +25,23 @@ public sealed class PedanticAnalyzer : DiagnosticAnalyzer
     /// <summary>Diagnostic ID for capturing lambdas passed to <c>ScopeGuard.Defer(Action)</c>.</summary>
     public const string CapturingScopeGuardClosureDiagnosticId = "FE0403";
 
-    /// <summary>Diagnostic ID for default-initializing <c>Result&lt;T, TError&gt;</c> or <c>[DiscriminatedUnion]</c> structs.</summary>
+    /// <summary>Diagnostic ID for default-initializing <c>Result&lt;T, TError&gt;</c>, <c>[DiscriminatedUnion]</c>, or <c>[NoDefault]</c> structs.</summary>
     public const string UninitializedDefaultDiagnosticId = "FE0404";
+
+    /// <summary>Diagnostic ID for locking on <c>this</c>, <c>typeof(...)</c>, or <c>string</c> instances.</summary>
+    public const string UnsafeLockTargetDiagnosticId = "FE0405";
+
+    /// <summary>Diagnostic ID for using the null-forgiving operator (<c>!</c>).</summary>
+    public const string NullForgivingOperatorDiagnosticId = "FE0406";
+
+    /// <summary>Diagnostic ID for <c>async void</c> methods and lambdas.</summary>
+    public const string AsyncVoidDiagnosticId = "FE0407";
+
+    /// <summary>Diagnostic ID for unawaited <c>Task</c>/<c>ValueTask</c> expression statements.</summary>
+    public const string UnawaitedTaskDiagnosticId = "FE0408";
+
+    /// <summary>Diagnostic ID for blocking sync-over-async calls inside <c>async</c> methods.</summary>
+    public const string SyncOverAsyncDiagnosticId = "FE0409";
 
     private const string HelpLinkUri = "https://github.com/bradwestness/Ferrous/wiki/Pedantic-Analyzers";
 
@@ -72,19 +87,80 @@ public sealed class PedanticAnalyzer : DiagnosticAnalyzer
 
     private static readonly DiagnosticDescriptor UninitializedDefaultRule = new(
         id: UninitializedDefaultDiagnosticId,
-        title: "Uninitialized Result or discriminated union default",
-        messageFormat: "default-initialized '{0}' is invalid and will throw at runtime; help: construct it via a static factory method such as 'Result.Ok(...)' or a union variant",
+        title: "Uninitialized Result, discriminated union, or [NoDefault] struct",
+        messageFormat: "default-initialized '{0}' is invalid; help: construct it via a factory method or parameterized constructor instead of 'default' or parameterless 'new()'",
         category: "Usage",
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "Result<T, TError> and [DiscriminatedUnion] structs use 0 as an uninitialized sentinel state and must be constructed via factory methods.",
+        description: "Result<T, TError>, [DiscriminatedUnion], and [NoDefault] structs cannot be default-initialized.",
+        helpLinkUri: HelpLinkUri);
+
+    private static readonly DiagnosticDescriptor UnsafeLockTargetRule = new(
+        id: UnsafeLockTargetDiagnosticId,
+        title: "Avoid locking on this, Type, or string",
+        messageFormat: "locking on '{0}' risks cross-component deadlocks; help: use a private 'System.Threading.Lock' field or data-owning 'Mutex<T>' instead",
+        category: "Concurrency",
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "Locking on publicly visible or interned objects such as 'this', 'typeof(...)', or strings can cause deadlocks.",
+        helpLinkUri: HelpLinkUri);
+
+    private static readonly DiagnosticDescriptor NullForgivingOperatorRule = new(
+        id: NullForgivingOperatorDiagnosticId,
+        title: "Avoid null-forgiving operator '!'",
+        messageFormat: "null-forgiving operator '!' suppresses compile-time null safety on '{0}'; help: validate for null explicitly, use pattern matching, or return 'Option<T>'",
+        category: "Usage",
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "Using the null-forgiving operator ('!') bypasses nullable reference type analysis and can introduce NullReferenceException at runtime.",
+        helpLinkUri: HelpLinkUri);
+
+    private static readonly DiagnosticDescriptor AsyncVoidRule = new(
+        id: AsyncVoidDiagnosticId,
+        title: "Avoid async void methods and lambdas",
+        messageFormat: "'async void' {0} cannot be awaited and crashes the process on unhandled exceptions; help: return 'Task' or 'ValueTask' instead",
+        category: "Usage",
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "Async void methods and lambdas cannot be awaited and propagate unhandled exceptions directly to the SynchronizationContext or ThreadPool.",
+        helpLinkUri: HelpLinkUri);
+
+    private static readonly DiagnosticDescriptor UnawaitedTaskRule = new(
+        id: UnawaitedTaskDiagnosticId,
+        title: "Unawaited Task or ValueTask",
+        messageFormat: "unawaited '{0}' returned by '{1}' silently discards completion and exceptions; help: await it, return it, or explicitly discard with '_ = ...'",
+        category: "Usage",
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "Ignoring a returned Task or ValueTask in synchronous or asynchronous code silently drops exceptions and completion.",
+        helpLinkUri: HelpLinkUri);
+
+    private static readonly DiagnosticDescriptor SyncOverAsyncRule = new(
+        id: SyncOverAsyncDiagnosticId,
+        title: "Avoid blocking sync-over-async calls inside async methods",
+        messageFormat: "blocking call '{0}' inside an async method risks deadlocks and thread-pool starvation; help: use 'await' or 'await Task.Delay(...)' instead",
+        category: "Concurrency",
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "Calling .Result, .Wait(), .GetResult(), or Thread.Sleep inside an async method blocks threads and can deadlock.",
         helpLinkUri: HelpLinkUri);
 
     private static readonly HashSet<string> UnwrapMethodNames = ["Unwrap", "UnwrapErr", "Expect", "ExpectErr"];
 
     /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics
-        => [ExhaustiveEnumRule, UnwrapUsedRule, ThrowInResultOrNoThrowRule, CapturingScopeGuardClosureRule, UninitializedDefaultRule];
+        => [
+            ExhaustiveEnumRule,
+            UnwrapUsedRule,
+            ThrowInResultOrNoThrowRule,
+            CapturingScopeGuardClosureRule,
+            UninitializedDefaultRule,
+            UnsafeLockTargetRule,
+            NullForgivingOperatorRule,
+            AsyncVoidRule,
+            UnawaitedTaskRule,
+            SyncOverAsyncRule,
+        ];
 
     /// <inheritdoc />
     public override void Initialize(AnalysisContext context)
@@ -102,6 +178,7 @@ public sealed class PedanticAnalyzer : DiagnosticAnalyzer
             Compilation compilation = compilationContext.Compilation;
             INamedTypeSymbol? exhaustiveAttr = compilation.GetTypeByMetadataName("Ferrous.ExhaustiveAttribute");
             INamedTypeSymbol? noThrowAttr = compilation.GetTypeByMetadataName("Ferrous.NoThrowAttribute");
+            INamedTypeSymbol? noDefaultAttr = compilation.GetTypeByMetadataName("Ferrous.NoDefaultAttribute");
             INamedTypeSymbol? unionAttr = compilation.GetTypeByMetadataName("Ferrous.DiscriminatedUnionAttribute");
             INamedTypeSymbol? resultType = compilation.GetTypeByMetadataName("Ferrous.Results.Result`2");
             INamedTypeSymbol? optionType = compilation.GetTypeByMetadataName("Ferrous.Results.Option`1");
@@ -124,9 +201,34 @@ public sealed class PedanticAnalyzer : DiagnosticAnalyzer
                 OperationKind.Throw);
 
             compilationContext.RegisterOperationAction(
-                opContext => AnalyzeDefaultOrCreation(opContext, resultType, unionAttr),
+                opContext => AnalyzeDefaultOrCreation(opContext, resultType, unionAttr, noDefaultAttr),
                 OperationKind.DefaultValue,
-                OperationKind.ObjectCreation);
+                OperationKind.ObjectCreation,
+                OperationKind.ArrayCreation);
+
+            compilationContext.RegisterOperationAction(
+                AnalyzeLock,
+                OperationKind.Lock);
+
+            compilationContext.RegisterSyntaxNodeAction(
+                AnalyzeNullForgiving,
+                SyntaxKind.SuppressNullableWarningExpression);
+
+            compilationContext.RegisterSymbolAction(
+                AnalyzeAsyncVoidMethod,
+                SymbolKind.Method);
+
+            compilationContext.RegisterOperationAction(
+                AnalyzeAsyncVoidLambda,
+                OperationKind.AnonymousFunction);
+
+            compilationContext.RegisterOperationAction(
+                AnalyzeUnawaitedTask,
+                OperationKind.ExpressionStatement);
+
+            compilationContext.RegisterOperationAction(
+                AnalyzeSyncOverAsyncProperty,
+                OperationKind.PropertyReference);
         });
     }
 
@@ -281,6 +383,20 @@ public sealed class PedanticAnalyzer : DiagnosticAnalyzer
             }
         }
 
+        // FE0409: Sync-over-async blocking invocations inside async methods
+        if (IsInsideAsyncContext(context.Operation, context.ContainingSymbol))
+        {
+            string? blockingName = GetSyncOverAsyncCallName(method);
+            if (blockingName is not null)
+            {
+                context.ReportDiagnostic(Diagnostic.Create(
+                    SyncOverAsyncRule,
+                    invocation.Syntax.GetLocation(),
+                    blockingName));
+                return;
+            }
+        }
+
         // FE0403: Capturing lambda in ScopeGuard.Defer(Action)
         if (scopeGuardType is not null &&
             method.Name == "Defer" &&
@@ -339,12 +455,20 @@ public sealed class PedanticAnalyzer : DiagnosticAnalyzer
     private static void AnalyzeDefaultOrCreation(
         OperationAnalysisContext context,
         INamedTypeSymbol? resultType,
-        INamedTypeSymbol? unionAttr)
+        INamedTypeSymbol? unionAttr,
+        INamedTypeSymbol? noDefaultAttr)
     {
+        // Ignore compiler-synthesized default expressions (e.g., optional parameter defaults or generated code)
+        if (context.Operation.IsImplicit)
+        {
+            return;
+        }
+
         ITypeSymbol? targetType = context.Operation switch
         {
             IDefaultValueOperation def => def.Type,
             IObjectCreationOperation { Arguments.Length: 0 } creation => creation.Type,
+            IArrayCreationOperation { Initializer: null } arr when arr.Type is IArrayTypeSymbol arrayType => arrayType.ElementType,
             _ => null,
         };
 
@@ -353,17 +477,12 @@ public sealed class PedanticAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        // Ignore compiler-synthesized default expressions (e.g., optional parameter defaults or generated code)
-        if (context.Operation.IsImplicit)
-        {
-            return;
-        }
-
         bool isResult = resultType is not null &&
             SymbolEqualityComparer.Default.Equals(namedType.OriginalDefinition, resultType);
         bool isUnion = unionAttr is not null && HasAttribute(namedType, unionAttr);
+        bool isNoDefault = noDefaultAttr is not null && HasAttribute(namedType, noDefaultAttr);
 
-        if (!isResult && !isUnion)
+        if (!isResult && !isUnion && !isNoDefault)
         {
             return;
         }
@@ -372,6 +491,178 @@ public sealed class PedanticAnalyzer : DiagnosticAnalyzer
             UninitializedDefaultRule,
             context.Operation.Syntax.GetLocation(),
             namedType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)));
+    }
+
+    private static void AnalyzeLock(OperationAnalysisContext context)
+    {
+        var lockOp = (ILockOperation)context.Operation;
+        IOperation locked = lockOp.LockedValue;
+        while (locked is IConversionOperation conv)
+        {
+            locked = conv.Operand;
+        }
+
+        string? badTarget = locked switch
+        {
+            IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance } => "this",
+            ITypeOfOperation => locked.Syntax.ToString(),
+            _ when locked.Type?.SpecialType == SpecialType.System_String => locked.Syntax.ToString(),
+            _ when locked.Type?.ToDisplayString() == "System.Type" => locked.Syntax.ToString(),
+            _ => null,
+        };
+
+        if (badTarget is not null)
+        {
+            context.ReportDiagnostic(Diagnostic.Create(
+                UnsafeLockTargetRule,
+                locked.Syntax.GetLocation(),
+                badTarget));
+        }
+    }
+
+    private static void AnalyzeNullForgiving(SyntaxNodeAnalysisContext context)
+    {
+        context.ReportDiagnostic(Diagnostic.Create(
+            NullForgivingOperatorRule,
+            context.Node.GetLocation(),
+            context.Node.ToString()));
+    }
+
+    private static void AnalyzeAsyncVoidMethod(SymbolAnalysisContext context)
+    {
+        var method = (IMethodSymbol)context.Symbol;
+        if (!method.IsAsync || !method.ReturnsVoid || method.IsImplicitlyDeclared)
+        {
+            return;
+        }
+
+        Location loc = method.Locations.Length > 0 ? method.Locations[0] : Location.None;
+        context.ReportDiagnostic(Diagnostic.Create(
+            AsyncVoidRule,
+            loc,
+            $"method '{method.Name}()'"));
+    }
+
+    private static void AnalyzeAsyncVoidLambda(OperationAnalysisContext context)
+    {
+        var lambda = (IAnonymousFunctionOperation)context.Operation;
+        if (lambda.Symbol.IsAsync && lambda.Symbol.ReturnsVoid)
+        {
+            context.ReportDiagnostic(Diagnostic.Create(
+                AsyncVoidRule,
+                lambda.Syntax.GetLocation(),
+                "lambda"));
+        }
+    }
+
+    private static void AnalyzeUnawaitedTask(OperationAnalysisContext context)
+    {
+        var statement = (IExpressionStatementOperation)context.Operation;
+        IOperation expr = statement.Operation;
+        if (expr is IAssignmentOperation)
+        {
+            return;
+        }
+
+        while (expr is IConversionOperation conv)
+        {
+            expr = conv.Operand;
+        }
+
+        if (expr.Type is not INamedTypeSymbol namedType || !IsTaskLike(namedType))
+        {
+            return;
+        }
+
+        string exprName = expr is IInvocationOperation inv
+            ? $"{inv.TargetMethod.Name}()"
+            : expr.Syntax.ToString();
+
+        context.ReportDiagnostic(Diagnostic.Create(
+            UnawaitedTaskRule,
+            statement.Syntax.GetLocation(),
+            namedType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat),
+            exprName));
+    }
+
+    private static void AnalyzeSyncOverAsyncProperty(OperationAnalysisContext context)
+    {
+        var propRef = (IPropertyReferenceOperation)context.Operation;
+        if (propRef.Property.Name != "Result")
+        {
+            return;
+        }
+
+        if (!IsInsideAsyncContext(context.Operation, context.ContainingSymbol))
+        {
+            return;
+        }
+
+        if (propRef.Property.ContainingType is INamedTypeSymbol containing && IsTaskLike(containing))
+        {
+            context.ReportDiagnostic(Diagnostic.Create(
+                SyncOverAsyncRule,
+                propRef.Syntax.GetLocation(),
+                $"{containing.Name}.Result"));
+        }
+    }
+
+    private static bool IsInsideAsyncContext(IOperation operation, ISymbol containingSymbol)
+    {
+        for (IOperation? current = operation.Parent; current is not null; current = current.Parent)
+        {
+            if (current is IAnonymousFunctionOperation anon)
+            {
+                return anon.Symbol.IsAsync;
+            }
+
+            if (current is ILocalFunctionOperation localFn)
+            {
+                return localFn.Symbol.IsAsync;
+            }
+        }
+
+        return containingSymbol is IMethodSymbol method && method.IsAsync;
+    }
+
+    private static string? GetSyncOverAsyncCallName(IMethodSymbol method)
+    {
+        string? containing = method.ContainingType?.OriginalDefinition?.ToDisplayString();
+        if (containing is null)
+        {
+            return null;
+        }
+
+        if (containing is "System.Threading.Tasks.Task" or "System.Threading.Tasks.Task<TResult>"
+            && method.Name is "Wait" or "WaitAll" or "WaitAny")
+        {
+            return $"Task.{method.Name}()";
+        }
+
+        if (method.Name == "GetResult"
+            && (containing.StartsWith("System.Runtime.CompilerServices.TaskAwaiter", StringComparison.Ordinal)
+                || containing.StartsWith("System.Runtime.CompilerServices.ConfiguredTaskAwaitable", StringComparison.Ordinal)
+                || containing.StartsWith("System.Runtime.CompilerServices.ValueTaskAwaiter", StringComparison.Ordinal)
+                || containing.StartsWith("System.Runtime.CompilerServices.ConfiguredValueTaskAwaitable", StringComparison.Ordinal)))
+        {
+            return "GetAwaiter().GetResult()";
+        }
+
+        if (containing == "System.Threading.Thread" && method.Name == "Sleep")
+        {
+            return "Thread.Sleep()";
+        }
+
+        return null;
+    }
+
+    private static bool IsTaskLike(INamedTypeSymbol type)
+    {
+        string orig = type.OriginalDefinition.ToDisplayString();
+        return orig is "System.Threading.Tasks.Task"
+            or "System.Threading.Tasks.Task<TResult>"
+            or "System.Threading.Tasks.ValueTask"
+            or "System.Threading.Tasks.ValueTask<TResult>";
     }
 
     private static bool HasAttribute(ISymbol symbol, INamedTypeSymbol attributeSymbol)

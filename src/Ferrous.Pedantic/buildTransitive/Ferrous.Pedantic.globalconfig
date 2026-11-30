@@ -2,10 +2,23 @@ is_global = true
 
 # Rust-strict pedantic preset enabled via <FerrousPedantic>true</FerrousPedantic>
 dotnet_diagnostic.FE0001.severity = error
+dotnet_diagnostic.FE0200.severity = error
+dotnet_diagnostic.FE0201.severity = error
+dotnet_diagnostic.FE0202.severity = error
+dotnet_diagnostic.FE0203.severity = error
+dotnet_diagnostic.FE0300.severity = error
 dotnet_diagnostic.FE0301.severity = error
 dotnet_diagnostic.FE0302.severity = error
+dotnet_diagnostic.FE0303.severity = error
 dotnet_diagnostic.FE0400.severity = error
 dotnet_diagnostic.FE0401.severity = error
 dotnet_diagnostic.FE0402.severity = error
 dotnet_diagnostic.FE0403.severity = error
 dotnet_diagnostic.FE0404.severity = error
+dotnet_diagnostic.FE0405.severity = error
+dotnet_diagnostic.FE0406.severity = error
+dotnet_diagnostic.FE0407.severity = error
+dotnet_diagnostic.FE0408.severity = error
+dotnet_diagnostic.FE0409.severity = error
+dotnet_diagnostic.FE0500.severity = error
+dotnet_diagnostic.FE0501.severity = error

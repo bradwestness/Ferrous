@@ -1,3 +1,4 @@
+#pragma warning disable FE0406 // Tagged _state invariant guarantees _ok/_err initialization
 using System.Diagnostics.CodeAnalysis;
 
 namespace Ferrous.Results;

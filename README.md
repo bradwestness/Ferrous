@@ -22,15 +22,17 @@ Or pick individual packages a la carte:
 | Package | Category | Description |
 | :--- | :---: | :--- |
 | **`Ferrous`** | Metapackage | Pulls in all runtime libraries, source generators, and Roslyn analyzers |
-| **`Ferrous.Core`** | Contracts | Shared attributes (`[MustUse]`, `[DiscriminatedUnion]`, `[Consuming]`, `[ConsumesSelf]`, `[Typestate]`) |
+| **`Ferrous.Core`** | Contracts | Shared attributes (`[MustUse]`, `[DiscriminatedUnion]`, `[Consuming]`, `[ConsumesSelf]`, `[Borrow]`, `[BorrowMut]`, `[Typestate]`, `[TerminalState]`, `[ThreadConfined]`, `[NoDefault]`) |
 | **`Ferrous.Guard`** | Runtime | Zero-allocation `ref struct` scope guards (`ScopeGuard.Defer(...)`) |
 | **`Ferrous.Results`** | Runtime | Allocation-free `Result<T, TError>` and `Option<T>` |
+| **`Ferrous.Concurrency`** | Runtime | Data-owning `Mutex<T>` (`ref struct MutexGuard<T>`) and `AsyncMutex<T>` (`.NET 11` `runtime-async=on`) |
 | **`Ferrous.Unions`** | Generator | `IIncrementalGenerator` for zero-boxing discriminated unions (with automatic `.NET 11` C# 15 `[Union]` light-up) |
 | **`Ferrous.Annotations`** | Analyzer | Roslyn analyzer (`FE0001`) enforcing `[MustUse]` on methods, constructors, types, and awaited tasks |
-| **`Ferrous.Ownership`** | Analyzer | CFG-based Roslyn analyzer (`FE0200`/`FE0201`) enforcing move semantics (`[Consuming]` / `[ConsumesSelf]`) |
-| **`Ferrous.States`** | Analyzer | Typestate protocol verifier (`FE0300`/`FE0301`/`FE0302`) for linear state machines (`[Typestate]`) |
+| **`Ferrous.Ownership`** | Analyzer | CFG-based Roslyn analyzers (`FE0200`–`FE0203`) enforcing move semantics and borrowing exclusivity/escape |
+| **`Ferrous.States`** | Analyzer | Typestate protocol verifier (`FE0300`–`FE0303`) for linear state machines (`[Typestate]`, `[TerminalState]`) |
 | **`Ferrous.CodeFixes`** | Code Fixes | Roslyn IDE quick-fixes for `FE0001` (`_ = ...`) and `FE0301` (`[ConsumesSelf]`) |
-| **`Ferrous.Pedantic`** | Analyzer | Clippy-style pedantic lints (`FE0400`–`FE0404`) + `<FerrousPedantic>true</FerrousPedantic>` strict preset |
+| **`Ferrous.Pedantic`** | Analyzer | Clippy-style pedantic lints (`FE0400`–`FE0409`) + `<FerrousPedantic>true</FerrousPedantic>` strict preset |
+| **`Ferrous.Concurrency.Analyzers`** | Analyzer | Thread-safety analyzers (`FE0500` `!Send`/`[ThreadConfined]`, `FE0501` mutable static state) |
 | **`Ferrous.Tool`** | CLI Tool | `dotnet fe` global/local tool (`expand`, `graph`, `init [--strict]`, `audit`) |
 
 ## Quick Examples

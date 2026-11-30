@@ -1,31 +1,10 @@
 # Ferrous Roadmap
 
-`Ferrous` uses a forward-looking **Now / Next / Later** roadmap. For everything already shipped (through `v1.2.0`), see [CHANGELOG.md](CHANGELOG.md).
+`Ferrous` uses a forward-looking **Now / Next / Later** roadmap. For everything already shipped and implemented in `Unreleased`, see [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
-## Now (1.3 — Fearless Concurrency, Async & Linear Safety)
-
-- **Data-Owning `Mutex<T>`, `Send`/`Sync` & Global State Checks (`Ferrous.Concurrency`):**
-  - `Mutex<T>` (backed by `System.Threading.Lock`) + stack-allocated `ref struct MutexGuard<T>` so protected state can only be accessed while holding the lock, plus `AsyncMutex<T>` (`ValueTask`-based async locking compiled with `.NET 11` `runtime-async=on`).
-  - `[ThreadConfined]` (`!Send`) analyzer (`FE0500`) flagging captures of thread-unsafe types (such as `DbContext`, `List<T>`, `Dictionary<K, V>`, or `[ThreadConfined]` types) across `Task.Run`, `Parallel.ForEach`, or `ThreadPool.QueueUserWorkItem`.
-  - Mutable global state analyzer (`FE0501`) flagging non-`readonly` `static` fields and `static readonly` mutable collections (`List<T>`, `Dictionary<K, V>`, `HashSet<T>`, arrays) unless synchronized (`Mutex<T>`, `Concurrent*`, `Immutable*`, `Frozen*`, or `[ThreadStatic]`).
-- **Borrowing, Exclusivity & Escape Lints (`[Borrow]` / `[BorrowMut]` — `FE0202`/`FE0203` in `Ferrous.Ownership`):**
-  - Compile-time aliasing-XOR-mutability checks flagging simultaneous mutable + shared/mutable borrows of the same local or alias in a single invocation (e.g., `Swap(ref x, ref x)` or `Copy(mutBuf, mutBuf)`).
-  - Borrow escape checks flagging `[Borrow]` / `[BorrowMut]` parameters captured by closures, stored in fields/properties, or returned outside their lexical scope.
-- **Generalized `[NoDefault]` Struct Enforcement (`FE0404` in `Ferrous.Pedantic`):**
-  - Extend `FE0404` to any user struct annotated with `[NoDefault]`, catching `default`, parameterless `new()`, and uninitialized struct fields/arrays at compile time.
-- **High-Signal Async & Nullability Hygiene (`Ferrous.Pedantic`):**
-  - Ban the null-forgiving operator (`!` / `null!` / `default!`) so `#nullable enable` cannot be silently bypassed like `.unwrap()`.
-  - Flag `async void` methods/lambdas, unawaited `Task` / `ValueTask` calls in synchronous methods and lambdas (closing C#'s `CS4014` blind spot), and sync-over-async blocking calls (`.Result`, `.Wait()`, `.GetAwaiter().GetResult()`, `Thread.Sleep` inside `async` methods).
-  - Flag `lock (this)`, `lock (typeof(...))`, and `lock ("literal")` (`FE0405`) in favor of `Mutex<T>` / `Lock`.
-- **Linear Typestate Completeness (`[TerminalState]` — `FE0303` in `Ferrous.States`):**
-  - `[TerminalState]` marker + CFG leak detection warning when a non-terminal `[Typestate]` local falls out of scope without transitioning (`[ConsumesSelf]`), being consumed (`[Consuming]`), or being returned.
-- **Tooling & Pedantic Sync for `1.3`:**
-  - `dotnet fe graph`: render `[TerminalState]` end transitions (`State --> [*]`) and flag non-terminal dead-end states alongside unreachable states.
-  - `Ferrous.Pedantic` & `dotnet fe init`: sync all new `1.3` diagnostic IDs into `Ferrous.Pedantic.globalconfig` and `dotnet fe init`.
-
-## Next (1.4 — Panic-Free Types, Zero-Alloc Discipline, Newtypes & Resource Safety)
+## Now (1.4 — Panic-Free Types, Zero-Alloc Discipline, Newtypes & Resource Safety)
 
 - **Panic-Free `[NoThrow]` / `Result` Enforcement (`Ferrous.Pedantic`):**
   - Flag calls to curated throwing BCL APIs (`int.Parse`, `Enumerable.First`/`Single`/`Last`, `Dictionary[key]`, `Nullable<T>.Value`, `Convert.To*`) inside `[NoThrow]` or `Result<T, TError>`-returning methods, suggesting `TryParse`, `TryGetValue`, or `Option`-returning alternatives.

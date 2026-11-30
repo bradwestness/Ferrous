@@ -1,3 +1,4 @@
+#pragma warning disable FE0406 // JSON deserializer returns T?/TError? for generic payload types
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Serialization;

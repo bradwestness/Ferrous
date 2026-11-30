@@ -80,6 +80,7 @@ public sealed class FerrousCliTests : IDisposable
             }
 
             [Typestate]
+            [TerminalState]
             public sealed class Published { }
 
             [Typestate]
@@ -93,12 +94,17 @@ public sealed class FerrousCliTests : IDisposable
         Assert.Contains("stateDiagram-v2", mermaid, StringComparison.Ordinal);
         Assert.Contains("[*] --> Draft", mermaid, StringComparison.Ordinal);
         Assert.Contains("Draft --> Published : Publish()", mermaid, StringComparison.Ordinal);
+        Assert.Contains("Published --> [*]", mermaid, StringComparison.Ordinal);
         Assert.Contains("warning: unreachable non-initial typestate(s): Orphan", mermaid, StringComparison.Ordinal);
+        Assert.Contains("warning: non-terminal dead-end typestate(s): Orphan", mermaid, StringComparison.Ordinal);
 
         using var textOut = new StringWriter();
         using var textErr = new StringWriter();
         Assert.Equal(0, FerrousCli.Run(["graph", _tempDir, "--format", "text"], textOut, textErr));
-        Assert.Contains("Draft --(Publish())--> Published", textOut.ToString(), StringComparison.Ordinal);
+        string text = textOut.ToString();
+        Assert.Contains("Draft [initial]", text, StringComparison.Ordinal);
+        Assert.Contains("Published [terminal]", text, StringComparison.Ordinal);
+        Assert.Contains("Draft --(Publish())--> Published", text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -110,7 +116,12 @@ public sealed class FerrousCliTests : IDisposable
         Assert.Equal(0, FerrousCli.Run(["init", _tempDir, "--strict"], stdout, stderr));
         string editorConfig = File.ReadAllText(Path.Combine(_tempDir, ".editorconfig"));
         Assert.Contains("dotnet_diagnostic.FE0001.severity = error", editorConfig, StringComparison.Ordinal);
+        Assert.Contains("dotnet_diagnostic.FE0202.severity = error", editorConfig, StringComparison.Ordinal);
+        Assert.Contains("dotnet_diagnostic.FE0303.severity = error", editorConfig, StringComparison.Ordinal);
         Assert.Contains("dotnet_diagnostic.FE0404.severity = error", editorConfig, StringComparison.Ordinal);
+        Assert.Contains("dotnet_diagnostic.FE0409.severity = error", editorConfig, StringComparison.Ordinal);
+        Assert.Contains("dotnet_diagnostic.FE0500.severity = error", editorConfig, StringComparison.Ordinal);
+        Assert.Contains("dotnet_diagnostic.FE0501.severity = error", editorConfig, StringComparison.Ordinal);
 
         // Second run is a clean idempotent no-op
         using var secondOut = new StringWriter();

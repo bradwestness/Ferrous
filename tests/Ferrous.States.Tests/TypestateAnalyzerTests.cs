@@ -96,6 +96,76 @@ public sealed class TypestateAnalyzerTests
     }
 
     [Fact]
+    public async Task NonTerminalTypestate_DroppedWithoutTransition_ReportsFE0303_AndTerminalStatePasses()
+    {
+        const string code = """
+            using Ferrous;
+
+            [Typestate(IsInitial = true)]
+            public sealed class Draft
+            {
+                [ConsumesSelf]
+                public Published Publish() => new Published();
+            }
+
+            [Typestate]
+            [TerminalState]
+            public sealed class Published
+            {
+                [ConsumesSelf]
+                public Archived Archive() => new Archived();
+            }
+
+            [Typestate]
+            [TerminalState]
+            public sealed class Archived { }
+
+            public static class Demo
+            {
+                public static void Consume([Consuming] Draft d) { }
+
+                public static void Leaked()
+                {
+                    var draft = new Draft(); // FE0303
+                }
+
+                public static void ConditionalLeak(bool flag)
+                {
+                    var draft = new Draft(); // FE0303 (leaks on else path)
+                    if (flag)
+                    {
+                        _ = draft.Publish();
+                    }
+                }
+
+                public static void ValidTransitionToTerminal()
+                {
+                    var draft = new Draft();
+                    var published = draft.Publish(); // OK: [TerminalState]
+                }
+
+                public static void ValidConsumedByParam()
+                {
+                    var draft = new Draft();
+                    Consume(draft); // OK
+                }
+
+                public static Draft ValidReturned()
+                {
+                    var draft = new Draft();
+                    return draft; // OK
+                }
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(code);
+
+        Diagnostic[] fe0303 = diagnostics.Where(d => d.Id == TypestateAnalyzer.LeakedTypestateDiagnosticId).ToArray();
+        Assert.Equal(2, fe0303.Length);
+        Assert.All(fe0303, d => Assert.Contains("help:", d.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task ValidLinearProtocolWithOwnershipAndStates_PassesCleanly_AndFlagsStaleUse()
     {
         const string code = """

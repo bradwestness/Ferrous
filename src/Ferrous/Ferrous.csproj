@@ -13,6 +13,7 @@
     <ProjectReference Include="..\Ferrous.Core\Ferrous.Core.csproj" PrivateAssets="none" />
     <ProjectReference Include="..\Ferrous.Guard\Ferrous.Guard.csproj" PrivateAssets="none" />
     <ProjectReference Include="..\Ferrous.Results\Ferrous.Results.csproj" PrivateAssets="none" />
+    <ProjectReference Include="..\Ferrous.Concurrency\Ferrous.Concurrency.csproj" PrivateAssets="none" />
 
     <!-- Roslyn source generators & analyzers -->
     <ProjectReference Include="..\Ferrous.Annotations\Ferrous.Annotations.csproj" PrivateAssets="none" />
@@ -21,5 +22,6 @@
     <ProjectReference Include="..\Ferrous.States\Ferrous.States.csproj" PrivateAssets="none" />
     <ProjectReference Include="..\Ferrous.CodeFixes\Ferrous.CodeFixes.csproj" PrivateAssets="none" />
     <ProjectReference Include="..\Ferrous.Pedantic\Ferrous.Pedantic.csproj" PrivateAssets="none" />
+    <ProjectReference Include="..\Ferrous.Concurrency.Analyzers\Ferrous.Concurrency.Analyzers.csproj" PrivateAssets="none" />
   </ItemGroup>
 </Project>

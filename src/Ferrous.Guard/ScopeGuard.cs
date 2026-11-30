@@ -1,3 +1,4 @@
+#pragma warning disable FE0406 // Clearing generic TState field on dispose uses default!
 namespace Ferrous.Guard;
 
 /// <summary>

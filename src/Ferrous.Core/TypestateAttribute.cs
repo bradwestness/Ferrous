@@ -14,3 +14,13 @@ public sealed class TypestateAttribute : Attribute
     /// </summary>
     public bool IsInitial { get; set; }
 }
+
+/// <summary>
+/// Marks a <see cref="TypestateAttribute"/> type as a terminal (end-of-lifecycle) state
+/// that is allowed to fall out of scope without transitioning or being consumed
+/// (enforced by <c>Ferrous.States</c> <c>FE0303</c>).
+/// </summary>
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct, Inherited = false)]
+public sealed class TerminalStateAttribute : Attribute
+{
+}

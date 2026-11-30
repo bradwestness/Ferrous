@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `Ferrous.Core`: added `[ThreadConfined]`, `[Borrow]`, `[BorrowMut]`, `[NoDefault]`, and `[TerminalState]` attributes.
+- `Ferrous.Concurrency`: added data-owning `Mutex<T>` (backed by `System.Threading.Lock` + `ref struct MutexGuard<T>`) and `AsyncMutex<T>` (`ValueTask`-based async locking compiled with `.NET 11` `runtime-async=on` on `net11.0`).
+- `Ferrous.Concurrency.Analyzers`: added `FE0500` (`[ThreadConfined]` / `!Send` capture across thread boundaries) and `FE0501` (unsynchronized mutable `static` fields and `static readonly` mutable collections/arrays).
+- `Ferrous.Ownership`: added `BorrowAnalyzer` with `FE0202` (aliasing-XOR-mutability conflicts on `[Borrow]`/`[BorrowMut]`/`ref`) and `FE0203` (borrowed parameter escape via return, field/property store, or closure capture).
+- `Ferrous.States`: added `FE0303` CFG-based leak detection for non-terminal `[Typestate]` locals dropped without transitioning, being consumed, or being returned, paired with `[TerminalState]`.
+- `Ferrous.Pedantic`: generalized `FE0404` to `[NoDefault]` structs (including uninitialized arrays) and added `FE0405` (unsafe `lock (this)` / `typeof` / `string`), `FE0406` (null-forgiving `!` operator), `FE0407` (`async void`), `FE0408` (unawaited `Task`/`ValueTask`), and `FE0409` (sync-over-async blocking in `async` methods), synced into `Ferrous.Pedantic.globalconfig`.
+- `Ferrous.Tool`: updated `dotnet fe graph` to render `[TerminalState]` transitions (`State --> [*]`) and flag non-terminal dead-end states, and synced `dotnet fe init` with all new diagnostic IDs.
+- Build: enabled `.NET 11` runtime async (`<Features>runtime-async=on</Features>`) for all `net11.0` targets via root `Directory.Build.targets`.
+
 ## [1.2.0] - 2026-11-30
 
 ### Changed

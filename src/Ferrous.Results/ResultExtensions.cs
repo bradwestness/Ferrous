@@ -1,3 +1,4 @@
+#pragma warning disable FE0406 // Generic default! fallback for uninitialized out/select slots guarded by IsOk/IsSome
 namespace Ferrous.Results;
 
 /// <summary>

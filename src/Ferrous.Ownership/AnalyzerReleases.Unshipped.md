@@ -7,3 +7,5 @@ Rule ID | Category | Severity | Notes
 --------|----------|----------|-------
 FE0200 | Usage | Error | OwnershipAnalyzer
 FE0201 | Usage | Error | OwnershipAnalyzer
+FE0202 | Usage | Error | BorrowAnalyzer
+FE0203 | Usage | Error | BorrowAnalyzer

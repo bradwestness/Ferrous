@@ -162,7 +162,7 @@ public static class FerrousCli
             return Result.Err<string, string>(filesResult.Match(static _ => string.Empty, static e => e));
         }
 
-        var states = new Dictionary<string, bool>(StringComparer.Ordinal);
+        var states = new Dictionary<string, (bool IsInitial, bool IsTerminal)>(StringComparer.Ordinal);
         var edges = new List<(string From, string To, string Label)>();
 
         foreach (string file in files)
@@ -178,7 +178,8 @@ public static class FerrousCli
                 }
 
                 string stateName = typeDecl.Identifier.ValueText;
-                states[stateName] = isInitial;
+                bool isTerminal = HasAttributeNamed(typeDecl.AttributeLists, "TerminalState");
+                states[stateName] = (isInitial, isTerminal);
 
                 foreach (MethodDeclarationSyntax method in typeDecl.Members.OfType<MethodDeclarationSyntax>())
                 {
@@ -199,13 +200,15 @@ public static class FerrousCli
         }
 
         var incoming = new HashSet<string>(edges.Select(static e => e.To), StringComparer.Ordinal);
-        List<string> unreachable = [.. states.Where(kv => !kv.Value && !incoming.Contains(kv.Key)).Select(static kv => kv.Key)];
+        var outgoing = new HashSet<string>(edges.Select(static e => e.From), StringComparer.Ordinal);
+        List<string> unreachable = [.. states.Where(kv => !kv.Value.IsInitial && !incoming.Contains(kv.Key)).Select(static kv => kv.Key)];
+        List<string> deadEnds = [.. states.Where(kv => !kv.Value.IsTerminal && !outgoing.Contains(kv.Key)).Select(static kv => kv.Key)];
 
         var sb = new StringBuilder();
         if (format == "mermaid")
         {
             sb.AppendLine("stateDiagram-v2");
-            foreach (KeyValuePair<string, bool> state in states.Where(static kv => kv.Value))
+            foreach (KeyValuePair<string, (bool IsInitial, bool IsTerminal)> state in states.Where(static kv => kv.Value.IsInitial))
             {
                 sb.Append("    [*] --> ").AppendLine(state.Key);
             }
@@ -214,13 +217,24 @@ public static class FerrousCli
             {
                 sb.Append("    ").Append(from).Append(" --> ").Append(to).Append(" : ").AppendLine(label);
             }
+
+            foreach (KeyValuePair<string, (bool IsInitial, bool IsTerminal)> state in states.Where(static kv => kv.Value.IsTerminal))
+            {
+                sb.Append("    ").Append(state.Key).AppendLine(" --> [*]");
+            }
         }
         else
         {
             sb.AppendLine("Typestate Graph:");
-            foreach (KeyValuePair<string, bool> state in states)
+            foreach (KeyValuePair<string, (bool IsInitial, bool IsTerminal)> state in states)
             {
-                string tag = state.Value ? " [initial]" : string.Empty;
+                string tag = (state.Value.IsInitial, state.Value.IsTerminal) switch
+                {
+                    (true, true) => " [initial, terminal]",
+                    (true, false) => " [initial]",
+                    (false, true) => " [terminal]",
+                    _ => string.Empty,
+                };
                 sb.Append("  - ").Append(state.Key).AppendLine(tag);
             }
 
@@ -234,6 +248,12 @@ public static class FerrousCli
         {
             sb.AppendLine();
             sb.Append("warning: unreachable non-initial typestate(s): ").Append(string.Join(", ", unreachable));
+        }
+
+        if (deadEnds.Count > 0)
+        {
+            sb.AppendLine();
+            sb.Append("warning: non-terminal dead-end typestate(s): ").Append(string.Join(", ", deadEnds));
         }
 
         return Result.Ok<string, string>(sb.ToString().TrimEnd());
@@ -275,14 +295,24 @@ public static class FerrousCli
         block.AppendLine("dotnet_diagnostic.FE0100.severity = error");
         block.AppendLine("dotnet_diagnostic.FE0200.severity = error");
         block.AppendLine("dotnet_diagnostic.FE0201.severity = error");
+        block.AppendLine("dotnet_diagnostic.FE0202.severity = error");
+        block.AppendLine("dotnet_diagnostic.FE0203.severity = error");
         block.AppendLine("dotnet_diagnostic.FE0300.severity = error");
         block.Append("dotnet_diagnostic.FE0301.severity = ").AppendLine(warnSeverity);
         block.Append("dotnet_diagnostic.FE0302.severity = ").AppendLine(warnSeverity);
+        block.Append("dotnet_diagnostic.FE0303.severity = ").AppendLine(warnSeverity);
         block.Append("dotnet_diagnostic.FE0400.severity = ").AppendLine(warnSeverity);
         block.Append("dotnet_diagnostic.FE0401.severity = ").AppendLine(warnSeverity);
         block.Append("dotnet_diagnostic.FE0402.severity = ").AppendLine(warnSeverity);
         block.Append("dotnet_diagnostic.FE0403.severity = ").AppendLine(warnSeverity);
         block.AppendLine("dotnet_diagnostic.FE0404.severity = error");
+        block.Append("dotnet_diagnostic.FE0405.severity = ").AppendLine(warnSeverity);
+        block.Append("dotnet_diagnostic.FE0406.severity = ").AppendLine(warnSeverity);
+        block.Append("dotnet_diagnostic.FE0407.severity = ").AppendLine(warnSeverity);
+        block.Append("dotnet_diagnostic.FE0408.severity = ").AppendLine(warnSeverity);
+        block.Append("dotnet_diagnostic.FE0409.severity = ").AppendLine(warnSeverity);
+        block.Append("dotnet_diagnostic.FE0500.severity = ").AppendLine(warnSeverity);
+        block.Append("dotnet_diagnostic.FE0501.severity = ").AppendLine(warnSeverity);
 
         File.AppendAllText(editorConfigPath, block.ToString());
 

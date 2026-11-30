@@ -189,6 +189,172 @@ public sealed class PedanticAnalyzerTests
         Assert.Equal(4, diagnostics.Count(d => d.Id == PedanticAnalyzer.UninitializedDefaultDiagnosticId));
     }
 
+    [Fact]
+    public async Task NoDefaultStruct_DefaultNewAndUninitializedArray_ReportsFE0404()
+    {
+        const string code = """
+            using Ferrous;
+
+            [NoDefault]
+            public readonly struct NonZeroId
+            {
+                public int Value { get; }
+                public NonZeroId(int value) => Value = value;
+            }
+
+            public static class Demo
+            {
+                public static void Run()
+                {
+                    NonZeroId a = default;       // FE0404
+                    var b = new NonZeroId();     // FE0404
+                    var arr = new NonZeroId[4];  // FE0404
+                    var ok = new NonZeroId(1);   // OK
+                    var okArr = new NonZeroId[] { ok }; // OK
+                    _ = (a, b, arr, ok, okArr);
+                }
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(code);
+
+        Assert.Equal(3, diagnostics.Count(d => d.Id == PedanticAnalyzer.UninitializedDefaultDiagnosticId));
+    }
+
+    [Fact]
+    public async Task UnsafeLockTargets_ReportFE0405_WhilePrivateLockPasses()
+    {
+        const string code = """
+            using System;
+            using System.Threading;
+
+            public sealed class Demo
+            {
+                private readonly Lock _gate = new();
+                private const string Name = "abc";
+
+                public void Run()
+                {
+                    lock (this) { }          // FE0405
+                    lock (typeof(Demo)) { }  // FE0405
+                    lock ("literal") { }     // FE0405
+                    lock (Name) { }          // FE0405
+                    lock (_gate) { }         // OK
+                }
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(code);
+
+        Assert.Equal(4, diagnostics.Count(d => d.Id == PedanticAnalyzer.UnsafeLockTargetDiagnosticId));
+    }
+
+    [Fact]
+    public async Task NullForgivingOperator_ReportsFE0406()
+    {
+        const string code = """
+            #nullable enable
+            public static class Demo
+            {
+                public static int Length(string? s)
+                {
+                    string forced = s!;
+                    string empty = null!;
+                    return forced.Length + empty.Length;
+                }
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(code);
+
+        Assert.Equal(2, diagnostics.Count(d => d.Id == PedanticAnalyzer.NullForgivingOperatorDiagnosticId));
+    }
+
+    [Fact]
+    public async Task AsyncVoid_MethodAndLambda_ReportsFE0407()
+    {
+        const string code = """
+            using System;
+            using System.Threading.Tasks;
+
+            public static class Demo
+            {
+                public static async void Fire() => await Task.Yield(); // FE0407
+
+                public static Task Good()
+                {
+                    Action bad = async () => await Task.Yield(); // FE0407
+                    Func<Task> good = async () => await Task.Yield(); // OK
+                    _ = (bad, good);
+                    return Task.CompletedTask;
+                }
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(code);
+
+        Assert.Equal(2, diagnostics.Count(d => d.Id == PedanticAnalyzer.AsyncVoidDiagnosticId));
+    }
+
+    [Fact]
+    public async Task UnawaitedTaskOrValueTask_InSyncAndAsync_ReportsFE0408()
+    {
+        const string code = """
+            using System.Threading.Tasks;
+
+            public static class Demo
+            {
+                private static Task WorkAsync() => Task.CompletedTask;
+                private static ValueTask<int> ComputeAsync() => ValueTask.FromResult(1);
+
+                public static void SyncCaller()
+                {
+                    WorkAsync();        // FE0408
+                    ComputeAsync();     // FE0408
+                    _ = WorkAsync();    // OK: explicit discard
+                    Task t = WorkAsync(); // OK: captured
+                    _ = t;
+                }
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(code);
+
+        Assert.Equal(2, diagnostics.Count(d => d.Id == PedanticAnalyzer.UnawaitedTaskDiagnosticId));
+    }
+
+    [Fact]
+    public async Task SyncOverAsyncCalls_InsideAsyncMethod_ReportsFE0409()
+    {
+        const string code = """
+            using System.Threading;
+            using System.Threading.Tasks;
+
+            public static class Demo
+            {
+                public static async Task BadAsync()
+                {
+                    Task<int> t = Task.FromResult(42);
+                    _ = t.Result;                 // FE0409
+                    t.Wait();                     // FE0409
+                    _ = t.GetAwaiter().GetResult(); // FE0409
+                    Thread.Sleep(1);              // FE0409
+                    await Task.Delay(1);          // OK
+                }
+
+                public static int SyncOk()
+                {
+                    Thread.Sleep(1);              // OK in sync method
+                    return Task.FromResult(1).Result; // OK in sync method
+                }
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(code);
+
+        Assert.Equal(4, diagnostics.Count(d => d.Id == PedanticAnalyzer.SyncOverAsyncDiagnosticId));
+    }
+
     private static async Task<ImmutableArray<Diagnostic>> AnalyzeAsync(string source)
     {
         SyntaxTree tree = CSharpSyntaxTree.ParseText(source);

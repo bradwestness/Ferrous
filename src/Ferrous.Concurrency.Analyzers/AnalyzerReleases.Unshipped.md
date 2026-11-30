@@ -1,0 +1,9 @@
+; Unshipped analyzer release
+; https://github.com/dotnet/roslyn-analyzers/blob/main/src/Microsoft.CodeAnalysis.Analyzers/ReleaseTrackingAnalyzers.Help.md
+
+### New Rules
+
+Rule ID | Category | Severity | Notes
+--------|----------|----------|-------
+FE0500 | Concurrency | Warning | ConcurrencyAnalyzer
+FE0501 | Concurrency | Warning | ConcurrencyAnalyzer
