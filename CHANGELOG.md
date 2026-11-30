@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-11-30
+
 ### Changed
 - Ferrous is the new name for this project; diagnostics use the `FE` prefix and the CLI is `dotnet fe`.
 
@@ -74,7 +76,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `Ferrous`: top-level NuGet metapackage bundling all `Ferrous.*` packages.
 - Multi-targeting for `net10.0` and `net11.0` (plus `netstandard2.0` for `Ferrous.Core`), NativeAOT/trimming compatibility, strict `.editorconfig`, CI with 90% coverage floor, Wiki auto-publishing, and NuGet OIDC Trusted Publishing release workflow.
 
-[Unreleased]: https://github.com/bradwestness/Ferrous/compare/v1.1.1...HEAD
+[Unreleased]: https://github.com/bradwestness/Ferrous/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/bradwestness/Ferrous/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/bradwestness/Ferrous/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/bradwestness/Ferrous/compare/v1.0.2...v1.1.0
 [1.0.2]: https://github.com/bradwestness/Ferrous/compare/v1.0.1...v1.0.2
