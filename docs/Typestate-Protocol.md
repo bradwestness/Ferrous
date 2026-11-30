@@ -59,6 +59,22 @@ Now **every protocol bug becomes a compile-time error**:
 3. **Forgetting to finish an authorized payment** (falling out of scope on a branch without calling `Capture()` or `Void()`): caught by **`FE0303`** (leaked non-terminal typestate)!
 4. **Visualizing & auditing the state machine**: `dotnet fe graph src/` renders a Mermaid `stateDiagram-v2` with `[*] --> DraftPayment`, `CapturedPayment --> [*]`, and flags unreachable or non-terminal dead-end states.
 
+### Generated Mermaid Diagram (`dotnet fe graph`)
+
+Running `dotnet fe graph src/` on the payment state machine above emits (and GitHub/static docs render):
+
+```mermaid
+stateDiagram-v2
+    [*] --> DraftPayment
+    DraftPayment --> AuthorizedPayment : Authorize()
+    AuthorizedPayment --> CapturedPayment : Capture()
+    AuthorizedPayment --> VoidedPayment : Void()
+    CapturedPayment --> [*]
+    VoidedPayment --> [*]
+```
+
+You can also keep a diagram in any Markdown file automatically up to date in CI with `dotnet fe graph src/ --write docs/Architecture.md`, or get it embedded automatically in your static API docs via `dotnet fe doc`.
+
 ---
 
 ## Diagnostics
