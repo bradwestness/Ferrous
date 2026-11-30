@@ -172,13 +172,12 @@ public static class FerrousCli
 
             foreach (TypeDeclarationSyntax typeDecl in root.DescendantNodes().OfType<TypeDeclarationSyntax>())
             {
-                if (!TryGetTypestateAttribute(typeDecl, out bool isInitial, out bool isTerminalFromAttr))
+                if (!TryGetTypestateAttribute(typeDecl, out bool isInitial, out bool isTerminal))
                 {
                     continue;
                 }
 
                 string stateName = typeDecl.Identifier.ValueText;
-                bool isTerminal = isTerminalFromAttr || HasAttributeNamed(typeDecl.AttributeLists, "TerminalState");
                 states[stateName] = (isInitial, isTerminal);
 
                 foreach (MethodDeclarationSyntax method in typeDecl.Members.OfType<MethodDeclarationSyntax>())

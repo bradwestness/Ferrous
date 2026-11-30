@@ -35,7 +35,6 @@ public sealed class TypestateAnalyzer : DiagnosticAnalyzer
     public const string LeakedTypestateDiagnosticId = "FE0303";
 
     private const string TypestateAttributeName = "Ferrous.TypestateAttribute";
-    private const string TerminalStateAttributeName = "Ferrous.TerminalStateAttribute";
     private const string ConsumesSelfAttributeName = "Ferrous.ConsumesSelfAttribute";
     private const string ConsumingAttributeName = "Ferrous.ConsumingAttribute";
     private const string HelpLinkUri = "https://github.com/bradwestness/Ferrous/wiki/Typestate-Protocol";
@@ -98,7 +97,6 @@ public sealed class TypestateAnalyzer : DiagnosticAnalyzer
         context.RegisterCompilationStartAction(static compilationContext =>
         {
             INamedTypeSymbol? typestateAttr = compilationContext.Compilation.GetTypeByMetadataName(TypestateAttributeName);
-            INamedTypeSymbol? terminalStateAttr = compilationContext.Compilation.GetTypeByMetadataName(TerminalStateAttributeName);
             INamedTypeSymbol? consumesSelfAttr = compilationContext.Compilation.GetTypeByMetadataName(ConsumesSelfAttributeName);
             INamedTypeSymbol? consumingAttr = compilationContext.Compilation.GetTypeByMetadataName(ConsumingAttributeName);
 
@@ -120,7 +118,7 @@ public sealed class TypestateAnalyzer : DiagnosticAnalyzer
                 SymbolKind.Method);
 
             compilationContext.RegisterOperationBlockAction(
-                blockContext => AnalyzeTypestateLeaks(blockContext, typestateAttr, terminalStateAttr, consumesSelfAttr, consumingAttr));
+                blockContext => AnalyzeTypestateLeaks(blockContext, typestateAttr, consumesSelfAttr, consumingAttr));
         });
     }
 
@@ -232,7 +230,6 @@ public sealed class TypestateAnalyzer : DiagnosticAnalyzer
     private static void AnalyzeTypestateLeaks(
         OperationBlockAnalysisContext context,
         INamedTypeSymbol typestateAttr,
-        INamedTypeSymbol? terminalStateAttr,
         INamedTypeSymbol consumesSelfAttr,
         INamedTypeSymbol? consumingAttr)
     {
@@ -257,7 +254,7 @@ public sealed class TypestateAnalyzer : DiagnosticAnalyzer
                 continue;
             }
 
-            AnalyzeLeakCfg(cfg, context, typestateAttr, terminalStateAttr, consumesSelfAttr, consumingAttr);
+            AnalyzeLeakCfg(cfg, context, typestateAttr, consumesSelfAttr, consumingAttr);
         }
     }
 
@@ -265,7 +262,6 @@ public sealed class TypestateAnalyzer : DiagnosticAnalyzer
         ControlFlowGraph cfg,
         OperationBlockAnalysisContext context,
         INamedTypeSymbol typestateAttr,
-        INamedTypeSymbol? terminalStateAttr,
         INamedTypeSymbol consumesSelfAttr,
         INamedTypeSymbol? consumingAttr)
     {
@@ -313,12 +309,12 @@ public sealed class TypestateAnalyzer : DiagnosticAnalyzer
 
                 foreach (IOperation op in block.Operations)
                 {
-                    ProcessLeakOperation(op, state, declLocations, typestateAttr, terminalStateAttr, consumesSelfAttr, consumingAttr);
+                    ProcessLeakOperation(op, state, declLocations, typestateAttr, consumesSelfAttr, consumingAttr);
                 }
 
                 if (block.BranchValue is not null)
                 {
-                    ProcessLeakOperation(block.BranchValue, state, declLocations, typestateAttr, terminalStateAttr, consumesSelfAttr, consumingAttr);
+                    ProcessLeakOperation(block.BranchValue, state, declLocations, typestateAttr, consumesSelfAttr, consumingAttr);
                     if (block.FallThroughSuccessor?.Semantics == ControlFlowBranchSemantics.Return
                         && ExtractLocal(block.BranchValue) is { } retLocal)
                     {
@@ -371,14 +367,13 @@ public sealed class TypestateAnalyzer : DiagnosticAnalyzer
         HashSet<ILocalSymbol> live,
         Dictionary<ILocalSymbol, Location> declLocations,
         INamedTypeSymbol typestateAttr,
-        INamedTypeSymbol? terminalStateAttr,
         INamedTypeSymbol consumesSelfAttr,
         INamedTypeSymbol? consumingAttr)
     {
         switch (operation)
         {
             case ISimpleAssignmentOperation assign:
-                ProcessLeakOperation(assign.Value, live, declLocations, typestateAttr, terminalStateAttr, consumesSelfAttr, consumingAttr);
+                ProcessLeakOperation(assign.Value, live, declLocations, typestateAttr, consumesSelfAttr, consumingAttr);
 
                 // Storing a tracked local into a field/property/other variable transfers ownership.
                 if (ExtractLocal(assign.Value) is { } movedLocal)
@@ -387,7 +382,7 @@ public sealed class TypestateAnalyzer : DiagnosticAnalyzer
                 }
 
                 if (assign.Target is ILocalReferenceOperation targetLocal
-                    && IsNonTerminalTypestate(targetLocal.Local.Type, typestateAttr, terminalStateAttr, consumesSelfAttr))
+                    && IsNonTerminalTypestate(targetLocal.Local.Type, typestateAttr, consumesSelfAttr))
                 {
                     live.Add(targetLocal.Local);
                     declLocations[targetLocal.Local] = targetLocal.Syntax.GetLocation();
@@ -398,7 +393,7 @@ public sealed class TypestateAnalyzer : DiagnosticAnalyzer
             case IInvocationOperation invocation:
                 if (invocation.Instance is not null)
                 {
-                    ProcessLeakOperation(invocation.Instance, live, declLocations, typestateAttr, terminalStateAttr, consumesSelfAttr, consumingAttr);
+                    ProcessLeakOperation(invocation.Instance, live, declLocations, typestateAttr, consumesSelfAttr, consumingAttr);
                     if (HasAttribute(invocation.TargetMethod, consumesSelfAttr)
                         && ExtractLocal(invocation.Instance) is { } receiverLocal)
                     {
@@ -408,7 +403,7 @@ public sealed class TypestateAnalyzer : DiagnosticAnalyzer
 
                 foreach (IArgumentOperation arg in invocation.Arguments)
                 {
-                    ProcessLeakOperation(arg.Value, live, declLocations, typestateAttr, terminalStateAttr, consumesSelfAttr, consumingAttr);
+                    ProcessLeakOperation(arg.Value, live, declLocations, typestateAttr, consumesSelfAttr, consumingAttr);
                     if (consumingAttr is not null
                         && arg.Parameter is not null
                         && HasAttribute(arg.Parameter, consumingAttr)
@@ -421,7 +416,7 @@ public sealed class TypestateAnalyzer : DiagnosticAnalyzer
                 return;
 
             case IReturnOperation ret when ret.ReturnedValue is not null:
-                ProcessLeakOperation(ret.ReturnedValue, live, declLocations, typestateAttr, terminalStateAttr, consumesSelfAttr, consumingAttr);
+                ProcessLeakOperation(ret.ReturnedValue, live, declLocations, typestateAttr, consumesSelfAttr, consumingAttr);
                 if (ExtractLocal(ret.ReturnedValue) is { } retLocal)
                 {
                     live.Remove(retLocal);
@@ -432,14 +427,13 @@ public sealed class TypestateAnalyzer : DiagnosticAnalyzer
 
         foreach (IOperation child in operation.ChildOperations)
         {
-            ProcessLeakOperation(child, live, declLocations, typestateAttr, terminalStateAttr, consumesSelfAttr, consumingAttr);
+            ProcessLeakOperation(child, live, declLocations, typestateAttr, consumesSelfAttr, consumingAttr);
         }
     }
 
     private static bool IsNonTerminalTypestate(
         ITypeSymbol type,
         INamedTypeSymbol typestateAttr,
-        INamedTypeSymbol? terminalStateAttr,
         INamedTypeSymbol consumesSelfAttr)
     {
         if (!TryGetTypestateInfo(type, typestateAttr, out _, out bool isTerminal))
@@ -447,7 +441,7 @@ public sealed class TypestateAnalyzer : DiagnosticAnalyzer
             return false;
         }
 
-        if (isTerminal || (terminalStateAttr is not null && HasAttribute(type, terminalStateAttr)))
+        if (isTerminal)
         {
             return false;
         }

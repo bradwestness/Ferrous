@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-11-30
+
+### Removed
+- `Ferrous.Core`: removed `TerminalStateAttribute` in favor of `[Typestate(IsTerminal = true)]`.
+
 ## [1.3.1] - 2026-11-30
 
 ### Added

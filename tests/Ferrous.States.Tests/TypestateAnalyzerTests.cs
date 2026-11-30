@@ -115,8 +115,7 @@ public sealed class TypestateAnalyzerTests
                 public Archived Archive() => new Archived();
             }
 
-            [Typestate]
-            [TerminalState]
+            [Typestate(IsTerminal = true)]
             public sealed class Archived { }
 
             public static class Demo

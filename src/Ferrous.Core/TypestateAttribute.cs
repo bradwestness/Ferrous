@@ -21,14 +21,3 @@ public sealed class TypestateAttribute : Attribute
     /// </summary>
     public bool IsTerminal { get; set; }
 }
-
-/// <summary>
-/// Marks a <see cref="TypestateAttribute"/> type as a terminal (end-of-lifecycle) state
-/// that is allowed to fall out of scope without transitioning or being consumed
-/// (enforced by <c>Ferrous.States</c> <c>FE0303</c>). Prefer <c>[Typestate(IsTerminal = true)]</c>
-/// for new code.
-/// </summary>
-[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct, Inherited = false)]
-public sealed class TerminalStateAttribute : Attribute
-{
-}

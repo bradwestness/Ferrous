@@ -41,6 +41,6 @@ dotnet tool install -g Ferrous.Tool
 | Command | Description |
 | :--- | :--- |
 | `dotnet fe expand <path> [--type <Name>]` | Expand `[DiscriminatedUnion]` source-generator output to stdout. |
-| `dotnet fe graph <path> [--format mermaid\|text]` | Render `[Typestate]` / `[TerminalState]` state diagrams and detect unreachable or dead-end states. |
+| `dotnet fe graph <path> [--format mermaid\|text]` | Render `[Typestate]` state diagrams (including `IsInitial` and `IsTerminal`) and detect unreachable or dead-end states. |
 | `dotnet fe init [dir] [--strict]` | Write `FE0001`–`FE0501` `.editorconfig` rules (`--strict` elevates warnings to `error`). |
 | `dotnet fe audit [dir]` | Audit `.csproj` / `Directory.Build.props` for Rust-strict build hygiene. |
