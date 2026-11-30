@@ -18,6 +18,7 @@ internal static class DocCommand
             ?? Path.GetFileName(Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
         string? logoPath = CliHelpers.GetOptionValue(args, "--logo");
         bool openBrowser = args.Contains("--open", StringComparer.OrdinalIgnoreCase);
+        bool watch = args.Contains("--watch", StringComparer.OrdinalIgnoreCase);
 
         if (logoPath is not null && !File.Exists(logoPath))
         {
@@ -40,8 +41,60 @@ internal static class DocCommand
             openNote = $" (could not open browser: {openError})";
         }
 
+        if (watch && Directory.Exists(path))
+        {
+            WatchAndRebuild(path, title, outputDir, logoPath);
+        }
+
         return Result.Ok<string, string>(
             $"Generated static API docs for {count} public type(s) at '{outputDir}' ({indexPath}).{openNote}");
+    }
+
+    private static void WatchAndRebuild(string path, string title, string outputDir, string? logoPath)
+    {
+        Console.WriteLine($"Watching '{path}' for *.cs changes (press Ctrl+C to stop)...");
+        using var stopSignal = new ManualResetEventSlim(false);
+        ConsoleCancelEventHandler handler = (_, e) =>
+        {
+            e.Cancel = true;
+            stopSignal.Set();
+        };
+        Console.CancelKeyPress += handler;
+
+        using var watcher = new FileSystemWatcher(path, "*.cs")
+        {
+            IncludeSubdirectories = true,
+            EnableRaisingEvents = true,
+        };
+
+        FileSystemEventHandler onChanged = (_, e) =>
+        {
+            if (CliHelpers.IsBuildArtifactPath(e.FullPath))
+            {
+                return;
+            }
+
+            Result<List<string>, string> refreshed = CliHelpers.CollectCSharpFiles(path);
+            if (refreshed.TryGetOk(out List<string>? refreshedFiles))
+            {
+                ApiDocModel updated = ApiDocExtractor.Extract(title, refreshedFiles, path);
+                int rebuilt = ApiDocRenderer.RenderSite(updated, outputDir, logoPath);
+                Console.WriteLine($"Rebuilt API docs for {rebuilt} public type(s).");
+            }
+        };
+
+        watcher.Changed += onChanged;
+        watcher.Created += onChanged;
+        watcher.Deleted += onChanged;
+
+        try
+        {
+            stopSignal.Wait();
+        }
+        finally
+        {
+            Console.CancelKeyPress -= handler;
+        }
     }
 
     private static bool TryOpenInBrowser(string indexPath, out string? error)

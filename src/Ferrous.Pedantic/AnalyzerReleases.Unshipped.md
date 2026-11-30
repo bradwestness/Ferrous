@@ -28,3 +28,8 @@ FE0419 | Reliability | Warning | ResourceLeakAnalyzer
 FE0420 | Usage | Warning | IndexingSafetyAnalyzer
 FE0421 | Usage | Warning | InterproceduralContractAnalyzer
 FE0422 | Performance | Warning | InterproceduralContractAnalyzer
+FE0423 | Performance | Warning | ClippyParityAnalyzer
+FE0424 | Usage | Warning | ClippyParityAnalyzer
+FE0425 | Performance | Warning | ClippyParityAnalyzer
+FE0426 | Usage | Warning | ClippyParityAnalyzer
+FE0427 | Usage | Warning | ClippyParityAnalyzer

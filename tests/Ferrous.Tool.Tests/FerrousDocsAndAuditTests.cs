@@ -351,13 +351,19 @@ public sealed class FerrousDocsAndAuditTests
 
                 /// <summary>Generic box holding <typeparamref name="T"/>.</summary>
                 /// <typeparam name="T">Contained value type.</typeparam>
-                public sealed record Box<T>(T Value)
+                public sealed record Box<T>(T Value) : IClock
                 {
                     /// <summary>Default diagnostic ID.</summary>
                     public const string Id = "FE9999";
 
                     /// <summary>Creates a box.</summary>
                     public Box() : this(default!) { }
+
+                    /// <inheritdoc />
+                    public long Now => 0;
+
+                    /// <inheritdoc />
+                    public long Tick(long delta) => delta;
                 }
                 """);
 
@@ -373,6 +379,7 @@ public sealed class FerrousDocsAndAuditTests
             Assert.Contains("Parameters", clockHtml, StringComparison.Ordinal);
             Assert.Contains("Returns:", clockHtml, StringComparison.Ordinal);
             Assert.Contains("Remarks:", clockHtml, StringComparison.Ordinal);
+            Assert.Contains("href=\"IClock.html\"", clockHtml, StringComparison.Ordinal);
             Assert.Contains("tok-kw", clockHtml, StringComparison.Ordinal);
             Assert.Contains("tok-num", clockHtml, StringComparison.Ordinal);
             Assert.Contains("Tick", clockHtml, StringComparison.Ordinal);
@@ -380,6 +387,7 @@ public sealed class FerrousDocsAndAuditTests
             string boxHtml = File.ReadAllText(Path.Combine(outDir, "Box_T_.html"));
             Assert.Contains("Type Parameters", boxHtml, StringComparison.Ordinal);
             Assert.Contains("FE9999", boxHtml, StringComparison.Ordinal);
+            Assert.Contains("Monotonic timestamp in ticks.", boxHtml, StringComparison.Ordinal);
 
             using var missOut = new StringWriter();
             using var missErr = new StringWriter();

@@ -192,6 +192,7 @@ public static class CompileAssert
         AddIfPresent(typeof(Result).Assembly.Location, seen, refs);
         AddIfPresent(typeof(Mutex<>).Assembly.Location, seen, refs);
         AddIfPresent(typeof(JsonSerializer).Assembly.Location, seen, refs);
+        AddIfPresent(typeof(Console).Assembly.Location, seen, refs);
 
         refs.AddRange(options.AdditionalReferences);
         return [.. refs];
@@ -204,6 +205,7 @@ public static class CompileAssert
         {
             builder.Add(new DiscriminatedUnionGenerator());
             builder.Add(new NewtypeGenerator());
+            builder.Add(new InstrumentGenerator());
         }
 
         builder.AddRange(options.AdditionalGenerators);
@@ -225,8 +227,10 @@ public static class CompileAssert
             builder.Add(new ResourceLeakAnalyzer());
             builder.Add(new IndexingSafetyAnalyzer());
             builder.Add(new InterproceduralContractAnalyzer());
+            builder.Add(new ClippyParityAnalyzer());
             builder.Add(new ConcurrencyAnalyzer());
             builder.Add(new LockAcrossAwaitAnalyzer());
+            builder.Add(new DetachedTaskAnalyzer());
         }
 
         builder.AddRange(options.AdditionalAnalyzers);

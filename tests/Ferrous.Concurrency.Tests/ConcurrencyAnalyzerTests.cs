@@ -206,6 +206,36 @@ public sealed class ConcurrencyAnalyzerTests
         Assert.All(fe0502, d => Assert.Single(d.AdditionalLocations));
     }
 
+    [Fact]
+    public async Task DetachedTaskRunInsideTaskScope_ReportsFE0503()
+    {
+        const string code = """
+            using System.Threading.Tasks;
+            using Ferrous.Concurrency;
+
+            public static class ScopeWorker
+            {
+                public static async Task BadLocalScopeAsync()
+                {
+                    await using var scope = new TaskScope();
+                    _ = Task.Run(() => 1); // FE0503
+                    await scope.WaitAllAsync();
+                }
+
+                public static Task BadParamScopeAsync(TaskScope scope)
+                {
+                    _ = Task.Run(() => 2); // FE0503
+                    return scope.Spawn(static _ => Task.CompletedTask);
+                }
+
+                public static Task GoodOutsideScopeAsync() => Task.Run(() => 3);
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(code, new DetachedTaskAnalyzer());
+        Assert.Equal(2, diagnostics.Count(static d => d.Id == DetachedTaskAnalyzer.DetachedTaskInScopeDiagnosticId));
+    }
+
     private static async Task<ImmutableArray<Diagnostic>> AnalyzeAsync(string source, DiagnosticAnalyzer? analyzer = null)
     {
         SyntaxTree tree = CSharpSyntaxTree.ParseText(source);

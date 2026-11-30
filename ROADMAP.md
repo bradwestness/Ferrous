@@ -2,22 +2,11 @@
 
 **North Star:** Bring full Rust-grade compile-time safety, zero-allocation primitives, and expressive ergonomics to .NET—**polyfilling on `.NET 10` and lighting up natively on `.NET 11+` / C# 15+** (`[Union]`, `closed` / `IsClosedTypeAttribute`, `runtime-async=on`).
 
-`Ferrous` uses a forward-looking **Now / Next / Later** roadmap ordered by **value vs. effort**. For everything already shipped (through `v2.0.0`), see [CHANGELOG.md](CHANGELOG.md).
+`Ferrous` uses a forward-looking **Now / Next / Later** roadmap ordered by **value vs. effort**. For everything already shipped (through `v2.1.0`), see [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
-## Now (2.1 — High-Value DX, Clippy Lints, Quick-Fixes & Rustdoc Parity)
-
-- **Expanded `Ferrous.CodeFixes` (High Value / Low Effort):**
-  - One-click IDE fixes for `FE0407` (`async void` → `async Task`), `FE0409` (`.Result`/`.Wait()`/`GetResult()` → `await`, `Thread.Sleep` → `await Task.Delay`), `FE0414`/`FE0415` (wrap arithmetic/casts in `checked(...)`), `FE0417` (insert `// SAFETY:` comment stub), `FE0420` (`arr[i]` → `arr.Get(i)`), and `FE0501` (wrap mutable `static` in `Mutex<T>` / `OnceLock<T>`).
-- **Clippy-Parity Pedantic & Concurrency Lints (High Value / Low–Medium Effort):**
-  - `FE0423` (`clippy::large_enum_variant` — flag oversized inline `[DiscriminatedUnion]` structs), `FE0424` (`clippy::todo` — flag `NotImplementedException` in non-test builds), `FE0425` (`clippy::needless_collect` — flag unnecessary `.ToList()`/`.ToArray()` before `.Count`/`.Any()`/read-only `foreach`), `FE0426` (`clippy::print_stdout` — flag stray `Console.Write*` in class libraries), `FE0427` (`clippy::manual_map` / `unnecessary_unwrap` — suggest `.TryGetOk(...)` / `.Map(...)`), and `FE0503` (flag detached `Task.Run` when a `TaskScope` is in scope).
-- **`dotnet fe doc` Rustdoc Parity (High Value / Low–Medium Effort):**
-  - Resolve `<see cref="..."/>` into clickable cross-page links, expand `<inheritdoc />` from base types and interfaces, and add a `--watch` local preview server.
-- **`anyhow`-Style Error Context & `[Instrument]` Spans (High Value / Medium Effort):**
-  - `.WithContext("...")` / `ErrorChain` on `Result<T, TError>` for structured error propagation, plus a zero-allocation `[Instrument]` source generator emitting `System.Diagnostics.Activity` spans automatically (like Rust's `#[tracing::instrument]`).
-
-## Next (2.2 — Web/Data Ecosystem, Property Testing & Migration Assistant)
+## Now (2.2 — Web/Data Ecosystem, Property Testing & Migration Assistant)
 
 - **ASP.NET Core & EF Core Integrations (High Value / Medium Effort):**
   - `Ferrous.AspNetCore`: first-class `Result<T, TError>` → `IResult` / `ProblemDetails` endpoint filters and `[Newtype]` route/query model binding.
@@ -28,7 +17,7 @@
 - **Property-Based Testing in `Ferrous.Testing` (Medium–High Value / Medium Effort):**
   - Zero-dependency `proptest`-style `PropAssert.ForAll(...)` with shrinking and built-in generators for `[DiscriminatedUnion]`, `[Newtype]`, `NonZero<T>`, and `NonEmptyString`.
 
-## Later (Long-Horizon Platform & Course)
+## Next (Long-Horizon Platform & Course)
 
 - **"Ferrous Music Store" Hands-On Course & Companion Repo (High Value / High Effort):**
   - Dedicated `FerrousMusicStore` repository porting the classic MVC Music Store sample app to Ferrous chapter by chapter (tagged per lesson from vanilla C# through `[Newtype]`, `Result`/`Option`, `[DiscriminatedUnion]`, `[Typestate]`, `Mutex<T>`/`TaskScope`/`ScopeGuard`, `Ferrous.AspNetCore`/`Ferrous.EntityFrameworkCore`, and `<FerrousPedantic>true</FerrousPedantic>`), paired with a multi-part blog series and linked from the Ferrous README/Wiki.

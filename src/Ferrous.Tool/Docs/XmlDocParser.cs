@@ -42,7 +42,8 @@ internal sealed class XmlDocInfo
         List<XmlDocEntry> typeParams,
         List<XmlDocEntry> parameters,
         List<XmlDocEntry> exceptions,
-        List<string> examples)
+        List<string> examples,
+        bool hasInheritDoc = false)
     {
         SummaryHtml = summaryHtml;
         SummaryPlain = summaryPlain;
@@ -53,6 +54,7 @@ internal sealed class XmlDocInfo
         Parameters = parameters;
         Exceptions = exceptions;
         Examples = examples;
+        HasInheritDoc = hasInheritDoc;
     }
 
     public string SummaryHtml { get; }
@@ -72,6 +74,8 @@ internal sealed class XmlDocInfo
     public List<XmlDocEntry> Exceptions { get; }
 
     public List<string> Examples { get; }
+
+    public bool HasInheritDoc { get; }
 }
 
 internal static class XmlDocParser
@@ -103,8 +107,9 @@ internal static class XmlDocParser
         List<XmlDocEntry> parameters = ParseNamedEntries(root, "param", "name");
         List<XmlDocEntry> exceptions = ParseExceptionEntries(root);
         List<string> examples = ParseExamples(root);
+        bool hasInheritDoc = root.Element("inheritdoc") is not null;
 
-        return new XmlDocInfo(summaryHtml, summaryPlain, remarksHtml, returnsHtml, valueHtml, typeParams, parameters, exceptions, examples);
+        return new XmlDocInfo(summaryHtml, summaryPlain, remarksHtml, returnsHtml, valueHtml, typeParams, parameters, exceptions, examples, hasInheritDoc);
     }
 
     private static string ExtractRawXml(SyntaxNode node)
@@ -224,10 +229,20 @@ internal static class XmlDocParser
             case "seealso":
                 string? cref = child.Attribute("cref")?.Value;
                 string? langword = child.Attribute("langword")?.Value;
+                string cleanedCref = cref is not null ? CleanCref(cref) : string.Empty;
                 string label = !string.IsNullOrWhiteSpace(child.Value)
                     ? child.Value
-                    : (langword ?? CleanCref(cref ?? string.Empty));
-                sb.Append("<code>").Append(WebUtility.HtmlEncode(label)).Append("</code>");
+                    : (langword ?? cleanedCref);
+                if (cleanedCref.Length > 0 && langword is null)
+                {
+                    sb.Append("<code data-cref=\"").Append(WebUtility.HtmlEncode(cleanedCref)).Append("\">")
+                        .Append(WebUtility.HtmlEncode(label)).Append("</code>");
+                }
+                else
+                {
+                    sb.Append("<code>").Append(WebUtility.HtmlEncode(label)).Append("</code>");
+                }
+
                 break;
             case "para":
                 sb.Append("<br />").Append(RenderInlineHtml(child));

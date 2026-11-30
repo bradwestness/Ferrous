@@ -1,29 +1,73 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace Ferrous.Tool.Docs;
 
-internal static class ApiDocRenderer
+internal static partial class ApiDocRenderer
 {
+    [GeneratedRegex(@"<code data-cref=""([^""]+)"">(.*?)</code>")]
+    private static partial Regex CrossRefRegex();
+
     public static int RenderSite(ApiDocModel model, string outputDir, string? logoPath = null)
     {
         Directory.CreateDirectory(outputDir);
         string? logoFileName = CopyLogoIfPresent(logoPath, outputDir);
         string stylesFileName = $"styles.{ApiDocAssets.StylesHash}.css";
         string scriptFileName = $"search.{ApiDocAssets.ScriptHash}.js";
+        Dictionary<string, string> typeLinks = BuildTypeLinkMap(model);
 
         File.WriteAllText(Path.Combine(outputDir, stylesFileName), ApiDocAssets.StylesCss);
         File.WriteAllText(Path.Combine(outputDir, scriptFileName), ApiDocAssets.SearchAndThemeJs);
         File.WriteAllText(Path.Combine(outputDir, "search.json"), BuildSearchJson(model));
-        File.WriteAllText(Path.Combine(outputDir, "index.html"), RenderIndexHtml(model, logoFileName, stylesFileName, scriptFileName));
+        File.WriteAllText(Path.Combine(outputDir, "index.html"), LinkCrossReferences(RenderIndexHtml(model, logoFileName, stylesFileName, scriptFileName), typeLinks));
 
         foreach (ApiTypeDoc type in model.Types)
         {
-            File.WriteAllText(Path.Combine(outputDir, type.FileName), RenderTypeHtml(model, type, logoFileName, stylesFileName, scriptFileName));
+            string html = RenderTypeHtml(model, type, logoFileName, stylesFileName, scriptFileName);
+            File.WriteAllText(Path.Combine(outputDir, type.FileName), LinkCrossReferences(html, typeLinks));
         }
 
         return model.Types.Count;
+    }
+
+    private static Dictionary<string, string> BuildTypeLinkMap(ApiDocModel model)
+    {
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (ApiTypeDoc t in model.Types)
+        {
+            string shortBare = StripGenerics(t.Name);
+            string fullBare = StripGenerics(t.FullName);
+            map[shortBare] = t.FileName;
+            map[fullBare] = t.FileName;
+            map[t.Name] = t.FileName;
+            map[t.FullName] = t.FileName;
+        }
+
+        return map;
+    }
+
+    private static string LinkCrossReferences(string html, Dictionary<string, string> typeLinks)
+    {
+        return CrossRefRegex().Replace(html, match =>
+        {
+            string cref = WebUtility.HtmlDecode(match.Groups[1].Value);
+            string label = match.Groups[2].Value;
+            string bare = StripGenerics(cref);
+            if (typeLinks.TryGetValue(cref, out string? url) || typeLinks.TryGetValue(bare, out url))
+            {
+                return $"<a href=\"{Enc(url)}\"><code>{label}</code></a>";
+            }
+
+            return $"<code>{label}</code>";
+        });
+    }
+
+    private static string StripGenerics(string name)
+    {
+        int idx = name.IndexOf('<');
+        return idx >= 0 ? name[..idx] : name;
     }
 
     private static string? CopyLogoIfPresent(string? logoPath, string outputDir)

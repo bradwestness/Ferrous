@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-11-30
+
+### Added
+- `Ferrous.Pedantic`: added `ClippyParityAnalyzer` with `FE0423` (oversized `[DiscriminatedUnion]` struct), `FE0424` (`NotImplementedException` stubs), `FE0425` (needless `.ToList()`/`.ToArray()`/`.Count() > 0`), `FE0426` (stray `Console.Write*` in class libraries), and `FE0427` (unnecessary `.Unwrap()` inside `IsOk`/`IsSome`/`IsErr` guards); relaxed `FE0424` and `FE0426` automatically in test projects.
+- `Ferrous.Concurrency.Analyzers`: added `DetachedTaskAnalyzer` (`FE0503`) flagging detached `Task.Run(...)` calls when a `TaskScope` is in scope.
+- `Ferrous.CodeFixes`: added `SafetyCodeFixProvider` with 7 new one-click IDE fixes (`FE0407` `async void` → `async Task`, `FE0409` sync-over-async → `await`, `FE0414`/`FE0415` wrap in `checked(...)`, `FE0417` insert `// SAFETY:` stub, `FE0420` `col[i]` → `col.Get(i)`, and `FE0501` wrap mutable `static` in `Mutex<T>`).
+- `Ferrous.Results`: added `anyhow`-style `ContextError` and `.WithContext(...)` / `.WithContextAsync(...)` error-chaining extensions (zero allocation on `Ok`).
+- `Ferrous.Core` & `Ferrous.Unions`: added `[Instrument]` attribute and `InstrumentGenerator` emitting zero-reflection `System.Diagnostics.ActivitySource` spans with automatic parameter tagging (like Rust's `#[tracing::instrument]`).
+- `Ferrous.Tool` (`dotnet fe doc`): added clickable cross-page `<see cref="..."/>` hyperlinks, `<inheritdoc />` resolution from base types/interfaces, and `--watch` live-rebuild mode.
+
 ## [2.0.0] - 2026-11-30
 
 ### Added

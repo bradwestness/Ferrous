@@ -37,9 +37,9 @@ Or pick individual packages a la carte:
 | **`Ferrous.Annotations`** | Analyzer | Roslyn analyzer (`FE0001`) enforcing `[MustUse]` on methods, constructors, types, and awaited tasks |
 | **`Ferrous.Ownership`** | Analyzer | CFG-based Roslyn analyzers (`FE0200`–`FE0203`) enforcing move semantics and borrowing exclusivity/escape |
 | **`Ferrous.States`** | Analyzer | Typestate protocol verifier (`FE0300`–`FE0303`) for linear state machines (`[Typestate]`) |
-| **`Ferrous.CodeFixes`** | Code Fixes | Roslyn IDE quick-fixes for `FE0001`, `FE0301`, `FE0400`, `FE0401`, `FE0403`, `FE0408`, `FE0410`, and `FE0419` |
-| **`Ferrous.Pedantic`** | Analyzer | Clippy-style pedantic lints (`FE0400`–`FE0422`, including bounds-aware indexing & inter-procedural `[NoThrow]`/`[NoAlloc]` summaries) + `<FerrousPedantic>true</FerrousPedantic>` strict preset |
-| **`Ferrous.Concurrency.Analyzers`** | Analyzer | Thread-safety analyzers (`FE0500` `!Send`/`[ThreadConfined]`, `FE0501` mutable static state, `FE0502` lock-across-`await`) |
+| **`Ferrous.CodeFixes`** | Code Fixes | Roslyn IDE quick-fixes for 15 rules (`FE0001`, `FE0301`, `FE0400`, `FE0401`, `FE0403`, `FE0407`–`FE0410`, `FE0414`, `FE0415`, `FE0417`, `FE0419`, `FE0420`, `FE0501`) |
+| **`Ferrous.Pedantic`** | Analyzer | Clippy-style pedantic lints (`FE0400`–`FE0427`, including bounds-aware indexing, inter-procedural summaries & Clippy parity) + `<FerrousPedantic>true</FerrousPedantic>` |
+| **`Ferrous.Concurrency.Analyzers`** | Analyzer | Thread-safety analyzers (`FE0500` `!Send`/`[ThreadConfined]`, `FE0501` mutable static state, `FE0502` lock-across-`await`, `FE0503` detached `Task.Run` in `TaskScope`) |
 | **`Ferrous.Testing`** | Testing | `trybuild`-style `CompileAssert`, framework-agnostic `Result`/`Option` assertions (`AssertOk`/`AssertErr`/`AssertSome`/`AssertNone`), and `AllocAssert.Zero` |
 | **`Ferrous.Tool`** | CLI Tool | `dotnet fe` global/local tool (`expand`, `graph`, `init`, `audit`, `doctest`, `test`, `doc`) |
 | **`Ferrous.Templates`** | Template | `dotnet new ferrous` project template pre-wired with `<FerrousPedantic>true</FerrousPedantic>`, CPM, lockfiles, and NativeAOT |

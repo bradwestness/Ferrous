@@ -28,6 +28,7 @@ internal sealed class ApiTypeDoc
         string name,
         string kind,
         string declarationSignature,
+        List<string> baseTypes,
         XmlDocInfo xmlDoc,
         List<string> badges,
         string? newtypeUnderlying,
@@ -38,6 +39,7 @@ internal sealed class ApiTypeDoc
         Name = name;
         Kind = kind;
         DeclarationSignature = declarationSignature;
+        BaseTypes = baseTypes;
         XmlDoc = xmlDoc;
         Badges = badges;
         NewtypeUnderlying = newtypeUnderlying;
@@ -52,6 +54,8 @@ internal sealed class ApiTypeDoc
     public string Kind { get; }
 
     public string DeclarationSignature { get; }
+
+    public List<string> BaseTypes { get; }
 
     public XmlDocInfo XmlDoc { get; }
 
@@ -132,6 +136,7 @@ internal static class ApiDocExtractor
         }
 
         types.Sort(static (a, b) => string.Compare(a.FullName, b.FullName, StringComparison.Ordinal));
+        ResolveInheritDocs(types);
 
         string? mermaid = null;
         Results.Result<string, string> graphResult = GraphCommand.Run([rootPath]);
@@ -161,6 +166,9 @@ internal static class ApiDocExtractor
         };
 
         string declSig = BuildTypeSignature(typeDecl, kind, name);
+        List<string> baseTypes = typeDecl.BaseList is not null
+            ? [.. typeDecl.BaseList.Types.Select(static bt => bt.Type.ToString().Trim())]
+            : [];
         List<string> badges = ExtractBadges(typeDecl.AttributeLists);
         string? newtypeUnderlying = ExtractNewtypeUnderlying(typeDecl.AttributeLists);
         XmlDocInfo xmlDoc = XmlDocParser.Parse(typeDecl);
@@ -185,7 +193,71 @@ internal static class ApiDocExtractor
             ExtractTypeMembers(td, isUnion, variants, members);
         }
 
-        return new ApiTypeDoc(ns, name, kind, declSig, xmlDoc, badges, newtypeUnderlying, variants, members);
+        return new ApiTypeDoc(ns, name, kind, declSig, baseTypes, xmlDoc, badges, newtypeUnderlying, variants, members);
+    }
+
+    private static void ResolveInheritDocs(List<ApiTypeDoc> types)
+    {
+        var byShortName = new Dictionary<string, ApiTypeDoc>(StringComparer.Ordinal);
+        foreach (ApiTypeDoc t in types)
+        {
+            byShortName[StripGenericArgs(t.Name)] = t;
+            byShortName[StripGenericArgs(t.FullName)] = t;
+        }
+
+        foreach (ApiTypeDoc type in types)
+        {
+            if (type.BaseTypes.Count == 0)
+            {
+                continue;
+            }
+
+            for (int i = 0; i < type.Members.Count; i++)
+            {
+                ApiMemberDoc member = type.Members[i];
+                if (!member.XmlDoc.HasInheritDoc || !string.IsNullOrWhiteSpace(member.XmlDoc.SummaryPlain))
+                {
+                    continue;
+                }
+
+                XmlDocInfo? inherited = FindInheritedDoc(type.BaseTypes, member.Name, byShortName);
+                if (inherited is not null)
+                {
+                    type.Members[i] = new ApiMemberDoc(member.Name, member.Signature, member.Kind, inherited, member.Badges);
+                }
+            }
+        }
+    }
+
+    private static XmlDocInfo? FindInheritedDoc(
+        List<string> baseTypes,
+        string memberName,
+        Dictionary<string, ApiTypeDoc> lookup)
+    {
+        foreach (string baseRef in baseTypes)
+        {
+            string key = StripGenericArgs(baseRef);
+            if (!lookup.TryGetValue(key, out ApiTypeDoc? baseDoc))
+            {
+                continue;
+            }
+
+            foreach (ApiMemberDoc bm in baseDoc.Members)
+            {
+                if (bm.Name == memberName && !string.IsNullOrWhiteSpace(bm.XmlDoc.SummaryPlain))
+                {
+                    return bm.XmlDoc;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static string StripGenericArgs(string name)
+    {
+        int idx = name.IndexOf('<');
+        return idx >= 0 ? name[..idx] : name;
     }
 
     private static string BuildTypeSignature(BaseTypeDeclarationSyntax typeDecl, string kind, string name)
