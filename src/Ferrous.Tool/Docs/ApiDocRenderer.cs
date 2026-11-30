@@ -9,8 +9,8 @@ internal static class ApiDocRenderer
     public static int RenderSite(ApiDocModel model, string outputDir)
     {
         Directory.CreateDirectory(outputDir);
-        File.WriteAllText(Path.Combine(outputDir, "styles.css"), StylesCss);
-        File.WriteAllText(Path.Combine(outputDir, "search.js"), SearchJs);
+        File.WriteAllText(Path.Combine(outputDir, "styles.css"), ApiDocAssets.StylesCss);
+        File.WriteAllText(Path.Combine(outputDir, "search.js"), ApiDocAssets.SearchAndThemeJs);
         File.WriteAllText(Path.Combine(outputDir, "search.json"), BuildSearchJson(model));
         File.WriteAllText(Path.Combine(outputDir, "index.html"), RenderIndexHtml(model));
 
@@ -58,7 +58,7 @@ internal static class ApiDocRenderer
 
         if (!string.IsNullOrWhiteSpace(model.TypestateMermaid))
         {
-            body.AppendLine("<section class=\"card\"><h2>Typestate Protocol Graph</h2>");
+            body.AppendLine("<section class=\"card\" id=\"typestate-graph\"><h2>Typestate Protocol Graph</h2>");
             body.AppendLine("<pre class=\"mermaid\">");
             body.AppendLine(Enc(model.TypestateMermaid));
             body.AppendLine("</pre></section>");
@@ -67,7 +67,7 @@ internal static class ApiDocRenderer
         foreach (IGrouping<string, ApiTypeDoc> group in model.Types.GroupBy(static t => t.Namespace))
         {
             string nsTitle = string.IsNullOrEmpty(group.Key) ? "(global)" : group.Key;
-            body.Append("<section class=\"card\"><h2>").Append(Enc(nsTitle)).AppendLine("</h2><table><thead><tr><th>Type</th><th>Kind</th><th>Summary</th></tr></thead><tbody>");
+            body.Append("<section class=\"card\"><h2>").Append(Enc(nsTitle)).AppendLine("</h2><div class=\"table-wrap\"><table><thead><tr><th>Type</th><th>Kind</th><th>Summary</th></tr></thead><tbody>");
             foreach (ApiTypeDoc type in group)
             {
                 body.Append("<tr><td><a href=\"").Append(Enc(type.FileName)).Append("\"><code>")
@@ -76,10 +76,15 @@ internal static class ApiDocRenderer
                     .Append(Enc(type.Summary)).AppendLine("</td></tr>");
             }
 
-            body.AppendLine("</tbody></table></section>");
+            body.AppendLine("</tbody></table></div></section>");
         }
 
-        return WrapLayout(model, model.Title, body.ToString(), includeMermaid: !string.IsNullOrWhiteSpace(model.TypestateMermaid));
+        return WrapLayout(
+            model,
+            model.Title,
+            activeFileName: null,
+            body.ToString(),
+            includeMermaid: !string.IsNullOrWhiteSpace(model.TypestateMermaid));
     }
 
     private static string RenderTypeHtml(ApiDocModel model, ApiTypeDoc type)
@@ -97,32 +102,33 @@ internal static class ApiDocRenderer
 
         if (!string.IsNullOrWhiteSpace(type.NewtypeUnderlying))
         {
-            body.Append("<section class=\"card\"><h2>Newtype Wrapper</h2><p>Zero-overhead strongly-typed wrapper around <code>")
+            body.Append("<section class=\"card\" id=\"newtype\"><h2>Newtype Wrapper</h2><p>Zero-overhead strongly-typed wrapper around <code>")
                 .Append(Enc(type.NewtypeUnderlying)).AppendLine("</code>.</p></section>");
         }
 
         if (type.Variants.Count > 0)
         {
-            body.AppendLine("<section class=\"card\"><h2>Discriminated Union Variants</h2><table><thead><tr><th>Variant</th><th>Signature</th><th>Summary</th></tr></thead><tbody>");
+            body.AppendLine("<section class=\"card\" id=\"variants\"><h2>Discriminated Union Variants</h2><div class=\"table-wrap\"><table><thead><tr><th>Variant</th><th>Signature</th><th>Summary</th></tr></thead><tbody>");
             foreach (ApiMemberDoc v in type.Variants)
             {
                 body.Append("<tr><td><code>").Append(Enc(v.Name)).Append("</code></td><td><code>")
                     .Append(Enc(v.Signature)).Append("</code></td><td>").Append(Enc(v.Summary)).AppendLine("</td></tr>");
             }
 
-            body.AppendLine("</tbody></table></section>");
+            body.AppendLine("</tbody></table></div></section>");
         }
 
-        if (type.Badges.Contains("Typestate") && !string.IsNullOrWhiteSpace(model.TypestateMermaid))
+        bool hasMermaid = type.Badges.Contains("Typestate") && !string.IsNullOrWhiteSpace(model.TypestateMermaid);
+        if (hasMermaid && model.TypestateMermaid is string mermaidGraph)
         {
-            body.AppendLine("<section class=\"card\"><h2>Typestate Transitions</h2><pre class=\"mermaid\">");
-            body.AppendLine(Enc(model.TypestateMermaid));
+            body.AppendLine("<section class=\"card\" id=\"typestate\"><h2>Typestate Transitions</h2><pre class=\"mermaid\">");
+            body.AppendLine(Enc(mermaidGraph));
             body.AppendLine("</pre></section>");
         }
 
         if (type.Members.Count > 0)
         {
-            body.AppendLine("<section class=\"card\"><h2>Members</h2><table><thead><tr><th>Member</th><th>Kind</th><th>Summary</th></tr></thead><tbody>");
+            body.AppendLine("<section class=\"card\" id=\"members\"><h2>Members</h2><div class=\"table-wrap\"><table><thead><tr><th>Member</th><th>Kind</th><th>Summary</th></tr></thead><tbody>");
             foreach (ApiMemberDoc m in type.Members)
             {
                 body.Append("<tr id=\"").Append(Enc(m.Name)).Append("\"><td><code>")
@@ -131,11 +137,34 @@ internal static class ApiDocRenderer
                     .Append(Enc(m.Summary)).AppendLine("</td></tr>");
             }
 
-            body.AppendLine("</tbody></table></section>");
+            body.AppendLine("</tbody></table></div></section>");
         }
 
-        bool hasMermaid = type.Badges.Contains("Typestate") && !string.IsNullOrWhiteSpace(model.TypestateMermaid);
-        return WrapLayout(model, $"{type.Name} - {model.Title}", body.ToString(), hasMermaid);
+        return WrapLayout(model, $"{type.Name} - {model.Title}", type.FileName, body.ToString(), hasMermaid);
+    }
+
+    private static string RenderSidebar(ApiDocModel model, string? activeFileName)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("<nav id=\"api-sidebar\" class=\"sidebar\" aria-label=\"API Outline\">");
+        sb.AppendLine("  <p class=\"sidebar-heading\">Namespaces</p>");
+        foreach (IGrouping<string, ApiTypeDoc> group in model.Types.GroupBy(static t => t.Namespace))
+        {
+            string nsTitle = string.IsNullOrEmpty(group.Key) ? "(global)" : group.Key;
+            sb.Append("  <details open><summary>").Append(Enc(nsTitle)).AppendLine("</summary><ul>");
+            foreach (ApiTypeDoc type in group)
+            {
+                bool isActive = string.Equals(type.FileName, activeFileName, StringComparison.Ordinal);
+                string attrs = isActive ? " class=\"active\" aria-current=\"page\"" : string.Empty;
+                sb.Append("    <li><a href=\"").Append(Enc(type.FileName)).Append('"').Append(attrs)
+                    .Append('>').Append(Enc(type.Name)).AppendLine("</a></li>");
+            }
+
+            sb.AppendLine("  </ul></details>");
+        }
+
+        sb.AppendLine("</nav>");
+        return sb.ToString();
     }
 
     private static string RenderBadges(List<string> badges)
@@ -154,11 +183,18 @@ internal static class ApiDocRenderer
         return sb.ToString();
     }
 
-    private static string WrapLayout(ApiDocModel model, string pageTitle, string content, bool includeMermaid)
+    private static string WrapLayout(
+        ApiDocModel model,
+        string pageTitle,
+        string? activeFileName,
+        string content,
+        bool includeMermaid)
     {
         string mermaidScript = includeMermaid
-            ? "<script type=\"module\">import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs'; mermaid.initialize({ startOnLoad: true, theme: 'dark' });</script>"
+            ? "<script type=\"module\">import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs'; const t = document.documentElement.getAttribute('data-theme') || (window.matchMedia('(prefers-color-scheme: light)').matches ? 'default' : 'dark'); mermaid.initialize({ startOnLoad: true, theme: t === 'light' ? 'default' : 'dark' });</script>"
             : string.Empty;
+
+        string sidebar = RenderSidebar(model, activeFileName);
 
         return $$"""
             <!DOCTYPE html>
@@ -167,17 +203,32 @@ internal static class ApiDocRenderer
               <meta charset="utf-8" />
               <meta name="viewport" content="width=device-width, initial-scale=1" />
               <title>{{Enc(pageTitle)}}</title>
+              {{ApiDocAssets.ThemeInitScript}}
               <link rel="stylesheet" href="styles.css" />
             </head>
             <body>
               <header class="topbar">
-                <a class="brand" href="index.html"><strong>Fe</strong> {{Enc(model.Title)}}</a>
-                <input id="search-input" type="search" placeholder="Search types and members... (/)" autocomplete="off" />
+                <div class="topbar-left">
+                  {{ApiDocAssets.NavToggleButton}}
+                  <a class="brand" href="index.html"><strong>Fe</strong> {{Enc(model.Title)}}</a>
+                </div>
+                <div class="topbar-right">
+                  <input id="search-input" type="search" placeholder="Search types and members... (/)" autocomplete="off" />
+                  {{ApiDocAssets.ThemeToggleButton}}
+                </div>
               </header>
               <div id="search-results" class="search-results" hidden></div>
-              <main class="container">
-                {{content}}
-              </main>
+              <div id="sidebar-backdrop" class="sidebar-backdrop" aria-hidden="true"></div>
+              <div class="layout">
+                {{sidebar}}
+                <main class="container">
+                  {{content}}
+                  <footer class="doc-footer">
+                    <span>Generated by <a href="https://github.com/bradwestness/Ferrous">Ferrous</a> (<code>dotnet fe doc</code>)</span>
+                    <span><a href="https://github.com/bradwestness/Ferrous">GitHub</a> &middot; <a href="https://www.nuget.org/packages/Ferrous">NuGet</a></span>
+                  </footer>
+                </main>
+              </div>
               <script src="search.js"></script>
               {{mermaidScript}}
             </body>
@@ -186,53 +237,4 @@ internal static class ApiDocRenderer
     }
 
     private static string Enc(string text) => WebUtility.HtmlEncode(text);
-
-    private const string StylesCss = """
-        :root { --bg: #0d1117; --fg: #e6edf3; --muted: #8b949e; --card: #161b22; --border: #30363d; --accent: #f97316; }
-        @media (prefers-color-scheme: light) {
-          :root { --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --card: #f6f8fa; --border: #d0d7de; --accent: #c2410c; }
-        }
-        * { box-sizing: border-box; }
-        body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--fg); line-height: 1.5; }
-        .topbar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.75rem 1.5rem; border-bottom: 1px solid var(--border); background: var(--card); }
-        .brand { color: var(--fg); text-decoration: none; font-size: 1.1rem; }
-        .brand strong { color: var(--accent); margin-right: 0.35rem; }
-        #search-input { width: min(26rem, 60vw); padding: 0.45rem 0.75rem; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); }
-        .search-results { max-width: 960px; margin: 0.75rem auto; padding: 0.75rem 1.25rem; background: var(--card); border: 1px solid var(--border); border-radius: 8px; }
-        .container { max-width: 960px; margin: 1.5rem auto; padding: 0 1.25rem 3rem; }
-        .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem 1.25rem; margin: 1rem 0; }
-        .subtitle, .crumb { color: var(--muted); }
-        a { color: var(--accent); text-decoration: none; }
-        a:hover { text-decoration: underline; }
-        table { width: 100%; border-collapse: collapse; margin-top: 0.5rem; }
-        th, td { text-align: left; padding: 0.5rem 0.65rem; border-top: 1px solid var(--border); vertical-align: top; }
-        code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.9em; }
-        .badge { display: inline-block; font-size: 0.75rem; padding: 0.1rem 0.4rem; border-radius: 999px; border: 1px solid var(--accent); color: var(--accent); margin-left: 0.35rem; }
-        .kind { font-size: 0.8rem; color: var(--muted); font-family: ui-monospace, monospace; }
-        """;
-
-    private const string SearchJs = """
-        (async () => {
-          const input = document.getElementById('search-input');
-          const resultsEl = document.getElementById('search-results');
-          if (!input || !resultsEl) return;
-          let index = [];
-          try {
-            const res = await fetch('search.json');
-            index = await res.json();
-          } catch { return; }
-          document.addEventListener('keydown', (e) => {
-            if (e.key === '/' && document.activeElement !== input) { e.preventDefault(); input.focus(); }
-          });
-          input.addEventListener('input', () => {
-            const q = input.value.trim().toLowerCase();
-            if (!q) { resultsEl.hidden = true; resultsEl.innerHTML = ''; return; }
-            const hits = index.filter(x => x.name.toLowerCase().includes(q) || (x.summary || '').toLowerCase().includes(q)).slice(0, 20);
-            resultsEl.hidden = false;
-            resultsEl.innerHTML = hits.length === 0
-              ? '<p class="subtitle">No matching symbols.</p>'
-              : hits.map(h => `<div><a href="${h.url}"><code>${h.name}</code></a> <span class="kind">${h.kind}</span></div>`).join('');
-          });
-        })();
-        """;
 }

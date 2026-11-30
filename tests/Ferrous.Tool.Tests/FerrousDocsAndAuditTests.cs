@@ -190,6 +190,9 @@ public sealed class FerrousDocsAndAuditTests
             string indexHtml = File.ReadAllText(Path.Combine(outDir, "index.html"));
             Assert.Contains("Acme Docs", indexHtml, StringComparison.Ordinal);
             Assert.Contains("DraftOrder --&gt; SubmittedOrder", indexHtml, StringComparison.Ordinal);
+            Assert.Contains("aria-label=\"API Outline\"", indexHtml, StringComparison.Ordinal);
+            Assert.Contains("id=\"theme-toggle\"", indexHtml, StringComparison.Ordinal);
+            Assert.Contains("localStorage.getItem(\"theme\")", indexHtml, StringComparison.Ordinal);
 
             string unionHtml = File.ReadAllText(Path.Combine(outDir, "Acme.Domain.PaymentResult.html"));
             Assert.Contains("Discriminated Union Variants", unionHtml, StringComparison.Ordinal);
