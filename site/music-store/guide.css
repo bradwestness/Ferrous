@@ -181,6 +181,44 @@
   font-size: inherit;
 }
 
+/* GitHub Dark / GitHub Light C# token colors matching dotnet fe doc */
+:root,
+[data-theme="dark"] {
+  --tok-kw: #ff7b72;
+  --tok-ty: #79c0ff;
+  --tok-str: #a5d6ff;
+  --tok-num: #79c0ff;
+  --tok-com: #8b949e;
+  --tok-attr: #d2a8ff;
+}
+
+[data-theme="light"] {
+  --tok-kw: #cf222e;
+  --tok-ty: #0550ae;
+  --tok-str: #0a3069;
+  --tok-num: #0550ae;
+  --tok-com: #6e7781;
+  --tok-attr: #8250df;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) {
+    --tok-kw: #cf222e;
+    --tok-ty: #0550ae;
+    --tok-str: #0a3069;
+    --tok-num: #0550ae;
+    --tok-com: #6e7781;
+    --tok-attr: #8250df;
+  }
+}
+
+.tok-kw { color: var(--tok-kw); }
+.tok-ty { color: var(--tok-ty); }
+.tok-str { color: var(--tok-str); }
+.tok-num { color: var(--tok-num); }
+.tok-com { color: var(--tok-com); font-style: italic; }
+.tok-attr { color: var(--tok-attr); }
+
 .callout {
   margin: 20px 0;
   padding: 16px 18px;

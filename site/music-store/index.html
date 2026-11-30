@@ -543,6 +543,48 @@ CompileAssert.Fails(badCode,
           }
         });
       }
+
+      // Lightweight C# syntax highlighter using the same GitHub Dark/Light palette as dotnet fe doc
+      var kwSet = new Set([
+        "public", "private", "protected", "internal", "static", "readonly", "sealed", "partial",
+        "class", "struct", "record", "enum", "void", "override", "async", "await", "return",
+        "if", "else", "var", "new", "throw", "using", "lock", "get", "set", "out", "in",
+        "true", "false", "null", "default", "nameof", "typeof", "is", "not", "and", "or",
+        "int", "string", "decimal", "bool", "object", "double", "long", "float"
+      ]);
+      var esc = function (s) {
+        return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      };
+      var highlightCSharp = function (code) {
+        var re = /(\/\/[^\n]*|\$?"(?:\\.|[^"\\])*"|\b\d+(?:\.\d+)?m?\b|\b[A-Za-z_][A-Za-z0-9_]*\b)/g;
+        var out = "";
+        var last = 0;
+        var m;
+        while ((m = re.exec(code)) !== null) {
+          out += esc(code.slice(last, m.index));
+          var tok = m[0];
+          if (tok.startsWith("//")) {
+            out += '<span class="tok-com">' + esc(tok) + "</span>";
+          } else if (tok.startsWith('"') || tok.startsWith('$"')) {
+            out += '<span class="tok-str">' + esc(tok) + "</span>";
+          } else if (/^\d/.test(tok)) {
+            out += '<span class="tok-num">' + esc(tok) + "</span>";
+          } else if (kwSet.has(tok)) {
+            out += '<span class="tok-kw">' + esc(tok) + "</span>";
+          } else if (/^[A-Z]/.test(tok)) {
+            var prev = code[m.index - 1];
+            var cls = prev === "[" ? "tok-attr" : "tok-ty";
+            out += '<span class="' + cls + '">' + esc(tok) + "</span>";
+          } else {
+            out += esc(tok);
+          }
+          last = re.lastIndex;
+        }
+        return out + esc(code.slice(last));
+      };
+      document.querySelectorAll(".code-block pre code").forEach(function (el) {
+        el.innerHTML = highlightCSharp(el.textContent || "");
+      });
     })();
   </script>
   <script type="module">
