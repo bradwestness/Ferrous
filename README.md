@@ -15,6 +15,8 @@
 `Ferrous` brings Rust's engineering guarantees to C#—data-owning `Mutex<T>` / `AsyncMutex<T>`, zero-allocation `ScopeGuard` / `Result<T, TError>` / `Option<T>`, zero-boxing `[DiscriminatedUnion]` and `[Newtype]` source generators, CFG-based ownership / borrowing / typestate / resource-leak verification, and `FE0001`–`FE0502` `rustc`-style diagnostics with IDE quick-fixes and the `dotnet fe` CLI.
 
 > **Polyfill on `.NET 10`, light up natively on `.NET 11+` / C# 15+:** `[DiscriminatedUnion]` emits native `[Union]` + `TryGetValue`, `FE0400` recognizes C# 15's `closed` (`IsClosedTypeAttribute`) hierarchies, and all `net11.0` targets compile with `runtime-async=on` automatically.
+>
+> **Hands-On Case Study:** Walk through a real-world, 7-chapter port of the .NET Music Store (ASP.NET Core + EF Core SQLite + OpenAPI + Typestates) at **[ferrous.westness.cc/music-store/](https://ferrous.westness.cc/music-store/)** ([Companion Repo](https://github.com/bradwestness/FerrousMusicStore) &middot; [Live Music Store API Docs](https://ferrous.westness.cc/music-store/api/)).
 
 ## Packages
 
@@ -215,4 +217,4 @@ dotnet build -c Release
 dotnet test -c Release
 ```
 
-See [ferrous.westness.cc](https://ferrous.westness.cc/), [ROADMAP.md](https://github.com/bradwestness/Ferrous/blob/main/ROADMAP.md) for what's next, [CHANGELOG.md](https://github.com/bradwestness/Ferrous/blob/main/CHANGELOG.md) for release notes, the [API Reference](https://ferrous.westness.cc/api/) (built with `dotnet fe doc`), and the [Wiki](https://github.com/bradwestness/Ferrous/wiki) for detailed guides.
+See [ferrous.westness.cc](https://ferrous.westness.cc/), the [Ferrous Music Store Case Study](https://ferrous.westness.cc/music-store/), [ROADMAP.md](https://github.com/bradwestness/Ferrous/blob/main/ROADMAP.md) for what's next, [CHANGELOG.md](https://github.com/bradwestness/Ferrous/blob/main/CHANGELOG.md) for release notes, the [API Reference](https://ferrous.westness.cc/api/) (built with `dotnet fe doc`), and the [Wiki](https://github.com/bradwestness/Ferrous/wiki) for detailed guides.

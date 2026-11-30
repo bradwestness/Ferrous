@@ -4,6 +4,7 @@
 - [[Getting Started|Getting-Started]]
 - [Project Site](https://ferrous.westness.cc/)
 - [Live API Reference](https://ferrous.westness.cc/api/)
+- [Music Store Case Study](https://ferrous.westness.cc/music-store/)
 
 ### Runtime Primitives
 
