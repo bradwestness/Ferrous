@@ -223,6 +223,8 @@ public static class CompileAssert
             builder.Add(new PedanticSafetyAnalyzer());
             builder.Add(new ImmutabilityAnalyzer());
             builder.Add(new ResourceLeakAnalyzer());
+            builder.Add(new IndexingSafetyAnalyzer());
+            builder.Add(new InterproceduralContractAnalyzer());
             builder.Add(new ConcurrencyAnalyzer());
             builder.Add(new LockAcrossAwaitAnalyzer());
         }

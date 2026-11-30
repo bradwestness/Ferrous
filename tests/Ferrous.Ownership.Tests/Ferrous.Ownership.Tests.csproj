@@ -16,5 +16,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Ferrous.Core\Ferrous.Core.csproj" />
     <ProjectReference Include="..\..\src\Ferrous.Ownership\Ferrous.Ownership.csproj" />
+    <ProjectReference Include="..\..\src\Ferrous.Testing\Ferrous.Testing.csproj" />
   </ItemGroup>
 </Project>

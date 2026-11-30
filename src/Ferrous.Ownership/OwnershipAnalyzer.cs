@@ -127,15 +127,8 @@ public sealed class OwnershipAnalyzer : DiagnosticAnalyzer
         for (int i = 0; i < blockCount; i++)
         {
             BasicBlock block = cfg.Blocks[i];
-            if (block.FallThroughSuccessor?.Destination is BasicBlock fall)
-            {
-                predecessors[fall.Ordinal].Add(i);
-            }
-
-            if (block.ConditionalSuccessor?.Destination is BasicBlock cond)
-            {
-                predecessors[cond.Ordinal].Add(i);
-            }
+            AddBranchPredecessors(block.FallThroughSuccessor, i, predecessors);
+            AddBranchPredecessors(block.ConditionalSuccessor, i, predecessors);
         }
 
         // Fixed-point forward data-flow iteration
@@ -182,6 +175,27 @@ public sealed class OwnershipAnalyzer : DiagnosticAnalyzer
 
             var state = new Dictionary<ISymbol, MoveInfo>(inStates[i], SymbolEqualityComparer.Default);
             SimulateBlock(cfg, block, state, report: true, context, consumingAttr, consumesSelfAttr, reportedLocations);
+        }
+    }
+
+    private static void AddBranchPredecessors(ControlFlowBranch? branch, int sourceOrdinal, List<int>[] predecessors)
+    {
+        if (branch is null)
+        {
+            return;
+        }
+
+        if (branch.Destination is BasicBlock dest)
+        {
+            predecessors[dest.Ordinal].Add(sourceOrdinal);
+        }
+
+        foreach (ControlFlowRegion finallyRegion in branch.FinallyRegions)
+        {
+            if (finallyRegion.FirstBlockOrdinal >= 0 && finallyRegion.FirstBlockOrdinal < predecessors.Length)
+            {
+                predecessors[finallyRegion.FirstBlockOrdinal].Add(sourceOrdinal);
+            }
         }
     }
 
@@ -408,7 +422,15 @@ public sealed class OwnershipAnalyzer : DiagnosticAnalyzer
             }
         }
 
-        ApplyConsumingArguments(invocation.Arguments, consumingAttr, $"{invocation.TargetMethod.Name}()", state, aliases);
+        ApplyConsumingArguments(
+            invocation.TargetMethod,
+            invocation.Arguments,
+            context.OperationBlocks.Length > 0 ? context.OperationBlocks[0].SemanticModel : null,
+            consumingAttr,
+            consumesSelfAttr,
+            $"{invocation.TargetMethod.Name}()",
+            state,
+            aliases);
     }
 
     private static void VisitObjectCreation(
@@ -429,7 +451,15 @@ public sealed class OwnershipAnalyzer : DiagnosticAnalyzer
             VisitOperation(cfg, creation.Initializer, state, aliases, report, context, consumingAttr, consumesSelfAttr, reportedLocations);
         }
 
-        ApplyConsumingArguments(creation.Arguments, consumingAttr, $"new {creation.Type?.Name ?? "object"}(...)", state, aliases);
+        ApplyConsumingArguments(
+            creation.Constructor,
+            creation.Arguments,
+            context.OperationBlocks.Length > 0 ? context.OperationBlocks[0].SemanticModel : null,
+            consumingAttr,
+            consumesSelfAttr,
+            $"new {creation.Type?.Name ?? "object"}(...)",
+            state,
+            aliases);
     }
 
     private static void VisitArguments(
@@ -462,20 +492,41 @@ public sealed class OwnershipAnalyzer : DiagnosticAnalyzer
     }
 
     private static void ApplyConsumingArguments(
+        IMethodSymbol? targetMethod,
         ImmutableArray<IArgumentOperation> arguments,
+        SemanticModel? semanticModel,
         INamedTypeSymbol? consumingAttr,
+        INamedTypeSymbol? consumesSelfAttr,
         string consumer,
         Dictionary<ISymbol, MoveInfo> state,
         Dictionary<ISymbol, ISymbol> aliases)
     {
-        if (consumingAttr is null)
+        if (consumingAttr is null && consumesSelfAttr is null)
         {
             return;
         }
 
         foreach (IArgumentOperation arg in arguments)
         {
-            if (arg.Parameter is not null && HasAttribute(arg.Parameter, consumingAttr))
+            if (arg.Parameter is null)
+            {
+                continue;
+            }
+
+            bool isDirectlyConsuming = consumingAttr is not null && HasAttribute(arg.Parameter, consumingAttr);
+            bool isTransitivelyConsuming = !isDirectlyConsuming
+                && targetMethod is not null
+                && semanticModel is not null
+                && HelperConsumesParameter(
+                    targetMethod.OriginalDefinition,
+                    arg.Parameter.Ordinal,
+                    semanticModel,
+                    consumingAttr,
+                    consumesSelfAttr,
+                    new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default),
+                    depth: 0);
+
+            if (isDirectlyConsuming || isTransitivelyConsuming)
             {
                 ISymbol? argSym = TryGetTrackedSymbol(UnwrapConversions(arg.Value));
                 if (argSym is not null)
@@ -484,6 +535,72 @@ public sealed class OwnershipAnalyzer : DiagnosticAnalyzer
                 }
             }
         }
+    }
+
+    private static bool HelperConsumesParameter(
+        IMethodSymbol method,
+        int paramOrdinal,
+        SemanticModel semanticModel,
+        INamedTypeSymbol? consumingAttr,
+        INamedTypeSymbol? consumesSelfAttr,
+        HashSet<IMethodSymbol> visited,
+        int depth)
+    {
+        if (depth > 4 || paramOrdinal < 0 || paramOrdinal >= method.Parameters.Length
+            || method.DeclaringSyntaxReferences.Length == 0 || !visited.Add(method))
+        {
+            return false;
+        }
+
+        IParameterSymbol param = method.Parameters[paramOrdinal];
+        foreach (SyntaxReference syntaxRef in method.DeclaringSyntaxReferences)
+        {
+            SyntaxNode decl = syntaxRef.GetSyntax();
+            if (decl.SyntaxTree != semanticModel.SyntaxTree)
+            {
+                continue;
+            }
+
+            foreach (Microsoft.CodeAnalysis.CSharp.Syntax.InvocationExpressionSyntax call in decl.DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.InvocationExpressionSyntax>())
+            {
+                if (semanticModel.GetOperation(call) is not IInvocationOperation inv)
+                {
+                    continue;
+                }
+
+                if (consumesSelfAttr is not null
+                    && inv.Instance is not null
+                    && HasAttribute(inv.TargetMethod, consumesSelfAttr)
+                    && SymbolEqualityComparer.Default.Equals(TryGetTrackedSymbol(UnwrapConversions(inv.Instance)), param))
+                {
+                    return true;
+                }
+
+                foreach (IArgumentOperation innerArg in inv.Arguments)
+                {
+                    if (innerArg.Parameter is null
+                        || !SymbolEqualityComparer.Default.Equals(TryGetTrackedSymbol(UnwrapConversions(innerArg.Value)), param))
+                    {
+                        continue;
+                    }
+
+                    if ((consumingAttr is not null && HasAttribute(innerArg.Parameter, consumingAttr))
+                        || HelperConsumesParameter(
+                            inv.TargetMethod.OriginalDefinition,
+                            innerArg.Parameter.Ordinal,
+                            semanticModel,
+                            consumingAttr,
+                            consumesSelfAttr,
+                            visited,
+                            depth + 1))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
     }
 
     private static void VisitAnonymousFunction(

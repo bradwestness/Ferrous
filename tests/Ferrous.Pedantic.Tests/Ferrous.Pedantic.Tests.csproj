@@ -20,5 +20,6 @@
     <ProjectReference Include="..\..\src\Ferrous.Guard\Ferrous.Guard.csproj" />
     <ProjectReference Include="..\..\src\Ferrous.Pedantic\Ferrous.Pedantic.csproj" />
     <ProjectReference Include="..\..\src\Ferrous.Results\Ferrous.Results.csproj" />
+    <ProjectReference Include="..\..\src\Ferrous.Testing\Ferrous.Testing.csproj" />
   </ItemGroup>
 </Project>

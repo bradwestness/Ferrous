@@ -32,13 +32,13 @@ Or pick individual packages a la carte:
 | **`Ferrous.Core`** | Contracts | Shared attributes (`[MustUse]`, `[DiscriminatedUnion]`, `[Newtype]`, `[Consuming]`, `[ConsumesSelf]`, `[Borrow]`, `[BorrowMut]`, `[Typestate]`, `[ThreadConfined]`, `[NoDefault]`, `[NoAlloc]`, `[Checked]`, `[Closed]`, `[Immutable]`) |
 | **`Ferrous.Guard`** | Runtime | Zero-allocation `ref struct` scope guards (`ScopeGuard.Defer(...)`) |
 | **`Ferrous.Results`** | Runtime | Allocation-free `readonly struct` `Result<T, TError>`, `Option<T>`, `CheckedMath`, `NonZero<T>`, `NonEmptyString`, `NonEmptyList<T>`, and safe `.Get(...)` |
-| **`Ferrous.Concurrency`** | Runtime | Data-owning `Mutex<T>`, `AsyncMutex<T>`, `RwLock<T>`, `AsyncRwLock<T>`, `OnceLock<T>`, `LazyLock<T>`, and split `TypedChannel` (`.NET 11` `runtime-async=on`) |
+| **`Ferrous.Concurrency`** | Runtime | Data-owning `Mutex<T>`, `AsyncMutex<T>`, `RwLock<T>`, `AsyncRwLock<T>`, `OnceLock<T>`, `LazyLock<T>`, `TypedChannel`, and structured concurrency `TaskScope` (`.NET 11` `runtime-async=on`) |
 | **`Ferrous.Unions`** | Generator | `IIncrementalGenerator` for zero-boxing `[DiscriminatedUnion]` (`.NET 11` `[Union]` light-up, `[ErrorMessage]`, JSON converters) and validated `[Newtype]` structs |
 | **`Ferrous.Annotations`** | Analyzer | Roslyn analyzer (`FE0001`) enforcing `[MustUse]` on methods, constructors, types, and awaited tasks |
 | **`Ferrous.Ownership`** | Analyzer | CFG-based Roslyn analyzers (`FE0200`–`FE0203`) enforcing move semantics and borrowing exclusivity/escape |
 | **`Ferrous.States`** | Analyzer | Typestate protocol verifier (`FE0300`–`FE0303`) for linear state machines (`[Typestate]`) |
 | **`Ferrous.CodeFixes`** | Code Fixes | Roslyn IDE quick-fixes for `FE0001`, `FE0301`, `FE0400`, `FE0401`, `FE0403`, `FE0408`, `FE0410`, and `FE0419` |
-| **`Ferrous.Pedantic`** | Analyzer | Clippy-style pedantic lints (`FE0400`–`FE0419`) + `<FerrousPedantic>true</FerrousPedantic>` strict preset |
+| **`Ferrous.Pedantic`** | Analyzer | Clippy-style pedantic lints (`FE0400`–`FE0422`, including bounds-aware indexing & inter-procedural `[NoThrow]`/`[NoAlloc]` summaries) + `<FerrousPedantic>true</FerrousPedantic>` strict preset |
 | **`Ferrous.Concurrency.Analyzers`** | Analyzer | Thread-safety analyzers (`FE0500` `!Send`/`[ThreadConfined]`, `FE0501` mutable static state, `FE0502` lock-across-`await`) |
 | **`Ferrous.Testing`** | Testing | `trybuild`-style `CompileAssert`, framework-agnostic `Result`/`Option` assertions (`AssertOk`/`AssertErr`/`AssertSome`/`AssertNone`), and `AllocAssert.Zero` |
 | **`Ferrous.Tool`** | CLI Tool | `dotnet fe` global/local tool (`expand`, `graph`, `init`, `audit`, `doctest`, `test`, `doc`) |

@@ -25,3 +25,6 @@ FE0416 | Usage | Warning | PedanticSafetyAnalyzer
 FE0417 | Usage | Warning | PedanticSafetyAnalyzer
 FE0418 | Usage | Warning | ImmutabilityAnalyzer
 FE0419 | Reliability | Warning | ResourceLeakAnalyzer
+FE0420 | Usage | Warning | IndexingSafetyAnalyzer
+FE0421 | Usage | Warning | InterproceduralContractAnalyzer
+FE0422 | Performance | Warning | InterproceduralContractAnalyzer

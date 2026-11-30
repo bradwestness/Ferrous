@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-11-30
+
+### Added
+- `Ferrous.Concurrency`: added structured concurrency `TaskScope` (`await using var scope = new TaskScope()` / `TaskScope.RunAsync(...)`, compiled with `.NET 11` `runtime-async=on` on `net11.0`) guaranteeing every spawned child task completes or is cooperatively cancelled and drained before leaving scope, with fail-fast sibling cancellation and dynamic child spawning.
+- `Ferrous.Pedantic`:
+  - Added `IndexingSafetyAnalyzer` (`FE0420`, `clippy::indexing_slicing`) flagging unchecked array/list/span/string indexing inside `[NoThrow]` or `Result`-returning methods while recognizing proven-in-bounds `for` loops, `if` guards, `(uint)` range checks, and early-return guards.
+  - Added `InterproceduralContractAnalyzer` (`FE0421` transitive throwing helper calls inside `[NoThrow]`/`Result` methods; `FE0422` transitive allocating helper calls inside `[NoAlloc]` methods).
+  - Synced `FE0420`–`FE0422` into `Ferrous.Pedantic.globalconfig` and `dotnet fe init`.
+- `Ferrous.Ownership`: added cycle-safe inter-procedural `[Consuming]` / `[ConsumesSelf]` forwarding summaries so unannotated same-compilation helper methods that forward parameters to consuming sinks automatically propagate `FE0200` move checks back to callers, plus explicit `try`/`finally` move-tracking test coverage.
+
 ## [1.7.4] - 2026-11-30
 
 ### Added
