@@ -1,5 +1,7 @@
 # Scope Guards (`Ferrous.Guard`)
 
+> **What is a Scope Guard (RAII)?** *RAII* ties cleanup to lexical scope exit—just like C#'s `using var`, except `ScopeGuard.Defer(...)` lets you run **any** ad-hoc cleanup or rollback action (returning an `ArrayPool<T>` buffer, deleting a temp file, rolling back a transaction) when leaving the block, with zero heap allocation. *(New to Rust terminology? See [[Rust Concepts for C# Developers|Concepts-Glossary]].)*
+
 `ScopeGuard` and `ScopeGuard<TState>` are stack-allocated `ref struct` types that run cleanup logic immediately when leaving a `using` scope—even on early `return` or exceptions—with **zero heap allocations**.
 
 ---

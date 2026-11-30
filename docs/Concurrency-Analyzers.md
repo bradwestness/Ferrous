@@ -1,6 +1,8 @@
 # Concurrency & Analyzers (`Ferrous.Concurrency` + `Ferrous.Concurrency.Analyzers`)
 
-`Ferrous.Concurrency` brings Rust's **data-owning `Mutex<T>`** and **`AsyncMutex<T>`** (compiled with `.NET 11` `runtime-async=on`) to .NET, paired with `Ferrous.Concurrency.Analyzers` (`FE0500`–`FE0501`) to catch data races and `!Send` captures at compile time.
+> **What are Data-Owning Mutexes, `Send` / `!Send`, and Structured Concurrency?** In vanilla C#, a `Lock` sits *beside* the data it protects, so it's easy to forget `lock (_gate)`. A **data-owning `Mutex<T>`** wraps the data directly so you can only touch it while holding the lock. **`!Send`** (`[ThreadConfined]`) marks values that aren't safe to move across threads (like `DbContext` or `List<T>`), and **structured concurrency** (`TaskScope`) guarantees child tasks never outlive their parent scope. *(New to Rust terminology? See [[Rust Concepts for C# Developers|Concepts-Glossary]].)*
+
+`Ferrous.Concurrency` brings Rust's **data-owning `Mutex<T>`** and **`AsyncMutex<T>`** (compiled with `.NET 11` `runtime-async=on`) to .NET, paired with `Ferrous.Concurrency.Analyzers` (`FE0500`–`FE0504`) to catch data races, `!Send` captures, and premature resource disposal at compile time.
 
 ---
 

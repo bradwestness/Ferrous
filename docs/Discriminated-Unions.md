@@ -1,4 +1,6 @@
-# Discriminated Unions (`Ferrous.Unions`)
+# Discriminated Unions & Newtypes (`Ferrous.Unions`)
+
+> **What are Discriminated Unions and Newtypes?** A **Discriminated Union** (or *tagged union*) is a closed "one-of" choice type—like a C# `enum` where each case carries its own strongly typed payload, with zero boxing and compiler-checked exhaustive handling. A **Newtype** (`[Newtype(typeof(T))]`) is a zero-allocation strongly typed wrapper around a primitive like `Guid`, `int`, or `string` (e.g., `OrderId` vs. `CustomerId`) so the compiler catches swapped arguments. *(New to Rust terminology? See [[Rust Concepts for C# Developers|Concepts-Glossary]].)*
 
 `Ferrous.Unions` is an incremental Roslyn source generator (`IIncrementalGenerator`) that turns a `[DiscriminatedUnion]` `readonly partial struct` (or recursive `abstract partial record`) into a zero-boxing tagged union—with **automatic `.NET 11` / C# 15 `[Union]` light-up**.
 

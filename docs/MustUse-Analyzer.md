@@ -1,5 +1,7 @@
 # `[MustUse]` Analyzer (`Ferrous.Annotations`)
 
+> **What is `[MustUse]`?** In C#, you can call a method returning an error code, `Result`, or lock guard and accidentally ignore the return value. `[MustUse]` (Rust's `#[must_use]`) tells the compiler that silently dropping that return value is a bug unless explicitly discarded with `_ = ...`. *(New to Rust terminology? See [[Rust Concepts for C# Developers|Concepts-Glossary]].)*
+
 `Ferrous.Annotations` ships Roslyn diagnostic **`FE0001`**, equivalent to Rust's `#[must_use]` lint—turning silently ignored return values into compile-time warnings (or errors under `<FerrousPedantic>true</FerrousPedantic>`).
 
 ---

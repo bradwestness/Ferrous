@@ -1,5 +1,7 @@
 # Typestate Protocol (`Ferrous.States`)
 
+> **What is a Typestate?** A *typestate* encodes an object's lifecycle state (such as `Draft` → `Authorized` → `Captured`) directly as **distinct C# types** instead of a runtime `enum _state` field. Each transition consumes the old state and returns the next state, turning out-of-order calls and double-transitions from runtime `InvalidOperationException`s into compile-time errors. *(New to Rust terminology? See [[Rust Concepts for C# Developers|Concepts-Glossary]].)*
+
 `Ferrous.States` pairs with `Ferrous.Ownership` to enforce **linear state machines at compile time** using `[Typestate]` (`IsInitial`, `IsTerminal`) and `[ConsumesSelf]`.
 
 ---

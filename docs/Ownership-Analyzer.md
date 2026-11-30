@@ -1,6 +1,8 @@
 # Ownership Analyzer (`Ferrous.Ownership`)
 
-`Ferrous.Ownership` runs a forward fixed-point data-flow analysis over Roslyn's `ControlFlowGraph` to enforce Rust-style **affine move semantics** (`FE0200`–`FE0201`) and **borrowing exclusivity & escape rules** (`FE0202`–`FE0203`) in C#.
+> **What are Ownership, Moves, and Borrowing?** **Ownership** tracks which variable currently controls a resource (like a pooled buffer or state handle). **Moving** transfers ownership to a callee (`[Consuming]` / `[ConsumesSelf]`) so reusing the old variable becomes a compile error. **Borrowing** (`[Borrow]` / `[BorrowMut]`) temporarily lends a value without transferring ownership while preventing simultaneous mutable aliasing or escaping references. *(New to Rust terminology? See [[Rust Concepts for C# Developers|Concepts-Glossary]].)*
+
+`Ferrous.Ownership` runs a forward fixed-point data-flow analysis over Roslyn's `ControlFlowGraph` to enforce Rust-style **affine move semantics** (`FE0200`–`FE0201`), **borrowing exclusivity & escape rules** (`FE0202`–`FE0203`), and **live-span/enumerator collection mutation checks** (`FE0204`) in C#.
 
 ---
 

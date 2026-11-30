@@ -1,5 +1,7 @@
 # Results & Options (`Ferrous.Results`)
 
+> **What are `Result<T, TError>` and `Option<T>`?** Think of `Result<T, TError>` as a composable, strongly typed upgrade to C#'s `bool TryParse(string, out int)` pattern—it returns either a success value (`Ok`) or a typed error (`Err`) without throwing exceptions. `Option<T>` explicitly represents "a value (`Some`) or no value (`None`)" uniformly for both classes and structs without `null` ambiguities. *(New to Rust terminology? See [[Rust Concepts for C# Developers|Concepts-Glossary]].)*
+
 `Result<T, TError>` and `Option<T>` are allocation-free `readonly struct` types for making expected failures and missing values part of your method signatures—just like Rust's `Result<T, E>` and `Option<T>`.
 
 ---

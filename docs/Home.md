@@ -13,6 +13,7 @@ Each guide walks through realistic usage examples and explains what Rust and Fer
 ## Quick Links
 
 - [[Getting Started|Getting-Started]] — Install `Ferrous`, individual packages, `dotnet fe`, or scaffold with `dotnet new ferrous`
+- [[Rust Concepts for C# Developers|Concepts-Glossary]] — Plain-English C#/.NET definitions of Newtypes, Typestates, Discriminated Unions, Ownership, Borrowing, RAII, and `Send`
 - [[Scope Guards|Scope-Guards]] — Zero-allocation `ref struct` RAII defer/rollback guards
 - [[Results & Options|Results-and-Options]] — Allocation-free `Result<T, TError>`, `Option<T>`, `ContextError`/`.WithContext(...)`, `CheckedMath`, `NonZero<T>`, `NonEmptyString`, `NonEmptyList<T>`, and `.Get(...)`
 - [[Concurrency & Analyzers|Concurrency-Analyzers]] — Data-owning `Mutex<T>`, `AsyncMutex<T>`, `RwLock<T>`, `AsyncRwLock<T>`, `OnceLock<T>`, `LazyLock<T>`, `TypedChannel`, `TaskScope` + `FE0500`–`FE0504`
