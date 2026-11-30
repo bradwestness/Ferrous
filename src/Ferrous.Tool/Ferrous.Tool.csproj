@@ -20,6 +20,7 @@
     <ProjectReference Include="..\Ferrous.Core\Ferrous.Core.csproj" />
     <ProjectReference Include="..\Ferrous.Results\Ferrous.Results.csproj" />
     <ProjectReference Include="..\Ferrous.Unions\Ferrous.Unions.csproj" />
+    <ProjectReference Include="..\Ferrous.Testing\Ferrous.Testing.csproj" />
     <ProjectReference Include="..\Ferrous.Annotations\Ferrous.Annotations.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <ProjectReference Include="..\Ferrous.Ownership\Ferrous.Ownership.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <ProjectReference Include="..\Ferrous.States\Ferrous.States.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />

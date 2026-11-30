@@ -1,0 +1,18 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "Brad Westness",
+  "classifications": [
+    "Common",
+    "Console",
+    "Ferrous"
+  ],
+  "identity": "Ferrous.App.CSharp",
+  "name": "Ferrous Strict .NET Application",
+  "shortName": "ferrous",
+  "sourceName": "FerrousApp",
+  "preferNameDirectory": true,
+  "tags": {
+    "language": "C#",
+    "type": "project"
+  }
+}

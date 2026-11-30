@@ -12,7 +12,8 @@ public static class FerrousCli
     /// <summary>
     /// Executes the <c>dotnet fe</c> CLI with the provided arguments and writers.
     /// </summary>
-    [RequiresAssemblyFiles("expand command inspects loaded assembly locations")]
+    [RequiresAssemblyFiles("expand and doctest inspect loaded assembly locations")]
+    [RequiresUnreferencedCode("doctest executes compiled snippets via reflection")]
     public static int Run(string[] args, TextWriter stdout, TextWriter stderr)
     {
         ArgumentNullException.ThrowIfNull(args);
@@ -34,6 +35,9 @@ public static class FerrousCli
             "graph" => GraphCommand.Run(rest),
             "init" => InitCommand.Run(rest),
             "audit" => AuditCommand.Run(rest),
+            "doctest" => DocTestCommand.Run(rest),
+            "test" => TestCommand.Run(rest),
+            "doc" => DocCommand.Run(rest),
             _ => Result.Err<string, string>($"Unknown command '{args[0]}'. Run 'dotnet fe --help' for usage."),
         };
 
@@ -59,9 +63,13 @@ public static class FerrousCli
         stdout.WriteLine("dotnet fe — Rust-inspired CLI tooling for .NET (Ferrous)");
         stdout.WriteLine();
         stdout.WriteLine("Usage:");
-        stdout.WriteLine("  dotnet fe expand <path> [--type <Name>]                       Expand [DiscriminatedUnion] / [Newtype] generated C#");
-        stdout.WriteLine("  dotnet fe graph <path> [--format mermaid|text] [--write <f>]  Visualize [Typestate] state machine (or update Markdown)");
-        stdout.WriteLine("  dotnet fe init [dir] [--strict]                               Configure .editorconfig for FE* diagnostics");
-        stdout.WriteLine("  dotnet fe audit [dir] [--packages] [--allow-licenses <SPDX>]  Audit build hygiene, pinned packages, and SPDX licenses");
+        stdout.WriteLine("  dotnet fe expand <path> [--type <Name>]                                     Expand [DiscriminatedUnion] / [Newtype] generated C#");
+        stdout.WriteLine("  dotnet fe graph <path> [--format mermaid|text] [--write <file>]             Visualize [Typestate] state machine (or update Markdown)");
+        stdout.WriteLine("  dotnet fe init [dir] [--strict]                                             Configure .editorconfig for FE* diagnostics");
+        stdout.WriteLine("  dotnet fe audit [dir] [--packages] [--allow-licenses <SPDX>]                Audit build hygiene, pinned packages, and SPDX licenses");
+        stdout.WriteLine("                        [--lockfile] [--semver] [--aot] [--cve]               Check lockfile, SemVer validation, NativeAOT, and CVEs");
+        stdout.WriteLine("  dotnet fe doctest [path] [--no-md]                                          Compile and run XML <example><code> & Markdown doc-tests");
+        stdout.WriteLine("  dotnet fe test [path] [--no-dotnet-test] [--no-doctest]                     Run unit tests and executable doc-tests together");
+        stdout.WriteLine("  dotnet fe doc [path] [--output <dir>] [--title <name>] [--open]             Build searchable static HTML API docs with Mermaid graphs");
     }
 }

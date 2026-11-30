@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Xml.Linq;
@@ -37,17 +38,115 @@ internal static class AuditCommand
         sb.AppendLine(CultureInfo.InvariantCulture, $"  [{(hasAnalysisLevel ? "PASS" : "WARN")}] Roslyn AnalysisLevel configured");
         sb.AppendLine(CultureInfo.InvariantCulture, $"  [{(hasFerrous ? "PASS" : "WARN")}] Ferrous package referenced");
 
-        bool checkPackages = args.Any(static a => a.Equals("--packages", StringComparison.OrdinalIgnoreCase));
-        string? allowLicensesRaw = CliHelpers.GetOptionValue(args, "--allow-licenses");
-        bool packageAuditFailed = (checkPackages || allowLicensesRaw is not null)
-            && AuditPackages(dir, xmlFiles, allowLicensesRaw, sb);
+        bool failed = !hasNullable || !hasTreatWarnings;
+        failed |= RunOptionalAudits(args, dir, xmlFiles, combined, sb);
 
-        if (!hasNullable || !hasTreatWarnings || packageAuditFailed)
+        return failed
+            ? Result.Err<string, string>(sb.ToString().TrimEnd())
+            : Result.Ok<string, string>(sb.ToString().TrimEnd());
+    }
+
+    private static bool RunOptionalAudits(
+        string[] args,
+        string dir,
+        List<string> xmlFiles,
+        string combined,
+        StringBuilder sb)
+    {
+        bool failed = false;
+
+        bool checkPackages = HasFlag(args, "--packages");
+        string? allowLicensesRaw = CliHelpers.GetOptionValue(args, "--allow-licenses");
+        if (checkPackages || allowLicensesRaw is not null)
         {
-            return Result.Err<string, string>(sb.ToString().TrimEnd());
+            failed |= AuditPackages(dir, xmlFiles, allowLicensesRaw, sb);
         }
 
-        return Result.Ok<string, string>(sb.ToString().TrimEnd());
+        if (HasFlag(args, "--lockfile"))
+        {
+            failed |= AuditLockfile(dir, combined, sb);
+        }
+
+        if (HasFlag(args, "--semver"))
+        {
+            failed |= AuditSemVer(combined, sb);
+        }
+
+        if (HasFlag(args, "--aot"))
+        {
+            failed |= AuditAot(combined, sb);
+        }
+
+        if (HasFlag(args, "--cve"))
+        {
+            failed |= AuditVulnerablePackages(dir, sb);
+        }
+
+        return failed;
+    }
+
+    private static bool HasFlag(string[] args, string flag)
+    {
+        return args.Any(a => a.Equals(flag, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static bool AuditLockfile(string dir, string combined, StringBuilder sb)
+    {
+        bool hasSetting = combined.Contains("<RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>", StringComparison.OrdinalIgnoreCase);
+        bool hasLockFile = Directory.EnumerateFiles(dir, "packages.lock.json", SearchOption.AllDirectories)
+            .Any(static p => !CliHelpers.IsBuildArtifactPath(p));
+
+        bool ok = hasSetting && hasLockFile;
+        sb.AppendLine(CultureInfo.InvariantCulture, $"  [{(hasSetting ? "PASS" : "FAIL")}] Lockfile restore enabled (<RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>)");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"  [{(hasLockFile ? "PASS" : "FAIL")}] packages.lock.json present");
+        return !ok;
+    }
+
+    private static bool AuditSemVer(string combined, StringBuilder sb)
+    {
+        bool hasValidation = combined.Contains("<EnablePackageValidation>true</EnablePackageValidation>", StringComparison.OrdinalIgnoreCase);
+        sb.AppendLine(CultureInfo.InvariantCulture, $"  [{(hasValidation ? "PASS" : "FAIL")}] Package SemVer validation enabled (<EnablePackageValidation>true</EnablePackageValidation>)");
+        return !hasValidation;
+    }
+
+    private static bool AuditAot(string combined, StringBuilder sb)
+    {
+        bool hasAot = combined.Contains("<IsAotCompatible>true</IsAotCompatible>", StringComparison.OrdinalIgnoreCase)
+            || combined.Contains("<PublishAot>true</PublishAot>", StringComparison.OrdinalIgnoreCase);
+        bool hasTrim = combined.Contains("<IsTrimmable>true</IsTrimmable>", StringComparison.OrdinalIgnoreCase)
+            || combined.Contains("<PublishTrimmed>true</PublishTrimmed>", StringComparison.OrdinalIgnoreCase);
+
+        sb.AppendLine(CultureInfo.InvariantCulture, $"  [{(hasAot ? "PASS" : "FAIL")}] NativeAOT compatibility enabled (<IsAotCompatible> or <PublishAot>)");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"  [{(hasTrim ? "PASS" : "FAIL")}] Trimming compatibility enabled (<IsTrimmable> or <PublishTrimmed>)");
+        return !hasAot || !hasTrim;
+    }
+
+    private static bool AuditVulnerablePackages(string dir, StringBuilder sb)
+    {
+        var psi = new ProcessStartInfo("dotnet", "list package --vulnerable --deprecated")
+        {
+            WorkingDirectory = dir,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+
+        using Process? process = Process.Start(psi);
+        if (process is null)
+        {
+            sb.AppendLine("  [FAIL] Failed to run 'dotnet list package --vulnerable --deprecated'");
+            return true;
+        }
+
+        string stdout = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+
+        bool hasVuln = stdout.Contains("has the following vulnerable packages", StringComparison.OrdinalIgnoreCase);
+        bool hasDeprecated = stdout.Contains("has the following deprecated packages", StringComparison.OrdinalIgnoreCase);
+        bool failed = process.ExitCode != 0 || hasVuln || hasDeprecated;
+
+        sb.AppendLine(CultureInfo.InvariantCulture, $"  [{(failed ? "FAIL" : "PASS")}] NuGet CVE & deprecation check (dotnet list package --vulnerable --deprecated)");
+        return failed;
     }
 
     private static bool AuditPackages(

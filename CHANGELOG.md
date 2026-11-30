@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-11-30
+
+### Added
+- `Ferrous.Testing`: new test-utility package providing:
+  - `CompileAssert.Succeeds(...)` / `CompileAssert.Fails(code, "FE0200", ...)` (`trybuild`-style in-memory Roslyn compile-fail testing with all Ferrous generators and analyzers pre-wired).
+  - Framework-agnostic `Result` / `Option` assertion extensions (`AssertOk()`, `AssertErr()`, `AssertSome()`, `AssertNone()`) compatible with xUnit, NUnit, MSTest, and TUnit.
+  - `AllocAssert.Zero(...)` and `AllocAssert.AtMost(...)` using `GC.GetAllocatedBytesForCurrentThread()` as a unit-test companion to `[NoAlloc]`.
+- `Ferrous.Tool`:
+  - Added `dotnet fe doctest [path]` to extract, compile, and execute `/// <example><code>` XML doc blocks and fenced ` ```csharp ` Markdown blocks (supporting `no_run`, `ignore`, and `compile_fail(FE...)`), plus unified `dotnet fe test [path]`.
+  - Added `dotnet fe doc [path] [--output <dir>] [--title <name>] [--open]` zero-config static HTML API docs builder with client-side search, Ferrous attribute badges, `[DiscriminatedUnion]` variant tables, `[Newtype]` wrapper cards, and embedded Mermaid `[Typestate]` graphs.
+  - Extended `dotnet fe audit` with `--lockfile`, `--semver`, `--aot`, and `--cve` supply-chain and AOT hygiene checks.
+- `Ferrous.Templates`: added `dotnet new ferrous` template pre-wired with `Directory.Build.props`, Central Package Management, lockfile restore, NativeAOT/trimming readiness, and `<FerrousPedantic>true</FerrousPedantic>`.
+
 ## [1.6.0] - 2026-11-30
 
 ### Added
