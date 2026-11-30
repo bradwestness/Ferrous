@@ -39,7 +39,7 @@ jobs:
       - name: Generate API Docs via dotnet fe doc
         run: |
           dotnet run --project src/Ferrous.Tool/Ferrous.Tool.csproj --configuration Release --no-build -f net10.0 -- \
-            doc ./src --output ./docs-site --title "Ferrous API Reference"
+            doc ./src --output ./docs-site --title "Ferrous API Reference" --logo ./assets/icon.png
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

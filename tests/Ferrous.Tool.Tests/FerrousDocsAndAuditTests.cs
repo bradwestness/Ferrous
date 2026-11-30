@@ -177,18 +177,25 @@ public sealed class FerrousDocsAndAuditTests
                 }
                 """);
 
+            string logoSrc = Path.Combine(srcDir, "brand.png");
+            File.WriteAllBytes(logoSrc, [0x89, 0x50, 0x4E, 0x47]);
+
             using var stdout = new StringWriter();
             using var stderr = new StringWriter();
-            int exitCode = FerrousCli.Run(["doc", srcDir, "--output", outDir, "--title", "Acme Docs"], stdout, stderr);
+            int exitCode = FerrousCli.Run(["doc", srcDir, "--output", outDir, "--title", "Acme Docs", "--logo", logoSrc], stdout, stderr);
 
             Assert.Equal(0, exitCode);
             Assert.True(File.Exists(Path.Combine(outDir, "index.html")));
-            Assert.True(File.Exists(Path.Combine(outDir, "styles.css")));
-            Assert.True(File.Exists(Path.Combine(outDir, "search.js")));
+            Assert.Single(Directory.GetFiles(outDir, "styles.*.css"));
+            Assert.Single(Directory.GetFiles(outDir, "search.*.js"));
             Assert.True(File.Exists(Path.Combine(outDir, "search.json")));
+            Assert.True(File.Exists(Path.Combine(outDir, "logo.png")));
 
             string indexHtml = File.ReadAllText(Path.Combine(outDir, "index.html"));
             Assert.Contains("Acme Docs", indexHtml, StringComparison.Ordinal);
+            Assert.Contains("brand-logo", indexHtml, StringComparison.Ordinal);
+            Assert.Contains("rel=\"icon\" href=\"logo.png\"", indexHtml, StringComparison.Ordinal);
+            Assert.DoesNotContain("<strong>Fe</strong>", indexHtml, StringComparison.Ordinal);
             Assert.Contains("DraftOrder --&gt; SubmittedOrder", indexHtml, StringComparison.Ordinal);
             Assert.Contains("aria-label=\"API Outline\"", indexHtml, StringComparison.Ordinal);
             Assert.Contains("id=\"theme-toggle\"", indexHtml, StringComparison.Ordinal);

@@ -6,20 +6,37 @@ namespace Ferrous.Tool.Docs;
 
 internal static class ApiDocRenderer
 {
-    public static int RenderSite(ApiDocModel model, string outputDir)
+    public static int RenderSite(ApiDocModel model, string outputDir, string? logoPath = null)
     {
         Directory.CreateDirectory(outputDir);
-        File.WriteAllText(Path.Combine(outputDir, "styles.css"), ApiDocAssets.StylesCss);
-        File.WriteAllText(Path.Combine(outputDir, "search.js"), ApiDocAssets.SearchAndThemeJs);
+        string? logoFileName = CopyLogoIfPresent(logoPath, outputDir);
+        string stylesFileName = $"styles.{ApiDocAssets.StylesHash}.css";
+        string scriptFileName = $"search.{ApiDocAssets.ScriptHash}.js";
+
+        File.WriteAllText(Path.Combine(outputDir, stylesFileName), ApiDocAssets.StylesCss);
+        File.WriteAllText(Path.Combine(outputDir, scriptFileName), ApiDocAssets.SearchAndThemeJs);
         File.WriteAllText(Path.Combine(outputDir, "search.json"), BuildSearchJson(model));
-        File.WriteAllText(Path.Combine(outputDir, "index.html"), RenderIndexHtml(model));
+        File.WriteAllText(Path.Combine(outputDir, "index.html"), RenderIndexHtml(model, logoFileName, stylesFileName, scriptFileName));
 
         foreach (ApiTypeDoc type in model.Types)
         {
-            File.WriteAllText(Path.Combine(outputDir, type.FileName), RenderTypeHtml(model, type));
+            File.WriteAllText(Path.Combine(outputDir, type.FileName), RenderTypeHtml(model, type, logoFileName, stylesFileName, scriptFileName));
         }
 
         return model.Types.Count;
+    }
+
+    private static string? CopyLogoIfPresent(string? logoPath, string outputDir)
+    {
+        if (string.IsNullOrWhiteSpace(logoPath) || !File.Exists(logoPath))
+        {
+            return null;
+        }
+
+        string ext = Path.GetExtension(logoPath);
+        string fileName = string.IsNullOrEmpty(ext) ? "logo.png" : "logo" + ext.ToLowerInvariant();
+        File.Copy(logoPath, Path.Combine(outputDir, fileName), overwrite: true);
+        return fileName;
     }
 
     private static string BuildSearchJson(ApiDocModel model)
@@ -49,7 +66,7 @@ internal static class ApiDocRenderer
         return JsonSerializer.Serialize(entries);
     }
 
-    private static string RenderIndexHtml(ApiDocModel model)
+    private static string RenderIndexHtml(ApiDocModel model, string? logoFileName, string stylesFileName, string scriptFileName)
     {
         var body = new StringBuilder();
         body.Append("<h1>").Append(Enc(model.Title)).AppendLine("</h1>");
@@ -83,11 +100,14 @@ internal static class ApiDocRenderer
             model,
             model.Title,
             activeFileName: null,
+            logoFileName,
+            stylesFileName,
+            scriptFileName,
             body.ToString(),
             includeMermaid: !string.IsNullOrWhiteSpace(model.TypestateMermaid));
     }
 
-    private static string RenderTypeHtml(ApiDocModel model, ApiTypeDoc type)
+    private static string RenderTypeHtml(ApiDocModel model, ApiTypeDoc type, string? logoFileName, string stylesFileName, string scriptFileName)
     {
         var body = new StringBuilder();
         body.Append("<p class=\"crumb\"><a href=\"index.html\">All Types</a> / ")
@@ -140,7 +160,7 @@ internal static class ApiDocRenderer
             body.AppendLine("</tbody></table></div></section>");
         }
 
-        return WrapLayout(model, $"{type.Name} - {model.Title}", type.FileName, body.ToString(), hasMermaid);
+        return WrapLayout(model, $"{type.Name} - {model.Title}", type.FileName, logoFileName, stylesFileName, scriptFileName, body.ToString(), hasMermaid);
     }
 
     private static string RenderSidebar(ApiDocModel model, string? activeFileName)
@@ -187,11 +207,21 @@ internal static class ApiDocRenderer
         ApiDocModel model,
         string pageTitle,
         string? activeFileName,
+        string? logoFileName,
+        string stylesFileName,
+        string scriptFileName,
         string content,
         bool includeMermaid)
     {
         string mermaidScript = includeMermaid
             ? "<script type=\"module\">import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs'; const t = document.documentElement.getAttribute('data-theme') || (window.matchMedia('(prefers-color-scheme: light)').matches ? 'default' : 'dark'); mermaid.initialize({ startOnLoad: true, theme: t === 'light' ? 'default' : 'dark' });</script>"
+            : string.Empty;
+
+        string faviconTag = logoFileName is not null
+            ? $"<link rel=\"icon\" href=\"{Enc(logoFileName)}\" />"
+            : string.Empty;
+        string brandLogo = logoFileName is not null
+            ? $"<img class=\"brand-logo\" src=\"{Enc(logoFileName)}\" alt=\"\" width=\"24\" height=\"24\" />"
             : string.Empty;
 
         string sidebar = RenderSidebar(model, activeFileName);
@@ -203,14 +233,15 @@ internal static class ApiDocRenderer
               <meta charset="utf-8" />
               <meta name="viewport" content="width=device-width, initial-scale=1" />
               <title>{{Enc(pageTitle)}}</title>
+              {{faviconTag}}
               {{ApiDocAssets.ThemeInitScript}}
-              <link rel="stylesheet" href="styles.css?v={{ApiDocAssets.StylesHash}}" />
+              <link rel="stylesheet" href="{{Enc(stylesFileName)}}" />
             </head>
             <body>
               <header class="topbar">
                 <div class="topbar-left">
                   {{ApiDocAssets.NavToggleButton}}
-                  <a class="brand" href="index.html"><strong>Fe</strong> {{Enc(model.Title)}}</a>
+                  <a class="brand" href="index.html">{{brandLogo}}<span>{{Enc(model.Title)}}</span></a>
                 </div>
                 <div class="topbar-right">
                   <input id="search-input" type="search" placeholder="Search types and members... (/)" autocomplete="off" />
@@ -229,7 +260,7 @@ internal static class ApiDocRenderer
                   </footer>
                 </main>
               </div>
-              <script src="search.js?v={{ApiDocAssets.ScriptHash}}"></script>
+              <script src="{{Enc(scriptFileName)}}"></script>
               {{mermaidScript}}
             </body>
             </html>

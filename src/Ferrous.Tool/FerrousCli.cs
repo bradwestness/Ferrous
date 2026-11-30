@@ -70,6 +70,6 @@ public static class FerrousCli
         stdout.WriteLine("                        [--lockfile] [--semver] [--aot] [--cve]               Check lockfile, SemVer validation, NativeAOT, and CVEs");
         stdout.WriteLine("  dotnet fe doctest [path] [--no-md]                                          Compile and run XML <example><code> & Markdown doc-tests");
         stdout.WriteLine("  dotnet fe test [path] [--no-dotnet-test] [--no-doctest]                     Run unit tests and executable doc-tests together");
-        stdout.WriteLine("  dotnet fe doc [path] [--output <dir>] [--title <name>] [--open]             Build searchable static HTML API docs with Mermaid graphs");
+        stdout.WriteLine("  dotnet fe doc [path] [--output <dir>] [--title <name>] [--logo <file>]      Build searchable static HTML API docs with Mermaid graphs");
     }
 }

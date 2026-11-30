@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.2] - 2026-11-30
+
+### Changed
+- `Ferrous.Tool` (`dotnet fe doc`): removed hardcoded `Fe` header badge, added optional `--logo <file>` flag (emitting topbar logo and `<link rel="icon">`), and switched CSS/JS assets to content-fingerprinted filenames (`styles.<hash>.css`, `search.<hash>.js`) for reliable cache invalidation.
+
 ## [1.7.1] - 2026-11-30
 
 ### Changed

@@ -93,8 +93,9 @@ internal static class ApiDocAssets
         .topbar { position: sticky; top: 0; z-index: 40; min-height: var(--topbar-h); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.65rem; padding: 0.55rem 1rem; border-bottom: 1px solid var(--border); background: var(--card); }
         .topbar-left, .topbar-right { display: flex; align-items: center; gap: 0.55rem; }
         .topbar-right { flex: 1 1 auto; justify-content: flex-end; min-width: 12rem; }
-        .brand { color: var(--fg); text-decoration: none; font-size: 1.05rem; white-space: nowrap; }
-        .brand strong { color: var(--accent); margin-right: 0.35rem; }
+        .brand { display: inline-flex; align-items: center; gap: 0.45rem; color: var(--fg); text-decoration: none; font-size: 1.05rem; font-weight: 600; white-space: nowrap; }
+        .brand:hover { text-decoration: none; color: var(--accent); }
+        .brand-logo { width: 24px; height: 24px; border-radius: 4px; object-fit: contain; }
         #search-input { width: min(24rem, 100%); flex: 0 1 24rem; min-width: 8rem; padding: 0.4rem 0.75rem; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); }
         .icon-btn { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 2.1rem; height: 2.1rem; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); cursor: pointer; }
         .icon-btn:hover, .icon-btn:focus-visible { border-color: var(--accent); color: var(--accent); outline: none; }

@@ -16,7 +16,13 @@ internal static class DocCommand
             ?? Path.Combine(Directory.GetCurrentDirectory(), "docs-site");
         string title = CliHelpers.GetOptionValue(args, "--title")
             ?? Path.GetFileName(Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        string? logoPath = CliHelpers.GetOptionValue(args, "--logo");
         bool openBrowser = args.Contains("--open", StringComparer.OrdinalIgnoreCase);
+
+        if (logoPath is not null && !File.Exists(logoPath))
+        {
+            return Result.Err<string, string>($"Logo file not found: {logoPath}");
+        }
 
         Result<List<string>, string> filesResult = CliHelpers.CollectCSharpFiles(path);
         if (!filesResult.TryGetOk(out List<string>? files))
@@ -25,7 +31,7 @@ internal static class DocCommand
         }
 
         ApiDocModel model = ApiDocExtractor.Extract(title, files, path);
-        int count = ApiDocRenderer.RenderSite(model, outputDir);
+        int count = ApiDocRenderer.RenderSite(model, outputDir, logoPath);
         string indexPath = Path.Combine(outputDir, "index.html");
 
         string openNote = string.Empty;
