@@ -66,3 +66,13 @@ dotnet tool install -g Ferrous.Tool
 | `dotnet fe doctest [path] [--no-md]` | Extract, compile, and run `/// <example><code>` XML doc blocks and fenced ` ```csharp ` Markdown doc-tests (`no_run`, `ignore`, `compile_fail(FE...)`). |
 | `dotnet fe test [path] [--no-dotnet-test] [--no-doctest]` | Run `dotnet test` and `dotnet fe doctest` together in a single command. |
 | `dotnet fe doc [path] [--output <dir>] [--title <name>] [--logo <file>] [--watch] [--open]` | Generate a searchable static HTML API docs site with Roslyn syntax highlighting, full XML doc rendering, cross-page `<see cref>` links, `<inheritdoc />`, outline sidebar, theme switcher, Mermaid `[Typestate]` graphs, and `--watch` mode. |
+
+| `dotnet fe migrate [path] [--report \| --apply]` | Scan a C# codebase for progressive Ferrous migration opportunities (`async void`, nullable returns, throwing methods, raw `lock`, mutable `static`) and optionally apply safe mechanical upgrades. |
+
+### IDE Migration Refactorings (`Ferrous.CodeFixes`)
+
+In addition to diagnostic quick-fixes, `Ferrous.CodeFixes` includes on-demand Roslyn `Ctrl+.` refactorings (supported in Visual Studio, VS Code C# Dev Kit, and JetBrains Rider) for migrating existing code method-by-method:
+
+- **Convert throwing method → `Result<T, string>`** (rewrites return type, `return`, and `throw` statements)
+- **Convert nullable-returning method (`T?`) → `Option<T>`** (rewrites `return null;` → `Option.None<T>()` and `return value;` → `Option.Some(value)`)
+- **Wrap primitive parameter in `[Newtype(typeof(T))]`** (generates the `readonly partial struct` declaration and updates the parameter)

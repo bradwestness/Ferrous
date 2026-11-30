@@ -82,3 +82,25 @@ dotnet fe audit . --packages --allow-licenses MIT --lockfile --semver --aot --cv
 dotnet new install Ferrous.Templates
 dotnet new ferrous -n MyApp
 ```
+
+
+## Property-Based Testing (`PropAssert` & `Gen<T>`)
+
+Zero-dependency, `proptest`-style property testing with deterministic replay seeds and automatic counterexample shrinking:
+
+```csharp
+using Ferrous.Testing;
+
+PropAssert.ForAll(
+    Gen.NonEmptyString(maxLength: 32),
+    s => !string.IsNullOrWhiteSpace(s.Value) && s.Length >= 1,
+    iterations: 200,
+    seed: 42);
+
+PropAssert.ForAll(
+    Gen.Int(-1000, 1000),
+    Gen.Int(-1000, 1000),
+    (a, b) => a + b == b + a);
+```
+
+Built-in generators include `Gen.Int`, `Gen.Long`, `Gen.Bool`, `Gen.Double`, `Gen.String`, `Gen.NonEmptyString`, `Gen.NonZeroInt`, `Gen.Option`, `Gen.Result`, `Gen.OneOf`, `Gen.List`, plus `.Select(...)` and `.Where(...)` combinators. On failure, `FerrousAssertionException` reports the minimal shrunk counterexample and exact `seed` for deterministic replay.

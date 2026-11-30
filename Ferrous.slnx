@@ -17,6 +17,8 @@
     <Project Path="src/Ferrous.Pedantic/Ferrous.Pedantic.csproj" />
     <Project Path="src/Ferrous.Testing/Ferrous.Testing.csproj" />
     <Project Path="src/Ferrous.Tool/Ferrous.Tool.csproj" />
+    <Project Path="src/Ferrous.AspNetCore/Ferrous.AspNetCore.csproj" />
+    <Project Path="src/Ferrous.EntityFrameworkCore/Ferrous.EntityFrameworkCore.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Ferrous.Guard.Tests/Ferrous.Guard.Tests.csproj" />
@@ -29,5 +31,7 @@
     <Project Path="tests/Ferrous.Pedantic.Tests/Ferrous.Pedantic.Tests.csproj" />
     <Project Path="tests/Ferrous.Testing.Tests/Ferrous.Testing.Tests.csproj" />
     <Project Path="tests/Ferrous.Tool.Tests/Ferrous.Tool.Tests.csproj" />
+    <Project Path="tests/Ferrous.AspNetCore.Tests/Ferrous.AspNetCore.Tests.csproj" />
+    <Project Path="tests/Ferrous.EntityFrameworkCore.Tests/Ferrous.EntityFrameworkCore.Tests.csproj" />
   </Folder>
 </Solution>

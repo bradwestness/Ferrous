@@ -10,7 +10,7 @@ namespace Ferrous.Results;
 /// <typeparam name="T">The type of the contained value.</typeparam>
 [MustUse("An Option<T> should be inspected or matched rather than silently discarded.")]
 [SuppressMessage("Naming", "CA1716:Identifiers should not match keywords", Justification = "Matches Rust's Option<T> type name.")]
-public readonly struct Option<T> : IEquatable<Option<T>>
+public readonly struct Option<T> : IEquatable<Option<T>>, IOptionValue
 {
     private readonly T? _value;
     private readonly bool _isSome;
@@ -175,6 +175,8 @@ public readonly struct Option<T> : IEquatable<Option<T>>
     /// <inheritdoc />
     public override string ToString()
         => _isSome ? $"Some({_value})" : "None";
+
+    object? IOptionValue.GetSomeValue() => _isSome ? _value : null;
 
     /// <summary>
     /// Determines whether two <see cref="Option{T}"/> instances are equal.

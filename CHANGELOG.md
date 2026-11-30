@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-11-30
+
+### Added
+- `Ferrous.AspNetCore`: new opt-in ASP.NET Core Minimal API integration package with `Result<T, TError>.ToHttpResult(...)`, `ToProblemResult(...)`, `Option<T>.ToHttpResult(...)` (RFC 7807 `ProblemDetails` with `ContextError` `errorChain` support), and zero-reflection `FerrousResultEndpointFilter` / `.WithFerrousResults()`.
+- `Ferrous.EntityFrameworkCore`: new opt-in EF Core integration package with `NonEmptyStringConverter`, `NonZeroConverter<T>`, reflection-free `NewtypeValueConverter<TNewtype, TUnderlying>`, `ModelConfigurationBuilder.UseFerrousConventions()`, `.HasNewtypeConversion(...)`, and `FirstOrOptionAsync` / `FirstOrErrAsync` / `SingleOrOptionAsync` / `SingleOrErrAsync` query helpers.
+- `Ferrous.Results`: added non-generic `IResultValue` and `IOptionValue` interfaces (explicitly implemented on `Result<T, TError>` and `Option<T>`) for zero-reflection, NativeAOT-compatible framework integration.
+- `Ferrous.Testing`: added zero-dependency `proptest`-style property-based testing with `Gen<T>` combinators (`Int`, `Long`, `Bool`, `Double`, `String`, `NonEmptyString`, `NonZeroInt`, `Option`, `Result`, `OneOf`, `List`, `Select`, `Where`) and `PropAssert.ForAll(...)` with deterministic seed replay and automatic counterexample shrinking.
+- `Ferrous.CodeFixes`: added `FerrousMigrationRefactoringProvider` (`Ctrl+.` IDE refactorings in VS, VS Code, and Rider) to convert throwing methods → `Result<T, string>`, nullable-returning methods (`T?`) → `Option<T>`, and primitive parameters → `[Newtype(typeof(T))]` structs.
+- `Ferrous.Tool`: added `dotnet fe migrate [path] [--report | --apply]` for progressive C# → Ferrous migration audits and safe mechanical upgrades.
+
 ## [2.1.0] - 2026-11-30
 
 ### Added

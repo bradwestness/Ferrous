@@ -38,6 +38,7 @@ public static class FerrousCli
             "doctest" => DocTestCommand.Run(rest),
             "test" => TestCommand.Run(rest),
             "doc" => DocCommand.Run(rest),
+            "migrate" => MigrateCommand.Run(rest),
             _ => Result.Err<string, string>($"Unknown command '{args[0]}'. Run 'dotnet fe --help' for usage."),
         };
 
@@ -71,5 +72,6 @@ public static class FerrousCli
         stdout.WriteLine("  dotnet fe doctest [path] [--no-md]                                          Compile and run XML <example><code> & Markdown doc-tests");
         stdout.WriteLine("  dotnet fe test [path] [--no-dotnet-test] [--no-doctest]                     Run unit tests and executable doc-tests together");
         stdout.WriteLine("  dotnet fe doc [path] [--output <dir>] [--title <name>] [--logo <file>]      Build searchable static HTML API docs (--watch, --open)");
+        stdout.WriteLine("  dotnet fe migrate [path] [--report | --apply]                               Scan for C# -> Ferrous migration opportunities and apply safe upgrades");
     }
 }

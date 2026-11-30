@@ -10,7 +10,7 @@ namespace Ferrous.Results;
 /// <typeparam name="T">The success value type.</typeparam>
 /// <typeparam name="TError">The error value type.</typeparam>
 [MustUse("A Result<T, TError> should be handled or matched rather than silently discarded.")]
-public readonly struct Result<T, TError> : IEquatable<Result<T, TError>>
+public readonly struct Result<T, TError> : IEquatable<Result<T, TError>>, IResultValue
 {
     private const byte StateUninitialized = 0;
     private const byte StateOk = 1;
@@ -315,6 +315,10 @@ public readonly struct Result<T, TError> : IEquatable<Result<T, TError>>
     /// Determines whether two <see cref="Result{T, TError}"/> instances are not equal.
     /// </summary>
     public static bool operator !=(Result<T, TError> left, Result<T, TError> right) => !left.Equals(right);
+
+    object? IResultValue.GetOkValue() => _state == StateOk ? _ok : null;
+
+    object? IResultValue.GetErrValue() => _state == StateErr ? _err : null;
 
     private static InvalidOperationException CreateUninitializedException()
         => new("Cannot operate on a default-initialized Result<T, TError>. Use Result.Ok(...) or Result.Err(...).");

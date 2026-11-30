@@ -81,6 +81,8 @@ jobs:
           dotnet pack src/Ferrous.Pedantic/Ferrous.Pedantic.csproj --configuration Release --no-build -p:Version=${{ steps.version.outputs.value }} --output ./artifacts
           dotnet pack src/Ferrous.Testing/Ferrous.Testing.csproj --configuration Release --no-build -p:Version=${{ steps.version.outputs.value }} --output ./artifacts
           dotnet pack src/Ferrous.Tool/Ferrous.Tool.csproj --configuration Release --no-build -p:Version=${{ steps.version.outputs.value }} --output ./artifacts
+          dotnet pack src/Ferrous.AspNetCore/Ferrous.AspNetCore.csproj --configuration Release --no-build -p:Version=${{ steps.version.outputs.value }} --output ./artifacts
+          dotnet pack src/Ferrous.EntityFrameworkCore/Ferrous.EntityFrameworkCore.csproj --configuration Release --no-build -p:Version=${{ steps.version.outputs.value }} --output ./artifacts
           dotnet pack src/Ferrous/Ferrous.csproj --configuration Release --no-build -p:Version=${{ steps.version.outputs.value }} --output ./artifacts
           dotnet pack templates/Ferrous.Templates/Ferrous.Templates.csproj --configuration Release -p:Version=${{ steps.version.outputs.value }} --output ./artifacts
 

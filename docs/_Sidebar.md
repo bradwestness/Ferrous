@@ -9,6 +9,7 @@
 - [[Scope Guards|Scope-Guards]]
 - [[Results & Options|Results-and-Options]]
 - [[Concurrency & Analyzers|Concurrency-Analyzers]]
+- [[Web & Data (ASP.NET Core / EF Core)|Web-and-Data]]
 
 ### Generators & Contracts
 
