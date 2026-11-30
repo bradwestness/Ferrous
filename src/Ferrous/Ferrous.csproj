@@ -5,7 +5,7 @@
     <IncludeSymbols>false</IncludeSymbols>
     <SuppressDependenciesWhenPacking>false</SuppressDependenciesWhenPacking>
     <NoWarn>$(NoWarn);NU5128</NoWarn>
-    <Description>Metapackage bundling all Ferrous runtime libraries, source generators, and Roslyn analyzers.</Description>
+    <Description>Rust-grade compile-time safety, zero-allocation primitives, source generators, and Clippy-style Roslyn analyzers for .NET (polyfilling on .NET 10 and lighting up natively on .NET 11 / C# 15).</Description>
   </PropertyGroup>
 
   <ItemGroup>

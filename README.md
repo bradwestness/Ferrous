@@ -9,9 +9,11 @@
 [![.NET 10 / 11](https://img.shields.io/badge/.NET-10.0%20%7C%2011.0-512BD4)](https://dotnet.microsoft.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/bradwestness/Ferrous/blob/main/LICENSE)
 
-Rust quality-of-life primitives, Roslyn source generators, and static analyzers for .NET.
+**Rust-grade compile-time safety, zero-allocation primitives, and Clippy-style diagnostics for .NET.**
 
-`Ferrous` brings Rust's zero-allocation RAII patterns, `Result<T, TError>` / `Option<T>`, zero-boxing discriminated unions (with seamless `.NET 10` polyfill → `.NET 11` C# 15 native `[Union]` light-up), `#[must_use]` diagnostics, and CFG-based affine ownership / typestate verification to C#.
+`Ferrous` brings Rust's engineering guarantees to C#—data-owning `Mutex<T>` / `AsyncMutex<T>`, zero-allocation `ScopeGuard` / `Result<T, TError>` / `Option<T>`, zero-boxing `[DiscriminatedUnion]` and `[Newtype]` source generators, CFG-based ownership / borrowing / typestate / resource-leak verification, and `FE0001`–`FE0502` `rustc`-style diagnostics with IDE quick-fixes and the `dotnet fe` CLI.
+
+> **Polyfill on `.NET 10`, light up natively on `.NET 11+` / C# 15+:** `[DiscriminatedUnion]` emits native `[Union]` + `TryGetValue`, `FE0400` recognizes C# 15's `closed` (`IsClosedTypeAttribute`) hierarchies, and all `net11.0` targets compile with `runtime-async=on` automatically.
 
 ## Packages
 
