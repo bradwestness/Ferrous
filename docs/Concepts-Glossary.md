@@ -18,10 +18,10 @@ This glossary translates every Rust-inspired term used in Ferrous into plain C#/
 | Aliasing two mutable references or mutating a `List<T>` while a `Span<T>` points to it | **Borrowing** (Aliasing-XOR-Mutability) | `[Borrow]`, `[BorrowMut]` (`FE0202`–`FE0204`) |
 | Nested `try` / `finally` blocks for cleanup or rollback | **RAII & Scope Guards** (`Drop`) | `ScopeGuard.Defer(...)` (`FE0419`) |
 | Ignoring an important return value (error code, `Result`, guard) | **`#[must_use]`** | `[MustUse]` (`FE0001`) |
-| Forgetting `lock (_gate)` or capturing a `DbContext`/`List<T>` in `Task.Run` | **Data-Owning `Mutex<T>` & `Send`** | `Mutex<T>`, `AsyncMutex<T>`, `[ThreadConfined]` (`FE0500`–`FE0504`) |
+| Forgetting `lock (_gate)` or capturing a `DbContext`/`List<T>` in `Task.Run` | **Data-Owning `Mutex<T>` & `Send`** | `Mutex<T>`, `AsyncMutex<T>`, `[ThreadConfined]` (`FE0500`–`FE0506`) |
 | Background `Task.Run` outliving a request or leaking unobserved exceptions | **Structured Concurrency** | `TaskScope` (`FE0503`) |
 | `default(MyStruct)` creating a broken, uninitialized value | **Non-Defaultable Types** | `[NoDefault]` (`FE0404`) |
-| Subtle performance/correctness footguns (boxing, defensive copies, float `==`) | **Clippy** (Rust's linter) | `Ferrous.Pedantic` (`FE0400`–`FE0429`) |
+| Subtle performance/correctness footguns (boxing, defensive copies, float `==`) | **Clippy** (Rust's linter) | `Ferrous.Pedantic` (`FE0400`–`FE0437`) |
 
 ---
 
@@ -127,6 +127,6 @@ Every C# `struct` has an implicit zero-initialized `default(T)` state, even when
 
 ### Clippy & Pedantic Lints (`Ferrous.Pedantic`)
 
-**Clippy** is Rust's official static linter for catching subtle bugs, panics, and hidden allocations. `Ferrous.Pedantic` brings 30 Clippy-inspired Roslyn rules (`FE0400`–`FE0429`) to C#—covering exhaustive switches, panic-free `[NoThrow]` methods, allocation-free `[NoAlloc]` hot paths, defensive struct copies, unchecked indexing/casts, and `IDisposable`/`IAsyncDisposable` leaks—plus `<FerrousPedantic>true</FerrousPedantic>` to treat them all as build errors.
+**Clippy** is Rust's official static linter for catching subtle bugs, panics, and hidden allocations. `Ferrous.Pedantic` brings 38 Clippy-inspired Roslyn rules (`FE0400`–`FE0437`) to C#—covering exhaustive switches, panic-free `[NoThrow]` methods, allocation-free `[NoAlloc]` hot paths, defensive struct copies, memory/`unsafe` layout, division-by-zero, mutable hash keys, unchecked indexing/casts, and `IDisposable`/`IAsyncDisposable` leaks—plus `<FerrousPedantic>true</FerrousPedantic>` to treat them all as build errors.
 
 *Read more: [[Pedantic Analyzers|Pedantic-Analyzers]]*

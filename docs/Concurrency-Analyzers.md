@@ -2,7 +2,7 @@
 
 > **What are Data-Owning Mutexes, `Send` / `!Send`, and Structured Concurrency?** In vanilla C#, a `Lock` sits *beside* the data it protects, so it's easy to forget `lock (_gate)`. A **data-owning `Mutex<T>`** wraps the data directly so you can only touch it while holding the lock. **`!Send`** (`[ThreadConfined]`) marks values that aren't safe to move across threads (like `DbContext` or `List<T>`), and **structured concurrency** (`TaskScope`) guarantees child tasks never outlive their parent scope. *(New to Rust terminology? See [[Rust Concepts for C# Developers|Concepts-Glossary]].)*
 
-`Ferrous.Concurrency` brings Rust's **data-owning `Mutex<T>`** and **`AsyncMutex<T>`** (compiled with `.NET 11` `runtime-async=on`) to .NET, paired with `Ferrous.Concurrency.Analyzers` (`FE0500`–`FE0504`) to catch data races, `!Send` captures, and premature resource disposal at compile time.
+`Ferrous.Concurrency` brings Rust's **data-owning `Mutex<T>`** and **`AsyncMutex<T>`** (compiled with `.NET 11` `runtime-async=on`) to .NET, paired with `Ferrous.Concurrency.Analyzers` (`FE0500`–`FE0506`) to catch data races, `!Send` captures, premature resource disposal, lock-order deadlocks, and dropped `CancellationToken`s at compile time.
 
 ---
 
@@ -116,6 +116,8 @@ public sealed class UiDispatcher { }
 | **`FE0502`** | Warning | `SemaphoreSlim`, `ReaderWriterLockSlim`, or `Monitor` lock held across an `await` point (`clippy::await_holding_lock`). |
 | **`FE0503`** | Warning | Detached `Task.Run(...)` called inside a method with an active `TaskScope` in scope (suggests `scope.Spawn(...)`). |
 | **`FE0504`** | Warning | `using` / `await using` resource passed into an unawaited `Task`/`ValueTask` returned from a non-`async` method, disposing the resource before the task completes (Rust lifetime `E0597`). |
+| **`FE0505`** | Warning | Whole-compilation static lock-order inversion cycle (potential deadlock) across `lock`, `Mutex<T>`, `AsyncMutex<T>`, `RwLock<T>`, `AsyncRwLock<T>`, and `System.Threading.Lock`. |
+| **`FE0506`** | Warning | Awaited async call drops an in-scope `CancellationToken` parameter when the callee accepts one. |
 
 ---
 

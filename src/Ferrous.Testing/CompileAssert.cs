@@ -3,15 +3,9 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
-using Ferrous.Annotations;
 using Ferrous.Concurrency;
-using Ferrous.Concurrency.Analyzers;
 using Ferrous.Guard;
-using Ferrous.Ownership;
-using Ferrous.Pedantic;
 using Ferrous.Results;
-using Ferrous.States;
-using Ferrous.Unions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -117,6 +111,96 @@ public static class CompileAssert
         return result;
     }
 
+    /// <summary>
+    /// Compiles <paramref name="markedSource"/> containing <c>[|...|]</c> span markers and verifies
+    /// that compilation produces zero C# compiler errors and that diagnostics with <paramref name="diagnosticId"/>
+    /// match every marked span exactly (with no extra or missing spans).
+    /// </summary>
+    /// <param name="markedSource">C# source code with <c>[|...|]</c> markers around expected diagnostic spans.</param>
+    /// <param name="diagnosticId">The expected Ferrous diagnostic ID (e.g., <c>"FE0432"</c>).</param>
+    /// <param name="options">Optional compilation configuration.</param>
+    /// <returns>The resulting diagnostics and generated sources.</returns>
+    [RequiresAssemblyFiles("Calls System.Reflection.Assembly.Location")]
+    public static CompileResult VerifySpans(
+        string markedSource,
+        string diagnosticId,
+        CompileAssertOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(markedSource);
+        ArgumentNullException.ThrowIfNull(diagnosticId);
+
+        (string source, List<Microsoft.CodeAnalysis.Text.TextSpan> expectedSpans) = ParseMarkedSpans(markedSource);
+        CompileAssertOptions opts = options ?? new CompileAssertOptions();
+        CompileResult result = Compile(source, opts);
+
+        ImmutableArray<Diagnostic> compilerErrors =
+        [
+            .. result.Diagnostics.Where(static d => d.Severity == DiagnosticSeverity.Error && d.Id.StartsWith("CS", StringComparison.Ordinal)),
+        ];
+        if (compilerErrors.Length > 0)
+        {
+            throw new FerrousAssertionException(
+                $"Expected test source to compile without C# errors, but found:\n{FormatDiagnostics(compilerErrors)}");
+        }
+
+        List<Diagnostic> actual = result.Diagnostics
+            .Where(d => d.Id.Equals(diagnosticId, StringComparison.Ordinal))
+            .OrderBy(static d => d.Location.SourceSpan.Start)
+            .ToList();
+
+        if (actual.Count != expectedSpans.Count)
+        {
+            throw new FerrousAssertionException(
+                $"Expected {expectedSpans.Count} '{diagnosticId}' diagnostic(s), but found {actual.Count}:\n{FormatDiagnostics([.. actual])}");
+        }
+
+        for (int i = 0; i < expectedSpans.Count; i++)
+        {
+            Microsoft.CodeAnalysis.Text.TextSpan expected = expectedSpans[i];
+            Microsoft.CodeAnalysis.Text.TextSpan got = actual[i].Location.SourceSpan;
+            if (expected != got)
+            {
+                string expectedText = source.Substring(expected.Start, expected.Length);
+                string gotText = got.End <= source.Length ? source.Substring(got.Start, got.Length) : "<out of bounds>";
+                throw new FerrousAssertionException(
+                    $"Diagnostic '{diagnosticId}' #{i + 1} span mismatch: expected '{expectedText}' ({expected}) but got '{gotText}' ({got}).");
+            }
+        }
+
+        return result;
+    }
+
+    private static (string Source, List<Microsoft.CodeAnalysis.Text.TextSpan> Spans) ParseMarkedSpans(string marked)
+    {
+        var sb = new StringBuilder(marked.Length);
+        var spans = new List<Microsoft.CodeAnalysis.Text.TextSpan>();
+        int i = 0;
+        while (i < marked.Length)
+        {
+            if (i + 1 < marked.Length && marked[i] == '[' && marked[i + 1] == '|')
+            {
+                int start = sb.Length;
+                i += 2;
+                int closeIdx = marked.IndexOf("|]", i, StringComparison.Ordinal);
+                if (closeIdx < 0)
+                {
+                    throw new ArgumentException("Unclosed '[|' span marker in marked source.", nameof(marked));
+                }
+
+                sb.Append(marked, i, closeIdx - i);
+                spans.Add(new Microsoft.CodeAnalysis.Text.TextSpan(start, sb.Length - start));
+                i = closeIdx + 2;
+            }
+            else
+            {
+                sb.Append(marked[i]);
+                i++;
+            }
+        }
+
+        return (sb.ToString(), spans);
+    }
+
     [RequiresAssemblyFiles("Calls System.Reflection.Assembly.Location")]
     private static CompileResult Compile(string source, CompileAssertOptions options)
     {
@@ -127,6 +211,7 @@ public static class CompileAssert
             references: BuildReferences(options),
             options: new CSharpCompilationOptions(
                 OutputKind.DynamicallyLinkedLibrary,
+                allowUnsafe: options.AllowUnsafe,
                 nullableContextOptions: NullableContextOptions.Enable));
 
         (compilation, ImmutableArray<string> generatedSources, ImmutableArray<Diagnostic> generatorDiagnostics) =
@@ -203,9 +288,7 @@ public static class CompileAssert
         var builder = ImmutableArray.CreateBuilder<IIncrementalGenerator>();
         if (options.EnableFerrousGenerators)
         {
-            builder.Add(new DiscriminatedUnionGenerator());
-            builder.Add(new NewtypeGenerator());
-            builder.Add(new InstrumentGenerator());
+            builder.AddRange(FerrousAnalyzerRegistry.CreateGenerators());
         }
 
         builder.AddRange(options.AdditionalGenerators);
@@ -217,24 +300,7 @@ public static class CompileAssert
         var builder = ImmutableArray.CreateBuilder<DiagnosticAnalyzer>();
         if (options.EnableFerrousAnalyzers)
         {
-            builder.Add(new MustUseAnalyzer());
-            builder.Add(new OwnershipAnalyzer());
-            builder.Add(new BorrowAnalyzer());
-            builder.Add(new CollectionMutationAnalyzer());
-            builder.Add(new TypestateAnalyzer());
-            builder.Add(new PedanticAnalyzer());
-            builder.Add(new PedanticSafetyAnalyzer());
-            builder.Add(new ImmutabilityAnalyzer());
-            builder.Add(new ResourceLeakAnalyzer());
-            builder.Add(new IndexingSafetyAnalyzer());
-            builder.Add(new InterproceduralContractAnalyzer());
-            builder.Add(new ClippyParityAnalyzer());
-            builder.Add(new MutableCollectionPropertyAnalyzer());
-            builder.Add(new UncheckedEnumCastAnalyzer());
-            builder.Add(new ConcurrencyAnalyzer());
-            builder.Add(new LockAcrossAwaitAnalyzer());
-            builder.Add(new DetachedTaskAnalyzer());
-            builder.Add(new DisposedBeforeAwaitAnalyzer());
+            builder.AddRange(FerrousAnalyzerRegistry.CreateAnalyzers());
         }
 
         builder.AddRange(options.AdditionalAnalyzers);

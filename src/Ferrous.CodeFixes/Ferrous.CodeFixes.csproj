@@ -5,7 +5,7 @@
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <IncludeSymbols>false</IncludeSymbols>
     <NoWarn>$(NoWarn);NU5128</NoWarn>
-    <Description>Roslyn IDE code fix and refactoring providers for Ferrous diagnostics (FE0001, FE0301, FE0400, FE0401, FE0403, FE0407–FE0410, FE0414, FE0415, FE0417, FE0419, FE0420, FE0425, FE0427, FE0501, FE0503).</Description>
+    <Description>Roslyn IDE code fix and refactoring providers for 25 Ferrous diagnostics (FE0001, FE0301, FE0302, FE0400, FE0401, FE0403, FE0405–FE0412, FE0414–FE0417, FE0419, FE0420, FE0425, FE0427, FE0428, FE0501, FE0503).</Description>
   </PropertyGroup>
 
   <ItemGroup>

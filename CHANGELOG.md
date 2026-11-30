@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-11-30
+
+### Added
+- `Ferrous.Pedantic`: added 8 new Rust-level analyzers:
+  - `MemorySafetyAnalyzer` (`FE0430` dangling `fixed` pointer escape / `stackalloc` in loops; `FE0431` unsafe `Unsafe.As` / `MemoryMarshal.Cast` layout or reference-type reinterpretation).
+  - `DivisionSafetyAnalyzer` (`FE0432` unguarded integer `/` and `%` in `[NoThrow]`, `Result`-returning, or `[Checked]` scopes).
+  - `EqualityAndHashAnalyzer` (`FE0433` mutable members read in `GetHashCode()` / `clippy::mutable_key_type`; `FE0437` `struct` hash keys missing `IEquatable<T>`).
+  - `OwnedDisposableFieldAnalyzer` (`FE0434` owned `IDisposable`/`IAsyncDisposable` fields not disposed by their containing type).
+  - `WildcardMatchArmAnalyzer` (`FE0435` opt-in `clippy::wildcard_enum_match_arm` for enums, `[Closed]`/`closed`, and `[DiscriminatedUnion]`).
+  - `UnconditionalRecursionAnalyzer` (`FE0436` `clippy::unconditional_recursion`).
+- `Ferrous.Concurrency.Analyzers`: added 2 new concurrency analyzers:
+  - `LockOrderDeadlockAnalyzer` (`FE0505` whole-compilation static lock-order inversion / deadlock cycle detection across `lock`, `Mutex<T>`, `AsyncMutex<T>`, `RwLock<T>`, `AsyncRwLock<T>`, and `System.Threading.Lock`).
+  - `CancellationPropagationAnalyzer` (`FE0506` dropped `CancellationToken` propagation on awaited calls in `async` methods).
+- `Ferrous.CodeFixes`: added `ExtendedSafetyCodeFixProvider` (`FE0405` generate private `Lock`, `FE0406` `Option.FromNullable`/`ArgumentNullException`, `FE0411` `throw;`, `FE0412` add `readonly` to struct member, `FE0416` float epsilon tolerance, `FE0428` `ImmutableArray`/`ImmutableDictionary`/`ImmutableHashSet`), added `FE0302` capture fix in `TypestateCodeFixProvider`, and added `Add 'await'` (+ `async Task`) fix for `FE0408` in `PedanticCodeFixProvider` — bringing total IDE quick-fix coverage to **25 diagnostics**.
+- `Ferrous.Testing`: added `CompileAssert.VerifySpans(...)` (`[|...|]` exact-span diagnostic assertions) and `CompileAssertOptions.AllowUnsafe`.
+- Synced all new analyzers into `Ferrous.Pedantic.globalconfig`, `CompileAssert` (via `FerrousAnalyzerRegistry`), and `dotnet fe init`, and enabled `Ferrous.Concurrency.Analyzers` dogfooding across `Ferrous.Results`, `Ferrous.Concurrency`, `Ferrous.Http`, `Ferrous.AspNetCore`, and `Ferrous.EntityFrameworkCore`.
+
+### Changed
+- `Ferrous.Ownership` (`BorrowAnalyzer`): deepened `FE0202` with multi-statement `ref` / `ref readonly` local aliasing checks, and deepened `FE0203` with local-alias escape tracking and collection-store escape detection.
+- `Ferrous.Pedantic` (`ImmutabilityAnalyzer`): deepened `FE0418` with local alias tracking, `ref`/`out`/`[BorrowMut]` argument passing checks, and non-`readonly` struct method checks.
+- `Ferrous.Pedantic` (`InterproceduralContractAnalyzer`): expanded `FE0421`/`FE0422` call-graph summarization to same-compilation `public`/`protected` non-virtual and sealed methods.
+
 ## [2.5.0] - 2026-11-30
 
 ### Added

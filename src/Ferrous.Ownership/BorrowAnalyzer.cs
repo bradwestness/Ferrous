@@ -8,26 +8,32 @@ namespace Ferrous.Ownership;
 /// <summary>
 /// Roslyn diagnostic analyzer enforcing Rust-inspired borrowing exclusivity (<c>FE0202</c>)
 /// and lexical borrow escape prevention (<c>FE0203</c>) for <c>[Borrow]</c>, <c>[BorrowMut]</c>,
-/// and <c>ref</c>/<c>in</c> parameters.
+/// and <c>ref</c>/<c>in</c> parameters—including multi-statement <c>ref</c> local aliasing,
+/// local-alias escape tracking, and collection-store escape detection.
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class BorrowAnalyzer : DiagnosticAnalyzer
 {
     /// <summary>
     /// Diagnostic ID reported when the same variable is simultaneously borrowed mutably and
-    /// mutably/immutably in a single invocation (aliasing-XOR-mutability violation).
+    /// mutably/immutably in a single invocation or across live <c>ref</c> local statements.
     /// </summary>
     public const string ConflictingBorrowDiagnosticId = "FE0202";
 
     /// <summary>
-    /// Diagnostic ID reported when a <c>[Borrow]</c> or <c>[BorrowMut]</c> parameter escapes
-    /// its lexical scope (returned, stored in a field/property, or captured by a closure).
+    /// Diagnostic ID reported when a <c>[Borrow]</c> or <c>[BorrowMut]</c> parameter (or its alias)
+    /// escapes its lexical scope via return, field/property/collection store, or closure capture.
     /// </summary>
     public const string BorrowEscapeDiagnosticId = "FE0203";
 
     private const string BorrowAttributeName = "Ferrous.BorrowAttribute";
     private const string BorrowMutAttributeName = "Ferrous.BorrowMutAttribute";
     private const string HelpLinkUri = "https://github.com/bradwestness/Ferrous/wiki/Ownership-Analyzer";
+
+    private static readonly HashSet<string> CollectionStoreMethods =
+    [
+        "Add", "Insert", "Push", "Enqueue", "TryAdd", "AddFirst", "AddLast",
+    ];
 
     private static readonly DiagnosticDescriptor ConflictingBorrowRule = new(
         id: ConflictingBorrowDiagnosticId,
@@ -36,7 +42,7 @@ public sealed class BorrowAnalyzer : DiagnosticAnalyzer
         category: "Usage",
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "A value cannot be mutably borrowed while another mutable or shared borrow of the same value is active in the same call.",
+        description: "A value cannot be mutably borrowed while another mutable or shared borrow of the same value is active.",
         helpLinkUri: HelpLinkUri);
 
     private static readonly DiagnosticDescriptor BorrowEscapeRule = new(
@@ -46,7 +52,7 @@ public sealed class BorrowAnalyzer : DiagnosticAnalyzer
         category: "Usage",
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "A [Borrow] or [BorrowMut] parameter must not be returned, stored in a field or property, or captured by a closure.",
+        description: "A [Borrow] or [BorrowMut] parameter must not be returned, stored in a field, property, or collection, or captured by a closure.",
         helpLinkUri: HelpLinkUri);
 
     /// <inheritdoc />
@@ -72,11 +78,8 @@ public sealed class BorrowAnalyzer : DiagnosticAnalyzer
                 opContext => AnalyzeInvocation(opContext, borrowAttr, borrowMutAttr),
                 OperationKind.Invocation);
 
-            if (borrowAttr is not null || borrowMutAttr is not null)
-            {
-                compilationContext.RegisterOperationBlockAction(
-                    blockContext => AnalyzeBorrowEscapes(blockContext, borrowAttr, borrowMutAttr));
-            }
+            compilationContext.RegisterOperationBlockAction(
+                blockContext => AnalyzeBlock(blockContext, borrowAttr, borrowMutAttr));
         });
     }
 
@@ -88,7 +91,6 @@ public sealed class BorrowAnalyzer : DiagnosticAnalyzer
         var invocation = (IInvocationOperation)context.Operation;
         var borrows = new Dictionary<ISymbol, (bool IsMutable, Location Location)>(SymbolEqualityComparer.Default);
 
-        // If instance method, treat the receiver as a shared borrow if any argument mutably borrows the same symbol.
         ISymbol? receiverSymbol = invocation.Instance is not null ? ExtractSymbol(invocation.Instance) : null;
         if (receiverSymbol is not null && invocation.Instance is not null)
         {
@@ -141,12 +143,19 @@ public sealed class BorrowAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    private static void AnalyzeBorrowEscapes(
+    private static void AnalyzeBlock(
         OperationBlockAnalysisContext context,
         INamedTypeSymbol? borrowAttr,
         INamedTypeSymbol? borrowMutAttr)
     {
         if (context.OwningSymbol is not IMethodSymbol method)
+        {
+            return;
+        }
+
+        AnalyzeRefLocalAliases(context, method, borrowMutAttr);
+
+        if (borrowAttr is null && borrowMutAttr is null)
         {
             return;
         }
@@ -167,9 +176,139 @@ public sealed class BorrowAnalyzer : DiagnosticAnalyzer
             return;
         }
 
+        var aliases = new Dictionary<ILocalSymbol, IParameterSymbol>(SymbolEqualityComparer.Default);
         foreach (IOperation block in context.OperationBlocks)
         {
-            WalkForEscapes(block, method, borrowedParams, context);
+            CollectBorrowedAliases(block, borrowedParams, aliases);
+            WalkForEscapes(block, method, borrowedParams, aliases, context);
+        }
+    }
+
+    private static void AnalyzeRefLocalAliases(
+        OperationBlockAnalysisContext context,
+        IMethodSymbol method,
+        INamedTypeSymbol? borrowMutAttr)
+    {
+        foreach (IOperation block in context.OperationBlocks)
+        {
+            // Collect ref / ref readonly locals bound to another local/parameter/field.
+            var refBorrows = new Dictionary<ILocalSymbol, RefBorrowInfo>(SymbolEqualityComparer.Default);
+            foreach (IOperation op in block.DescendantsAndSelf())
+            {
+                if (op is IVariableDeclaratorOperation { Symbol.RefKind: RefKind.Ref or RefKind.RefReadOnly, Initializer.Value: not null } decl
+                    && ExtractSymbol(decl.Initializer.Value) is { } target)
+                {
+                    refBorrows[decl.Symbol] = new RefBorrowInfo(
+                        target,
+                        decl.Symbol.RefKind == RefKind.Ref,
+                        decl.Syntax.GetLocation(),
+                        decl.Syntax.SpanStart);
+                }
+            }
+
+            if (refBorrows.Count == 0)
+            {
+                continue;
+            }
+
+            // Find the last source position where each ref local is referenced.
+            var lastUsePos = new Dictionary<ILocalSymbol, int>(SymbolEqualityComparer.Default);
+            foreach (IOperation op in block.DescendantsAndSelf())
+            {
+                if (op is ILocalReferenceOperation localRef && refBorrows.ContainsKey(localRef.Local))
+                {
+                    int pos = localRef.Syntax.SpanStart;
+                    if (!lastUsePos.TryGetValue(localRef.Local, out int prev) || pos > prev)
+                    {
+                        lastUsePos[localRef.Local] = pos;
+                    }
+                }
+            }
+
+            // Flag any direct mutation or conflicting ref/out/[BorrowMut] on the borrowed target while the ref local is live.
+            foreach (IOperation op in block.DescendantsAndSelf())
+            {
+                if (!TryGetDirectMutation(op, borrowMutAttr, out ISymbol? mutatedTarget))
+                {
+                    continue;
+                }
+
+                int mutPos = op.Syntax.SpanStart;
+                foreach (KeyValuePair<ILocalSymbol, RefBorrowInfo> kv in refBorrows)
+                {
+                    RefBorrowInfo info = kv.Value;
+                    if (SymbolEqualityComparer.Default.Equals(info.Target, mutatedTarget)
+                        && mutPos > info.DeclPos
+                        && lastUsePos.TryGetValue(kv.Key, out int lastPos)
+                        && mutPos < lastPos)
+                    {
+                        context.ReportDiagnostic(Diagnostic.Create(
+                            ConflictingBorrowRule,
+                            op.Syntax.GetLocation(),
+                            additionalLocations: [info.DeclLocation],
+                            info.Target.Name,
+                            "mutable",
+                            info.IsMutable ? "mutable" : "immutable",
+                            method.Name));
+                    }
+                }
+            }
+        }
+    }
+
+    private static bool TryGetDirectMutation(
+        IOperation op,
+        INamedTypeSymbol? borrowMutAttr,
+        out ISymbol? target)
+    {
+        switch (op)
+        {
+            case ISimpleAssignmentOperation assign when !assign.IsRef:
+                target = ExtractSymbol(assign.Target);
+                return target is not null;
+            case ICompoundAssignmentOperation comp:
+                target = ExtractSymbol(comp.Target);
+                return target is not null;
+            case IIncrementOrDecrementOperation incDec:
+                target = ExtractSymbol(incDec.Target);
+                return target is not null;
+            case IArgumentOperation { Parameter: not null } arg
+                when arg.Parameter.RefKind is RefKind.Ref or RefKind.Out
+                    || (borrowMutAttr is not null && HasAttribute(arg.Parameter, borrowMutAttr)):
+                target = ExtractSymbol(arg.Value);
+                return target is not null;
+            default:
+                target = null;
+                return false;
+        }
+    }
+
+    private static void CollectBorrowedAliases(
+        IOperation root,
+        HashSet<IParameterSymbol> borrowedParams,
+        Dictionary<ILocalSymbol, IParameterSymbol> aliases)
+    {
+        bool changed = true;
+        while (changed)
+        {
+            changed = false;
+            foreach (IOperation op in root.DescendantsAndSelf())
+            {
+                if (op is IVariableDeclaratorOperation { Initializer.Value: not null } decl
+                    && ResolveBorrowedParameter(decl.Initializer.Value, borrowedParams, aliases) is { } initParam
+                    && !aliases.ContainsKey(decl.Symbol))
+                {
+                    aliases[decl.Symbol] = initParam;
+                    changed = true;
+                }
+                else if (op is ISimpleAssignmentOperation { Target: ILocalReferenceOperation targetLocal } assign
+                    && ResolveBorrowedParameter(assign.Value, borrowedParams, aliases) is { } assignedParam
+                    && !aliases.ContainsKey(targetLocal.Local))
+                {
+                    aliases[targetLocal.Local] = assignedParam;
+                    changed = true;
+                }
+            }
         }
     }
 
@@ -177,12 +316,13 @@ public sealed class BorrowAnalyzer : DiagnosticAnalyzer
         IOperation operation,
         IMethodSymbol owningMethod,
         HashSet<IParameterSymbol> borrowedParams,
+        Dictionary<ILocalSymbol, IParameterSymbol> aliases,
         OperationBlockAnalysisContext context)
     {
         switch (operation)
         {
-            case IReturnOperation ret when ret.ReturnedValue is not null:
-                if (ExtractParameter(ret.ReturnedValue) is { } retParam && borrowedParams.Contains(retParam))
+            case IReturnOperation { ReturnedValue: not null } ret:
+                if (ResolveBorrowedParameter(ret.ReturnedValue, borrowedParams, aliases) is { } retParam)
                 {
                     context.ReportDiagnostic(Diagnostic.Create(
                         BorrowEscapeRule,
@@ -194,15 +334,37 @@ public sealed class BorrowAnalyzer : DiagnosticAnalyzer
 
                 break;
 
-            case ISimpleAssignmentOperation assign when assign.Target is IFieldReferenceOperation or IPropertyReferenceOperation:
-                if (ExtractParameter(assign.Value) is { } storedParam && borrowedParams.Contains(storedParam))
+            case ISimpleAssignmentOperation assign
+                when assign.Target is IFieldReferenceOperation or IPropertyReferenceOperation or IArrayElementReferenceOperation:
+                if (ResolveBorrowedParameter(assign.Value, borrowedParams, aliases) is { } storedParam)
                 {
+                    string reason = assign.Target is IArrayElementReferenceOperation or IPropertyReferenceOperation { Property.IsIndexer: true }
+                        ? "storing it in a collection or array"
+                        : "storing it in a field or property";
                     context.ReportDiagnostic(Diagnostic.Create(
                         BorrowEscapeRule,
                         assign.Value.Syntax.GetLocation(),
                         storedParam.Name,
                         owningMethod.Name,
-                        "storing it in a field or property"));
+                        reason));
+                }
+
+                break;
+
+            case IInvocationOperation inv
+                when inv.Instance is IFieldReferenceOperation or IPropertyReferenceOperation
+                    && CollectionStoreMethods.Contains(inv.TargetMethod.Name):
+                foreach (IArgumentOperation arg in inv.Arguments)
+                {
+                    if (ResolveBorrowedParameter(arg.Value, borrowedParams, aliases) is { } colParam)
+                    {
+                        context.ReportDiagnostic(Diagnostic.Create(
+                            BorrowEscapeRule,
+                            arg.Value.Syntax.GetLocation(),
+                            colParam.Name,
+                            owningMethod.Name,
+                            "storing it in a collection"));
+                    }
                 }
 
                 break;
@@ -216,12 +378,18 @@ public sealed class BorrowAnalyzer : DiagnosticAnalyzer
                     {
                         foreach (ISymbol captured in flow.CapturedInside)
                         {
-                            if (captured is IParameterSymbol capParam && borrowedParams.Contains(capParam))
+                            IParameterSymbol? escaped = captured switch
+                            {
+                                IParameterSymbol capParam when borrowedParams.Contains(capParam) => capParam,
+                                ILocalSymbol capLocal when aliases.TryGetValue(capLocal, out IParameterSymbol? aliased) => aliased,
+                                _ => null,
+                            };
+                            if (escaped is not null)
                             {
                                 context.ReportDiagnostic(Diagnostic.Create(
                                     BorrowEscapeRule,
                                     lambda.Syntax.GetLocation(),
-                                    capParam.Name,
+                                    escaped.Name,
                                     owningMethod.Name,
                                     "capturing it in a closure"));
                             }
@@ -234,8 +402,21 @@ public sealed class BorrowAnalyzer : DiagnosticAnalyzer
 
         foreach (IOperation child in operation.ChildOperations)
         {
-            WalkForEscapes(child, owningMethod, borrowedParams, context);
+            WalkForEscapes(child, owningMethod, borrowedParams, aliases, context);
         }
+    }
+
+    private static IParameterSymbol? ResolveBorrowedParameter(
+        IOperation operation,
+        HashSet<IParameterSymbol> borrowedParams,
+        Dictionary<ILocalSymbol, IParameterSymbol> aliases)
+    {
+        return Unwrap(operation) switch
+        {
+            IParameterReferenceOperation paramRef when borrowedParams.Contains(paramRef.Parameter) => paramRef.Parameter,
+            ILocalReferenceOperation localRef when aliases.TryGetValue(localRef.Local, out IParameterSymbol? aliased) => aliased,
+            _ => null,
+        };
     }
 
     private static ISymbol? ExtractSymbol(IOperation operation)
@@ -248,11 +429,6 @@ public sealed class BorrowAnalyzer : DiagnosticAnalyzer
             IFieldReferenceOperation field when field.Instance is null or IInstanceReferenceOperation => field.Field,
             _ => null,
         };
-    }
-
-    private static IParameterSymbol? ExtractParameter(IOperation operation)
-    {
-        return Unwrap(operation) is IParameterReferenceOperation paramRef ? paramRef.Parameter : null;
     }
 
     private static IOperation Unwrap(IOperation operation)
@@ -277,5 +453,16 @@ public sealed class BorrowAnalyzer : DiagnosticAnalyzer
         }
 
         return false;
+    }
+
+    private readonly struct RefBorrowInfo(ISymbol target, bool isMutable, Location declLocation, int declPos)
+    {
+        public ISymbol Target { get; } = target;
+
+        public bool IsMutable { get; } = isMutable;
+
+        public Location DeclLocation { get; } = declLocation;
+
+        public int DeclPos { get; } = declPos;
     }
 }

@@ -90,7 +90,7 @@ public sealed class V25CodeFixTests
             }
             """;
         string fixedCode = await ApplyFixAsync(new ClippyAndConcurrencyCodeFixProvider(), code, "FE0503", "Task.Run(() => 42)");
-        Assert.Contains("myScope.Spawn(() => 42)", fixedCode, StringComparison.Ordinal);
+        Assert.Contains("myScope.Spawn(_ => System.Threading.Tasks.Task.FromResult(42))", fixedCode, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -206,7 +206,12 @@ public sealed class V25CodeFixTests
         ImmutableArray<CodeActionOperation> ops = await chosen.GetOperationsAsync(CancellationToken.None);
         ApplyChangesOperation applyOp = ops.OfType<ApplyChangesOperation>().Single();
         Document updatedDoc = applyOp.ChangedSolution.GetDocument(docId)!;
-        SourceText updatedText = await updatedDoc.GetTextAsync();
-        return updatedText.ToString();
+        string updatedText = (await updatedDoc.GetTextAsync()).ToString();
+
+        // Round-trip verification: fixed code must compile cleanly with 0 C# errors and 0 remaining instances of diagnosticId.
+        Ferrous.Testing.CompileResult recheck = Ferrous.Testing.CompileAssert.Succeeds(updatedText);
+        Assert.DoesNotContain(recheck.Diagnostics, d => d.Id == diagnosticId);
+
+        return updatedText;
     }
 }

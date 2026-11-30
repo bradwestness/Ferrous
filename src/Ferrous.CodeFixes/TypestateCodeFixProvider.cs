@@ -21,8 +21,16 @@ public sealed class TypestateCodeFixProvider : CodeFixProvider
     /// </summary>
     public const string EquivalenceKey = "Ferrous.AddConsumesSelfAttribute";
 
+    /// <summary>
+    /// Equivalence key for capturing a discarded typestate transition (<c>FE0302</c>).
+    /// </summary>
+    public const string CaptureTransitionEquivalenceKey = "Ferrous.CaptureTypestateTransition";
+
     /// <inheritdoc />
-    public override ImmutableArray<string> FixableDiagnosticIds => [TypestateAnalyzer.MissingConsumesSelfDiagnosticId];
+    public override ImmutableArray<string> FixableDiagnosticIds => [
+        TypestateAnalyzer.MissingConsumesSelfDiagnosticId,
+        TypestateAnalyzer.DiscardedTransitionDiagnosticId,
+    ];
 
     /// <inheritdoc />
     public override FixAllProvider GetFixAllProvider() => WellKnownFixAllProviders.BatchFixer;
@@ -38,6 +46,23 @@ public sealed class TypestateCodeFixProvider : CodeFixProvider
 
         Diagnostic diagnostic = context.Diagnostics[0];
         SyntaxNode node = root.FindNode(diagnostic.Location.SourceSpan);
+
+        if (diagnostic.Id == TypestateAnalyzer.DiscardedTransitionDiagnosticId)
+        {
+            ExpressionStatementSyntax? exprStmt = node.FirstAncestorOrSelf<ExpressionStatementSyntax>();
+            if (exprStmt is not null)
+            {
+                context.RegisterCodeFix(
+                    CodeAction.Create(
+                        title: "Capture transitioned state in 'var next'",
+                        createChangedDocument: ct => CaptureTransitionAsync(context.Document, exprStmt, ct),
+                        equivalenceKey: CaptureTransitionEquivalenceKey),
+                    diagnostic);
+            }
+
+            return;
+        }
+
         MethodDeclarationSyntax? method = node.FirstAncestorOrSelf<MethodDeclarationSyntax>();
         if (method is null)
         {
@@ -50,6 +75,24 @@ public sealed class TypestateCodeFixProvider : CodeFixProvider
                 createChangedDocument: ct => AddConsumesSelfAsync(context.Document, method, ct),
                 equivalenceKey: EquivalenceKey),
             diagnostic);
+    }
+
+    private static async Task<Document> CaptureTransitionAsync(
+        Document document,
+        ExpressionStatementSyntax exprStmt,
+        CancellationToken cancellationToken)
+    {
+        SyntaxNode? root = await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
+        if (root is null)
+        {
+            return document;
+        }
+
+        StatementSyntax captured = SyntaxFactory.ParseStatement($"var next = {exprStmt.Expression.WithoutTrivia()};")
+            .WithLeadingTrivia(exprStmt.GetLeadingTrivia())
+            .WithTrailingTrivia(exprStmt.GetTrailingTrivia());
+
+        return document.WithSyntaxRoot(root.ReplaceNode(exprStmt, captured));
     }
 
     private static async Task<Document> AddConsumesSelfAsync(

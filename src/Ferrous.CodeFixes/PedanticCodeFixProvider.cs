@@ -38,6 +38,9 @@ public sealed class PedanticCodeFixProvider : CodeFixProvider
     /// <summary>Equivalence key for discarding an unawaited Task/ValueTask.</summary>
     public const string DiscardUnawaitedTaskEquivalenceKey = "Ferrous.DiscardUnawaitedTask";
 
+    /// <summary>Equivalence key for awaiting an unawaited Task/ValueTask.</summary>
+    public const string AwaitUnawaitedTaskEquivalenceKey = "Ferrous.AwaitUnawaitedTask";
+
     /// <summary>Equivalence key for replacing a throwing BCL call with a Try/OrDefault variant.</summary>
     public const string ReplaceThrowingBclEquivalenceKey = "Ferrous.ReplaceThrowingBclCall";
 
@@ -153,6 +156,13 @@ public sealed class PedanticCodeFixProvider : CodeFixProvider
                         title: "Explicitly discard unawaited task with '_ = ...'",
                         createChangedDocument: ct => DiscardUnawaitedTaskAsync(context.Document, stmt, ct),
                         equivalenceKey: DiscardUnawaitedTaskEquivalenceKey),
+                    diagnostic);
+
+                context.RegisterCodeFix(
+                    CodeAction.Create(
+                        title: "Add 'await'",
+                        createChangedDocument: ct => AwaitUnawaitedTaskAsync(context.Document, stmt, ct),
+                        equivalenceKey: AwaitUnawaitedTaskEquivalenceKey),
                     diagnostic);
             }
         }
@@ -274,6 +284,44 @@ public sealed class PedanticCodeFixProvider : CodeFixProvider
             .WithTrailingTrivia(statement.GetTrailingTrivia());
 
         return document.WithSyntaxRoot(root.ReplaceNode(statement, updated));
+    }
+
+    private static async Task<Document> AwaitUnawaitedTaskAsync(
+        Document document,
+        ExpressionStatementSyntax statement,
+        CancellationToken cancellationToken)
+    {
+        SyntaxNode? root = await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
+        if (root is null)
+        {
+            return document;
+        }
+
+        AwaitExpressionSyntax awaitExpr = SyntaxFactory.AwaitExpression(
+            SyntaxFactory.Token(SyntaxKind.AwaitKeyword).WithTrailingTrivia(SyntaxFactory.Space),
+            statement.Expression.WithoutLeadingTrivia());
+
+        ExpressionStatementSyntax updatedStmt = statement
+            .WithExpression(awaitExpr)
+            .WithLeadingTrivia(statement.GetLeadingTrivia())
+            .WithTrailingTrivia(statement.GetTrailingTrivia());
+
+        MethodDeclarationSyntax? method = statement.FirstAncestorOrSelf<MethodDeclarationSyntax>();
+        if (method is not null && !method.Modifiers.Any(SyntaxKind.AsyncKeyword))
+        {
+            MethodDeclarationSyntax updatedMethod = method.ReplaceNode(statement, updatedStmt);
+            SyntaxToken asyncToken = SyntaxFactory.Token(SyntaxKind.AsyncKeyword).WithTrailingTrivia(SyntaxFactory.Space);
+            updatedMethod = updatedMethod.WithModifiers(updatedMethod.Modifiers.Add(asyncToken));
+            if (updatedMethod.ReturnType is PredefinedTypeSyntax { Keyword.RawKind: (int)SyntaxKind.VoidKeyword })
+            {
+                updatedMethod = updatedMethod.WithReturnType(
+                    SyntaxFactory.ParseTypeName("Task").WithTriviaFrom(updatedMethod.ReturnType));
+            }
+
+            return document.WithSyntaxRoot(root.ReplaceNode(method, updatedMethod));
+        }
+
+        return document.WithSyntaxRoot(root.ReplaceNode(statement, updatedStmt));
     }
 
     private static async Task<Document> RenameInvocationAsync(

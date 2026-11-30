@@ -30,6 +30,16 @@ CompileAssert.Fails("""
         }
     }
     """, "FE0200");
+
+// Or verify exact diagnostic spans with [|...|] markers (0 C# errors, exact span match):
+CompileAssert.VerifySpans("""
+    using Ferrous;
+    public static class MathOps
+    {
+        [NoThrow]
+        public static int Div(int a, int b) => [|a / b|];
+    }
+    """, "FE0432");
 ```
 
 ### Framework-Agnostic `Result` & `Option` Assertions

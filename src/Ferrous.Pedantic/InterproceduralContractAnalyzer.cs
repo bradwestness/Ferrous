@@ -81,7 +81,8 @@ public sealed class InterproceduralContractAnalyzer : DiagnosticAnalyzer
 
                 bool checkThrow = PedanticSymbolHelpers.IsInNoThrowOrResultMethod(owner, noThrowAttr, resultType);
                 bool checkAlloc = PedanticSymbolHelpers.IsInAttributeScope(owner, noAllocAttr, checkContainingType: false);
-                MethodSummary summary = SummarizeBlock(blockContext.OperationBlocks, owner, checkThrow, checkAlloc, callSites);
+                bool suppressesDirectThrow = HasSuppressMessageForRule(owner, "FE0402");
+                MethodSummary summary = SummarizeBlock(blockContext.OperationBlocks, owner, checkThrow, checkAlloc, suppressesDirectThrow, callSites);
                 summaries[owner.OriginalDefinition] = summary;
             });
 
@@ -97,6 +98,7 @@ public sealed class InterproceduralContractAnalyzer : DiagnosticAnalyzer
         IMethodSymbol owner,
         bool checkThrow,
         bool checkAlloc,
+        bool suppressesDirectThrow,
         ConcurrentBag<CheckedCallSite> callSites)
     {
         bool throwsDirectly = false;
@@ -109,7 +111,7 @@ public sealed class InterproceduralContractAnalyzer : DiagnosticAnalyzer
             {
                 switch (op)
                 {
-                    case IThrowOperation:
+                    case IThrowOperation when !suppressesDirectThrow:
                         throwsDirectly = true;
                         break;
 
@@ -128,7 +130,7 @@ public sealed class InterproceduralContractAnalyzer : DiagnosticAnalyzer
 
                     case IInvocationOperation inv:
                         IMethodSymbol target = inv.TargetMethod.OriginalDefinition;
-                        if (target.DeclaringSyntaxReferences.Length > 0 && IsInternalHelper(target))
+                        if (target.DeclaringSyntaxReferences.Length > 0 && IsSameCompilationNonVirtual(target))
                         {
                             callees.Add(target);
                             if (checkThrow || checkAlloc)
@@ -150,12 +152,35 @@ public sealed class InterproceduralContractAnalyzer : DiagnosticAnalyzer
         return new MethodSummary(throwsDirectly, allocatesDirectly, [.. callees]);
     }
 
-    private static bool IsInternalHelper(IMethodSymbol method)
+    private static bool IsSameCompilationNonVirtual(IMethodSymbol method)
     {
-        return method.DeclaredAccessibility is Accessibility.Private
-            or Accessibility.Internal
-            or Accessibility.ProtectedAndInternal
-            or Accessibility.NotApplicable;
+        if (method.IsAbstract)
+        {
+            return false;
+        }
+
+        if (method.IsVirtual || method.IsOverride)
+        {
+            return method.IsSealed || (method.ContainingType?.IsSealed ?? false);
+        }
+
+        return true;
+    }
+
+    private static bool HasSuppressMessageForRule(IMethodSymbol method, string ruleId)
+    {
+        foreach (AttributeData attr in method.GetAttributes())
+        {
+            if (attr.AttributeClass?.ToDisplayString() == "System.Diagnostics.CodeAnalysis.SuppressMessageAttribute"
+                && attr.ConstructorArguments.Length >= 2
+                && attr.ConstructorArguments[1].Value is string checkId
+                && checkId.StartsWith(ruleId, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static void ReportViolations(

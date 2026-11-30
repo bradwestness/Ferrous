@@ -57,10 +57,18 @@ In C#, every `struct` implicitly has a zero-initialized `default` value—even w
 | **`FE0427`** | Warning | `clippy::unnecessary_unwrap` | Calling `.Unwrap()` / `.UnwrapErr()` inside an `if (x.IsOk)` / `IsSome` / `IsErr` guard instead of `TryGetOk` / `TryGetValue` / `TryGetErr`. |
 | **`FE0428`** | Warning | Immutable DTO guard | Exposing mutable collection properties (`List<T>`, `Dictionary<K, V>`, `HashSet<T>`, `T[]`, etc.) on `record` or `[Immutable]` types (suggests `ImmutableArray<T>` / `IReadOnlyList<T>`). |
 | **`FE0429`** | Warning | Rust `TryFrom` for enums | Unchecked non-constant integer-to-`enum` casts on non-`[Flags]` enums without an `Enum.IsDefined` guard. |
+| **`FE0430`** | Warning | Rust `E0597` / stack safety | Pinned `fixed` pointer escaping its block or `stackalloc` inside a loop. |
+| **`FE0431`** | Warning | Rust `transmute` safety | Unsafe `Unsafe.As<TFrom, TTo>` or `MemoryMarshal.Cast` mixing reference/value types, managed structs, or unspecified struct layout. |
+| **`FE0432`** | Warning | Panic-free division | Unguarded integer `/` or `%` by a potentially zero denominator inside `[NoThrow]`, `Result`-returning, or `[Checked]` scopes. |
+| **`FE0433`** | Warning | `clippy::mutable_key_type` | `GetHashCode()` reading mutable fields or settable properties. |
+| **`FE0434`** | Warning | Rust automatic `Drop` glue | Type owning locally instantiated `IDisposable`/`IAsyncDisposable` fields without implementing or calling `Dispose()`/`DisposeAsync()`. |
+| **`FE0435`** | Disabled (opt-in) | `clippy::wildcard_enum_match_arm` | Wildcard `_ =>` or `default:` catch-all arm on `enum`, `[Closed]`/`closed`, or `[DiscriminatedUnion]` switches. |
+| **`FE0436`** | Warning | `clippy::unconditional_recursion` | Method or property accessor that unconditionally calls itself without a base case. |
+| **`FE0437`** | Warning | Zero-boxing hash keys | `struct` used as a `Dictionary`/`HashSet` key without implementing `IEquatable<T>`. |
 
 ### IDE Quick-Fixes (`Ferrous.CodeFixes`)
 
-One-click IDE fixes are included for `FE0001`, `FE0301`, `FE0400`, `FE0401`, `FE0403`, `FE0407`, `FE0408`, `FE0409`, `FE0410`, `FE0414`, `FE0415`, `FE0417`, `FE0419`, `FE0420`, `FE0425`, `FE0427`, `FE0501`, and `FE0503`.
+One-click IDE fixes are included for **25 diagnostics**: `FE0001`, `FE0301`, `FE0302`, `FE0400`, `FE0401`, `FE0403`, `FE0405`, `FE0406`, `FE0407`, `FE0408`, `FE0409`, `FE0410`, `FE0411`, `FE0412`, `FE0414`, `FE0415`, `FE0416`, `FE0417`, `FE0419`, `FE0420`, `FE0425`, `FE0427`, `FE0428`, `FE0501`, and `FE0503`.
 
 ---
 

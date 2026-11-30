@@ -7,7 +7,9 @@ namespace Ferrous.Pedantic;
 
 /// <summary>
 /// Roslyn diagnostic analyzer (<c>FE0418</c>) enforcing deep immutability on parameters,
-/// fields, and properties annotated with <c>[Immutable]</c> (approximating Rust's <c>&amp;T</c>).
+/// fields, and properties annotated with <c>[Immutable]</c> (approximating Rust's <c>&amp;T</c>),
+/// including local alias tracking, <c>ref</c>/<c>out</c>/<c>[BorrowMut]</c> passing, and
+/// non-<c>readonly</c> struct method invocations.
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class ImmutabilityAnalyzer : DiagnosticAnalyzer
@@ -16,6 +18,7 @@ public sealed class ImmutabilityAnalyzer : DiagnosticAnalyzer
     public const string ImmutableMutationDiagnosticId = "FE0418";
 
     private const string ImmutableAttributeName = "Ferrous.ImmutableAttribute";
+    private const string BorrowMutAttributeName = "Ferrous.BorrowMutAttribute";
     private const string HelpLinkUri = "https://github.com/bradwestness/Ferrous/wiki/Pedantic-Analyzers";
 
     private static readonly DiagnosticDescriptor ImmutableMutationRule = new(
@@ -56,82 +59,161 @@ public sealed class ImmutabilityAnalyzer : DiagnosticAnalyzer
                 return;
             }
 
-            compilationContext.RegisterOperationAction(
-                opContext => AnalyzeAssignment(opContext, immutableAttr),
-                OperationKind.SimpleAssignment,
-                OperationKind.CompoundAssignment);
-
-            compilationContext.RegisterOperationAction(
-                opContext => AnalyzeIncrementOrDecrement(opContext, immutableAttr),
-                OperationKind.Increment,
-                OperationKind.Decrement);
-
-            compilationContext.RegisterOperationAction(
-                opContext => AnalyzeInvocation(opContext, immutableAttr),
-                OperationKind.Invocation);
+            INamedTypeSymbol? borrowMutAttr = compilationContext.Compilation.GetTypeByMetadataName(BorrowMutAttributeName);
+            compilationContext.RegisterOperationBlockAction(
+                blockContext => AnalyzeOperationBlock(blockContext, immutableAttr, borrowMutAttr));
         });
     }
 
-    private static void AnalyzeAssignment(OperationAnalysisContext context, INamedTypeSymbol immutableAttr)
+    private static void AnalyzeOperationBlock(
+        OperationBlockAnalysisContext context,
+        INamedTypeSymbol immutableAttr,
+        INamedTypeSymbol? borrowMutAttr)
     {
-        var assign = (IAssignmentOperation)context.Operation;
-        ISymbol? root = FindImmutableRoot(assign.Target, immutableAttr, out bool isDirectRoot);
-        if (root is null)
-        {
-            return;
-        }
+        bool isCtor = context.OwningSymbol is IMethodSymbol { MethodKind: MethodKind.Constructor };
+        var aliases = new Dictionary<ILocalSymbol, ISymbol>(SymbolEqualityComparer.Default);
 
-        // Allow initializing an [Immutable] field/property inside a constructor
-        if (isDirectRoot && context.ContainingSymbol is IMethodSymbol { MethodKind: MethodKind.Constructor })
+        foreach (IOperation block in context.OperationBlocks)
         {
-            return;
+            CollectImmutableAliases(block, immutableAttr, aliases);
+            foreach (IOperation op in block.DescendantsAndSelf())
+            {
+                InspectOperation(op, isCtor, immutableAttr, borrowMutAttr, aliases, context);
+            }
         }
-
-        context.ReportDiagnostic(Diagnostic.Create(
-            ImmutableMutationRule,
-            assign.Syntax.GetLocation(),
-            root.Name,
-            assign.Target.Syntax.ToString()));
     }
 
-    private static void AnalyzeIncrementOrDecrement(OperationAnalysisContext context, INamedTypeSymbol immutableAttr)
+    private static void CollectImmutableAliases(
+        IOperation root,
+        INamedTypeSymbol immutableAttr,
+        Dictionary<ILocalSymbol, ISymbol> aliases)
     {
-        var incDec = (IIncrementOrDecrementOperation)context.Operation;
-        ISymbol? root = FindImmutableRoot(incDec.Target, immutableAttr, out _);
-        if (root is null)
+        bool changed = true;
+        while (changed)
         {
-            return;
+            changed = false;
+            foreach (IOperation op in root.DescendantsAndSelf())
+            {
+                if (op is IVariableDeclaratorOperation { Initializer.Value: not null } decl
+                    && !decl.Symbol.Type.IsValueType
+                    && FindImmutableRoot(decl.Initializer.Value, immutableAttr, aliases, out _) is { } initRoot
+                    && !aliases.ContainsKey(decl.Symbol))
+                {
+                    aliases[decl.Symbol] = initRoot;
+                    changed = true;
+                }
+                else if (op is ISimpleAssignmentOperation { Target: ILocalReferenceOperation targetLocal } assign
+                    && !targetLocal.Local.Type.IsValueType
+                    && FindImmutableRoot(assign.Value, immutableAttr, aliases, out _) is { } assignedRoot
+                    && !aliases.ContainsKey(targetLocal.Local))
+                {
+                    aliases[targetLocal.Local] = assignedRoot;
+                    changed = true;
+                }
+            }
         }
-
-        context.ReportDiagnostic(Diagnostic.Create(
-            ImmutableMutationRule,
-            incDec.Syntax.GetLocation(),
-            root.Name,
-            incDec.Syntax.ToString()));
     }
 
-    private static void AnalyzeInvocation(OperationAnalysisContext context, INamedTypeSymbol immutableAttr)
+    private static void InspectOperation(
+        IOperation op,
+        bool isCtor,
+        INamedTypeSymbol immutableAttr,
+        INamedTypeSymbol? borrowMutAttr,
+        Dictionary<ILocalSymbol, ISymbol> aliases,
+        OperationBlockAnalysisContext context)
     {
-        var invocation = (IInvocationOperation)context.Operation;
-        if (invocation.Instance is null || !MutatingMethodNames.Contains(invocation.TargetMethod.Name))
+        switch (op)
         {
-            return;
-        }
+            case IAssignmentOperation assign:
+                ISymbol? assignRoot = FindImmutableRoot(assign.Target, immutableAttr, aliases, out bool isDirectRoot);
+                if (assignRoot is not null && !(isDirectRoot && isCtor))
+                {
+                    // Allow rebinding a local alias variable itself; flag mutating members/elements of the aliased object.
+                    if (assign.Target is ILocalReferenceOperation localTarget && aliases.ContainsKey(localTarget.Local))
+                    {
+                        return;
+                    }
 
-        ISymbol? root = FindImmutableRoot(invocation.Instance, immutableAttr, out _);
-        if (root is null)
-        {
-            return;
-        }
+                    context.ReportDiagnostic(Diagnostic.Create(
+                        ImmutableMutationRule,
+                        assign.Syntax.GetLocation(),
+                        assignRoot.Name,
+                        assign.Target.Syntax.ToString()));
+                }
 
-        context.ReportDiagnostic(Diagnostic.Create(
-            ImmutableMutationRule,
-            invocation.Syntax.GetLocation(),
-            root.Name,
-            $"{invocation.TargetMethod.Name}()"));
+                break;
+
+            case IIncrementOrDecrementOperation incDec:
+                if (FindImmutableRoot(incDec.Target, immutableAttr, aliases, out _) is { } incRoot)
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(
+                        ImmutableMutationRule,
+                        incDec.Syntax.GetLocation(),
+                        incRoot.Name,
+                        incDec.Syntax.ToString()));
+                }
+
+                break;
+
+            case IInvocationOperation invocation:
+                CheckInvocation(invocation, immutableAttr, borrowMutAttr, aliases, context);
+                break;
+        }
     }
 
-    private static ISymbol? FindImmutableRoot(IOperation operation, INamedTypeSymbol immutableAttr, out bool isDirectRoot)
+    private static void CheckInvocation(
+        IInvocationOperation invocation,
+        INamedTypeSymbol immutableAttr,
+        INamedTypeSymbol? borrowMutAttr,
+        Dictionary<ILocalSymbol, ISymbol> aliases,
+        OperationBlockAnalysisContext context)
+    {
+        if (invocation.Instance is not null
+            && FindImmutableRoot(invocation.Instance, immutableAttr, aliases, out _) is { } receiverRoot)
+        {
+            bool isMutatingCollection = MutatingMethodNames.Contains(invocation.TargetMethod.Name);
+            bool isNonReadOnlyStructMethod = invocation.Instance.Type is { IsValueType: true, SpecialType: SpecialType.None }
+                && !invocation.TargetMethod.IsReadOnly
+                && !invocation.TargetMethod.IsStatic
+                && invocation.TargetMethod.Name is not ("GetType" or "ToString" or "GetHashCode" or "Equals");
+
+            if (isMutatingCollection || isNonReadOnlyStructMethod)
+            {
+                context.ReportDiagnostic(Diagnostic.Create(
+                    ImmutableMutationRule,
+                    invocation.Syntax.GetLocation(),
+                    receiverRoot.Name,
+                    $"{invocation.TargetMethod.Name}()"));
+            }
+        }
+
+        foreach (IArgumentOperation arg in invocation.Arguments)
+        {
+            IParameterSymbol? param = arg.Parameter;
+            if (param is null)
+            {
+                continue;
+            }
+
+            bool isMutableBorrow = param.RefKind is RefKind.Ref or RefKind.Out
+                || (borrowMutAttr is not null && HasAttribute(param, borrowMutAttr));
+            if (isMutableBorrow
+                && FindImmutableRoot(arg.Value, immutableAttr, aliases, out _) is { } argRoot)
+            {
+                context.ReportDiagnostic(Diagnostic.Create(
+                    ImmutableMutationRule,
+                    arg.Syntax.GetLocation(),
+                    argRoot.Name,
+                    $"passing by {(param.RefKind != RefKind.None ? param.RefKind.ToString().ToLowerInvariant() : "[BorrowMut]")} to '{invocation.TargetMethod.Name}()'"));
+            }
+        }
+    }
+
+    private static ISymbol? FindImmutableRoot(
+        IOperation operation,
+        INamedTypeSymbol immutableAttr,
+        Dictionary<ILocalSymbol, ISymbol> aliases,
+        out bool isDirectRoot)
     {
         isDirectRoot = true;
         IOperation? current = operation;
@@ -145,6 +227,9 @@ public sealed class ImmutabilityAnalyzer : DiagnosticAnalyzer
 
                 case IParameterReferenceOperation paramRef:
                     return HasAttribute(paramRef.Parameter, immutableAttr) ? paramRef.Parameter : null;
+
+                case ILocalReferenceOperation localRef:
+                    return aliases.TryGetValue(localRef.Local, out ISymbol? aliasedRoot) ? aliasedRoot : null;
 
                 case IFieldReferenceOperation fieldRef:
                     if (HasAttribute(fieldRef.Field, immutableAttr))

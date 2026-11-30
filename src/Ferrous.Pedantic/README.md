@@ -1,6 +1,6 @@
 # Ferrous.Pedantic
 
-Clippy-style pedantic Roslyn analyzers (`FE0400`–`FE0429`) for .NET, plus an opt-in `<FerrousPedantic>true</FerrousPedantic>` MSBuild preset elevating all `FE*` warnings to build errors.
+Clippy-style pedantic Roslyn analyzers (`FE0400`–`FE0437`) for .NET, plus an opt-in `<FerrousPedantic>true</FerrousPedantic>` MSBuild preset elevating all `FE*` warnings to build errors.
 
 ## Rules
 

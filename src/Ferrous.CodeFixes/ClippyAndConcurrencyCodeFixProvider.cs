@@ -249,8 +249,70 @@ public sealed class ClippyAndConcurrencyCodeFixProvider : CodeFixProvider
             SyntaxFactory.IdentifierName(scopeName),
             SyntaxFactory.IdentifierName("Spawn")).WithTriviaFrom(invocation.Expression);
 
-        InvocationExpressionSyntax updated = invocation.WithExpression(spawnAccess);
+        ArgumentListSyntax updatedArgs = AdaptTaskRunArgumentsForSpawn(invocation.ArgumentList, semanticModel, cancellationToken);
+        InvocationExpressionSyntax updated = invocation
+            .WithExpression(spawnAccess)
+            .WithArgumentList(updatedArgs);
         return document.WithSyntaxRoot(root.ReplaceNode(invocation, updated));
+    }
+
+    private static ArgumentListSyntax AdaptTaskRunArgumentsForSpawn(
+        ArgumentListSyntax originalArgs,
+        SemanticModel? semanticModel,
+        CancellationToken cancellationToken)
+    {
+        if (originalArgs.Arguments.Count == 0)
+        {
+            return originalArgs;
+        }
+
+        ExpressionSyntax firstExpr = originalArgs.Arguments[0].Expression;
+        if (firstExpr is not ParenthesizedLambdaExpressionSyntax { ParameterList.Parameters.Count: 0 } lambda)
+        {
+            return originalArgs;
+        }
+
+        ParameterListSyntax ctParamList = SyntaxFactory.ParameterList(
+            SyntaxFactory.SingletonSeparatedList(SyntaxFactory.Parameter(SyntaxFactory.Identifier("_"))));
+
+        ExpressionSyntax adaptedLambda;
+        if (lambda.AsyncKeyword.IsKind(SyntaxKind.AsyncKeyword))
+        {
+            adaptedLambda = lambda.WithParameterList(ctParamList);
+        }
+        else if (lambda.ExpressionBody is { } exprBody)
+        {
+            ITypeSymbol? bodyType = semanticModel?.GetTypeInfo(exprBody, cancellationToken).Type;
+            bool isTask = bodyType?.OriginalDefinition?.ToDisplayString()
+                is "System.Threading.Tasks.Task" or "System.Threading.Tasks.Task<TResult>";
+            bool isVoid = bodyType?.SpecialType == SpecialType.System_Void;
+
+            if (isTask)
+            {
+                adaptedLambda = lambda.WithParameterList(ctParamList);
+            }
+            else if (isVoid)
+            {
+                adaptedLambda = SyntaxFactory.ParseExpression($"_ => {{ {exprBody}; return System.Threading.Tasks.Task.CompletedTask; }}");
+            }
+            else
+            {
+                adaptedLambda = SyntaxFactory.ParseExpression($"_ => System.Threading.Tasks.Task.FromResult({exprBody})");
+            }
+        }
+        else if (lambda.Block is { } block)
+        {
+            BlockSyntax withReturn = block.AddStatements(
+                SyntaxFactory.ParseStatement("return System.Threading.Tasks.Task.CompletedTask;"));
+            adaptedLambda = lambda.WithParameterList(ctParamList).WithBlock(withReturn);
+        }
+        else
+        {
+            adaptedLambda = lambda.WithParameterList(ctParamList);
+        }
+
+        return SyntaxFactory.ArgumentList(
+            SyntaxFactory.SingletonSeparatedList(SyntaxFactory.Argument(adaptedLambda.WithTriviaFrom(firstExpr))));
     }
 
     private static string? FindScopeName(

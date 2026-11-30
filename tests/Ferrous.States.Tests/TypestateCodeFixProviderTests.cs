@@ -31,7 +31,8 @@ public sealed class TypestateCodeFixProviderTests
 
         Assert.Contains("[ConsumesSelf]", updated, StringComparison.Ordinal);
         Assert.Contains("public Published Publish()", updated, StringComparison.Ordinal);
-        Assert.Equal(TypestateAnalyzer.MissingConsumesSelfDiagnosticId, Assert.Single(new TypestateCodeFixProvider().FixableDiagnosticIds));
+        Assert.Contains(TypestateAnalyzer.MissingConsumesSelfDiagnosticId, new TypestateCodeFixProvider().FixableDiagnosticIds);
+        Assert.Contains(TypestateAnalyzer.DiscardedTransitionDiagnosticId, new TypestateCodeFixProvider().FixableDiagnosticIds);
         Assert.NotNull(new TypestateCodeFixProvider().GetFixAllProvider());
     }
 

@@ -1,6 +1,6 @@
 # Ferrous.Concurrency.Analyzers
 
-Roslyn concurrency analyzers enforcing Rust-style thread safety (`FE0500`–`FE0504`):
+Roslyn concurrency analyzers enforcing Rust-style thread safety (`FE0500`–`FE0506`):
 
 | ID | Default | Description |
 | :--- | :---: | :--- |
@@ -9,5 +9,7 @@ Roslyn concurrency analyzers enforcing Rust-style thread safety (`FE0500`–`FE0
 | **`FE0502`** | Warning | `SemaphoreSlim`, `ReaderWriterLockSlim`, or `Monitor` lock held across an `await` point (`clippy::await_holding_lock`). |
 | **`FE0503`** | Warning | Detached `Task.Run(...)` called when an active `TaskScope` is in scope (suggests `scope.Spawn(...)`). |
 | **`FE0504`** | Warning | `using` / `await using` resource passed into an unawaited `Task`/`ValueTask` returned from a non-`async` method (Rust lifetime `E0597`). |
+| **`FE0505`** | Warning | Whole-compilation static lock-order inversion cycle (potential deadlock) across `lock`, `Mutex<T>`, `AsyncMutex<T>`, `RwLock<T>`, `AsyncRwLock<T>`, and `System.Threading.Lock`. |
+| **`FE0506`** | Warning | Awaited async call drops an in-scope `CancellationToken` parameter when the callee accepts one. |
 
 See the [ferrous.westness.cc](https://ferrous.westness.cc/) for full documentation.

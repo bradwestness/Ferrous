@@ -35,3 +35,11 @@ FE0426 | Usage | Warning | ClippyParityAnalyzer
 FE0427 | Usage | Warning | ClippyParityAnalyzer
 FE0428 | Usage | Warning | MutableCollectionPropertyAnalyzer
 FE0429 | Usage | Warning | UncheckedEnumCastAnalyzer
+FE0430 | Usage | Warning | MemorySafetyAnalyzer
+FE0431 | Usage | Warning | MemorySafetyAnalyzer
+FE0432 | Usage | Warning | DivisionSafetyAnalyzer
+FE0433 | Usage | Warning | EqualityAndHashAnalyzer
+FE0434 | Reliability | Warning | OwnedDisposableFieldAnalyzer
+FE0435 | Usage | Disabled | WildcardMatchArmAnalyzer
+FE0436 | Reliability | Warning | UnconditionalRecursionAnalyzer
+FE0437 | Performance | Warning | EqualityAndHashAnalyzer

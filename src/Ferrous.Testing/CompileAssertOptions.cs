@@ -28,6 +28,12 @@ public sealed class CompileAssertOptions
     public bool TreatWarningsAsErrors { get; init; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether <c>unsafe</c> code blocks are permitted in the compilation.
+    /// Defaults to <see langword="false"/>.
+    /// </summary>
+    public bool AllowUnsafe { get; init; }
+
+    /// <summary>
     /// Gets or sets additional metadata references to include in the compilation.
     /// </summary>
     public ImmutableArray<MetadataReference> AdditionalReferences { get; init; } = [];

@@ -1,0 +1,192 @@
+using System.Collections.Immutable;
+using Ferrous.Testing;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Diagnostics;
+using Xunit;
+
+namespace Ferrous.Pedantic.Tests;
+
+public sealed class PedanticV26AnalyzerTests
+{
+    [Fact]
+    public void DeepenedImmutabilityAndInterprocedural_ReportFE0418_AndFE0421()
+    {
+        const string code = """
+            using System;
+            using System.Collections.Generic;
+            using Ferrous;
+            using Ferrous.Results;
+
+            public struct Counter
+            {
+                public int Value;
+                public void Inc() => Value++;
+            }
+
+            public static class Demo
+            {
+                public static void MutateByRef(ref int x) => x++;
+
+                public static void BadImmutable([Immutable] List<int> items, [Immutable] int n, [Immutable] Counter c)
+                {
+                    var alias = items;
+                    alias.Add(1);
+                    MutateByRef(ref n);
+                    c.Inc();
+                }
+
+                public static int PublicThrowingHelper() => throw new InvalidOperationException();
+
+                public static Result<int, string> Caller() => Result<int, string>.Ok(PublicThrowingHelper());
+            }
+            """;
+
+        CompileResult result = CompileAssert.Fails(
+            code,
+            ImmutabilityAnalyzer.ImmutableMutationDiagnosticId,
+            InterproceduralContractAnalyzer.ThrowingHelperCallDiagnosticId);
+
+        Assert.Equal(3, result.Diagnostics.Count(static d => d.Id == "FE0418"));
+        Assert.Single(result.Diagnostics, static d => d.Id == "FE0421");
+    }
+
+    [Fact]
+    public void MemoryAndDivisionSafety_ReportFE0430_FE0431_AndFE0432()
+    {
+        const string code = """
+            using System;
+            using System.Runtime.CompilerServices;
+            using System.Runtime.InteropServices;
+            using Ferrous;
+            using Ferrous.Results;
+
+            public struct UnspecifiedLayout { public int A; public int B; }
+
+            public static class Demo
+            {
+                public static unsafe void BadMemory(int[] arr)
+                {
+                    // SAFETY: test
+                    int* escaped = null;
+                    fixed (int* p = arr)
+                    {
+                        escaped = p;
+                    }
+
+                    for (int i = 0; i < 4; i++)
+                    {
+                        Span<int> buf = stackalloc int[16];
+                        _ = buf.Length;
+                    }
+
+                    var u = new UnspecifiedLayout();
+                    // SAFETY: test
+                    _ = Unsafe.As<UnspecifiedLayout, long>(ref u);
+                }
+
+                [NoThrow]
+                public static int BadDiv(int a, int b) => a / b;
+
+                [NoThrow]
+                public static int SafeDiv(int a, int b, NonZero<int> nz)
+                {
+                    int x = a / nz.Value;
+                    return b != 0 ? a / b : x;
+                }
+            }
+            """;
+
+        CompileResult result = CompileAssert.Fails(
+            code,
+            new CompileAssertOptions { AllowUnsafe = true },
+            MemorySafetyAnalyzer.DanglingPointerOrStackallocDiagnosticId,
+            MemorySafetyAnalyzer.UnsafeReinterpretationDiagnosticId,
+            DivisionSafetyAnalyzer.DiagnosticId);
+
+        Assert.Equal(2, result.Diagnostics.Count(static d => d.Id == "FE0430"));
+        Assert.Single(result.Diagnostics, static d => d.Id == "FE0431");
+        Assert.Single(result.Diagnostics, static d => d.Id == "FE0432");
+    }
+
+    [Fact]
+    public void EqualityOwnedDisposableAndRecursion_ReportFE0433_FE0434_FE0436_AndFE0437()
+    {
+        const string code = """
+            using System;
+            using System.Collections.Generic;
+            using System.IO;
+
+            public struct NonEquatableKey { public int Id; }
+
+            public sealed class MutableKey
+            {
+                public int Value { get; set; }
+                public override int GetHashCode() => Value.GetHashCode();
+            }
+
+            public sealed class LeakyOwner
+            {
+                private readonly MemoryStream _stream = new();
+                public int Size => (int)_stream.Length;
+            }
+
+            public sealed class InfiniteLoop
+            {
+                public int BrokenProp => BrokenProp;
+                public int SafeFib(int n) => n <= 1 ? n : SafeFib(n - 1);
+            }
+
+            public static class Demo
+            {
+                public static object UseBoxedKey() => new Dictionary<NonEquatableKey, int>();
+            }
+            """;
+
+        CompileResult result = CompileAssert.Fails(
+            code,
+            EqualityAndHashAnalyzer.MutableHashKeyDiagnosticId,
+            OwnedDisposableFieldAnalyzer.DiagnosticId,
+            UnconditionalRecursionAnalyzer.DiagnosticId,
+            EqualityAndHashAnalyzer.StructHashBoxingDiagnosticId);
+
+        Assert.Single(result.Diagnostics, static d => d.Id == "FE0433");
+        Assert.Single(result.Diagnostics, static d => d.Id == "FE0434");
+        Assert.Single(result.Diagnostics, static d => d.Id == "FE0436");
+        Assert.Single(result.Diagnostics, static d => d.Id == "FE0437");
+    }
+
+    [Fact]
+    public async Task WildcardMatchArmAnalyzer_WhenEnabled_ReportsFE0435()
+    {
+        const string code = """
+            public enum Color { Red, Green, Blue }
+            public static class Demo
+            {
+                public static int Name(Color c) => c switch
+                {
+                    Color.Red => 1,
+                    _ => 0,
+                };
+            }
+            """;
+
+        SyntaxTree tree = CSharpSyntaxTree.ParseText(code);
+        var refs = AppDomain.CurrentDomain.GetAssemblies()
+            .Where(static a => !a.IsDynamic && !string.IsNullOrEmpty(a.Location))
+            .Select(static a => (MetadataReference)MetadataReference.CreateFromFile(a.Location))
+            .ToList();
+
+        var options = new CSharpCompilationOptions(
+            OutputKind.DynamicallyLinkedLibrary,
+            specificDiagnosticOptions: ImmutableDictionary<string, ReportDiagnostic>.Empty
+                .Add(WildcardMatchArmAnalyzer.DiagnosticId, ReportDiagnostic.Warn));
+
+        CSharpCompilation compilation = CSharpCompilation.Create("WildcardTest", [tree], refs, options);
+        ImmutableArray<Diagnostic> diagnostics = await compilation
+            .WithAnalyzers([new WildcardMatchArmAnalyzer()])
+            .GetAnalyzerDiagnosticsAsync();
+
+        Assert.Single(diagnostics, static d => d.Id == WildcardMatchArmAnalyzer.DiagnosticId);
+    }
+}

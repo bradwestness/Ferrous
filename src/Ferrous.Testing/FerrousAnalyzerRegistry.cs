@@ -1,0 +1,57 @@
+using System.Collections.Immutable;
+using Ferrous.Annotations;
+using Ferrous.Concurrency.Analyzers;
+using Ferrous.Ownership;
+using Ferrous.Pedantic;
+using Ferrous.States;
+using Ferrous.Unions;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Diagnostics;
+
+namespace Ferrous.Testing;
+
+internal static class FerrousAnalyzerRegistry
+{
+    public static ImmutableArray<IIncrementalGenerator> CreateGenerators()
+    {
+        return
+        [
+            new DiscriminatedUnionGenerator(),
+            new NewtypeGenerator(),
+            new InstrumentGenerator(),
+        ];
+    }
+
+    public static ImmutableArray<DiagnosticAnalyzer> CreateAnalyzers()
+    {
+        return
+        [
+            new MustUseAnalyzer(),
+            new OwnershipAnalyzer(),
+            new BorrowAnalyzer(),
+            new CollectionMutationAnalyzer(),
+            new TypestateAnalyzer(),
+            new PedanticAnalyzer(),
+            new PedanticSafetyAnalyzer(),
+            new ImmutabilityAnalyzer(),
+            new ResourceLeakAnalyzer(),
+            new IndexingSafetyAnalyzer(),
+            new InterproceduralContractAnalyzer(),
+            new ClippyParityAnalyzer(),
+            new MutableCollectionPropertyAnalyzer(),
+            new UncheckedEnumCastAnalyzer(),
+            new MemorySafetyAnalyzer(),
+            new DivisionSafetyAnalyzer(),
+            new EqualityAndHashAnalyzer(),
+            new OwnedDisposableFieldAnalyzer(),
+            new WildcardMatchArmAnalyzer(),
+            new UnconditionalRecursionAnalyzer(),
+            new ConcurrencyAnalyzer(),
+            new LockAcrossAwaitAnalyzer(),
+            new DetachedTaskAnalyzer(),
+            new DisposedBeforeAwaitAnalyzer(),
+            new LockOrderDeadlockAnalyzer(),
+            new CancellationPropagationAnalyzer(),
+        ];
+    }
+}
