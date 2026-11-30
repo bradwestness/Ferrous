@@ -1,0 +1,61 @@
+name: Publish API Docs
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - 'src/**'
+      - '.github/workflows/publish-docs.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+          cache: true
+          cache-dependency-path: Directory.Packages.props
+
+      - name: Build Ferrous.Tool
+        run: dotnet build src/Ferrous.Tool/Ferrous.Tool.csproj --configuration Release -f net10.0
+
+      - name: Generate API Docs via dotnet fe doc
+        run: |
+          dotnet run --project src/Ferrous.Tool/Ferrous.Tool.csproj --configuration Release --no-build -f net10.0 -- \
+            doc ./src --output ./docs-site --title "Ferrous API Reference"
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages Artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./docs-site
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

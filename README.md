@@ -5,6 +5,7 @@
 # Ferrous
 
 [![CI](https://github.com/bradwestness/Ferrous/actions/workflows/ci.yml/badge.svg)](https://github.com/bradwestness/Ferrous/actions/workflows/ci.yml)
+[![API Docs](https://github.com/bradwestness/Ferrous/actions/workflows/publish-docs.yml/badge.svg)](https://bradwestness.github.io/Ferrous/)
 [![NuGet](https://img.shields.io/nuget/v/Ferrous.svg)](https://www.nuget.org/packages/Ferrous/)
 [![.NET 10 / 11](https://img.shields.io/badge/.NET-10.0%20%7C%2011.0-512BD4)](https://dotnet.microsoft.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/bradwestness/Ferrous/blob/main/LICENSE)
@@ -39,7 +40,9 @@ Or pick individual packages a la carte:
 | **`Ferrous.CodeFixes`** | Code Fixes | Roslyn IDE quick-fixes for `FE0001`, `FE0301`, `FE0400`, `FE0401`, `FE0403`, `FE0408`, `FE0410`, and `FE0419` |
 | **`Ferrous.Pedantic`** | Analyzer | Clippy-style pedantic lints (`FE0400`–`FE0419`) + `<FerrousPedantic>true</FerrousPedantic>` strict preset |
 | **`Ferrous.Concurrency.Analyzers`** | Analyzer | Thread-safety analyzers (`FE0500` `!Send`/`[ThreadConfined]`, `FE0501` mutable static state, `FE0502` lock-across-`await`) |
-| **`Ferrous.Tool`** | CLI Tool | `dotnet fe` global/local tool (`expand`, `graph`, `init [--strict]`, `audit`) |
+| **`Ferrous.Testing`** | Testing | `trybuild`-style `CompileAssert`, framework-agnostic `Result`/`Option` assertions (`AssertOk`/`AssertErr`/`AssertSome`/`AssertNone`), and `AllocAssert.Zero` |
+| **`Ferrous.Tool`** | CLI Tool | `dotnet fe` global/local tool (`expand`, `graph`, `init`, `audit`, `doctest`, `test`, `doc`) |
+| **`Ferrous.Templates`** | Template | `dotnet new ferrous` project template pre-wired with `<FerrousPedantic>true</FerrousPedantic>`, CPM, lockfiles, and NativeAOT |
 
 ## Quick Examples
 
@@ -161,4 +164,4 @@ dotnet build -c Release
 dotnet test -c Release
 ```
 
-See [ROADMAP.md](https://github.com/bradwestness/Ferrous/blob/main/ROADMAP.md) for what's next, [CHANGELOG.md](https://github.com/bradwestness/Ferrous/blob/main/CHANGELOG.md) for release notes, and the [Wiki](https://github.com/bradwestness/Ferrous/wiki) for detailed guides.
+See [ROADMAP.md](https://github.com/bradwestness/Ferrous/blob/main/ROADMAP.md) for what's next, [CHANGELOG.md](https://github.com/bradwestness/Ferrous/blob/main/CHANGELOG.md) for release notes, the [API Reference](https://bradwestness.github.io/Ferrous/) (built with `dotnet fe doc`), and the [Wiki](https://github.com/bradwestness/Ferrous/wiki) for detailed guides.
