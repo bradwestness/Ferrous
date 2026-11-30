@@ -2,15 +2,18 @@
 
 **North Star:** Bring full Rust-grade compile-time safety, zero-allocation primitives, and self-explaining `rustc`-style diagnostics to .NET—**polyfilling on `.NET 10` and lighting up natively on `.NET 11+` / C# 15+** (`[Union]`, `closed` / `IsClosedTypeAttribute`, `runtime-async=on`). Built for strict `TreatWarningsAsErrors` CLI and **agentic coding loops**, where the compiler catches bugs and tells the author (human or AI) exactly how to fix them in one pass.
 
-`Ferrous` uses a forward-looking **Now / Later** roadmap ordered by **value vs. effort**. For everything already shipped (through `v3.0.0` and the [Ferrous Music Store Case Study](https://ferrous.westness.cc/music-store/)), see [CHANGELOG.md](CHANGELOG.md).
+`Ferrous` uses a forward-looking **Now / Next / Later** roadmap ordered by **value vs. effort**. For everything already shipped (through `v3.0.0` and the [Ferrous Music Store Case Study](https://ferrous.westness.cc/music-store/)), see [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
-## Now (Ongoing Ecosystem, Real-World Hardening & Native C# / .NET Evolution)
+## Now (Real-World Precision & Coverage Hardening)
 
 - **Real-World Precision & Coverage Hardening:**
-  - Continue stress-testing all 67 analyzers against `FerrousMusicStore` and external production .NET codebases to eliminate edge-case false positives in agentic coding loops.
+  - Stress-test all 67 analyzers against `FerrousMusicStore` and external production .NET codebases to eliminate edge-case false positives in agentic coding loops.
   - Maintain ≥ 90% line coverage across every package with exact-span (`CompileAssert.VerifySpans`) tests.
+
+## Next (External Ecosystem & Future C# / .NET Evolution)
+
 - **Next-Gen C# / .NET Native Light-Up (Strategic / Ongoing):**
   - Track evolving `.NET 12` / C# 16+ `csharplang` proposals—non-defaultable value types (`#146` ↔ `[NoDefault]`), roles & extension members (`#5485`/`#5496` ↔ `[Newtype]`), inline struct union refinements, and memory/`unsafe` safety models—so `Ferrous` continues polyfilling on LTS releases and lighting up natively on newer SDKs.
 - **Community & Ecosystem Feedback:**
