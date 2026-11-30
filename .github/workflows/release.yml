@@ -57,11 +57,11 @@ jobs:
       - name: Restore
         run: dotnet restore
 
-      - name: Verify Formatting
-        run: dotnet format --verify-no-changes --no-restore
-
       - name: Build
         run: dotnet build --configuration Release --no-restore -p:Version=${{ steps.version.outputs.value }}
+
+      - name: Verify Formatting
+        run: dotnet format --verify-no-changes --no-restore
 
       - name: Test
         run: dotnet test --configuration Release --no-build --verbosity normal

@@ -31,11 +31,11 @@ jobs:
       - name: Restore
         run: dotnet restore
 
-      - name: Verify Formatting
-        run: dotnet format --verify-no-changes --no-restore
-
       - name: Build
         run: dotnet build --configuration Release --no-restore
+
+      - name: Verify Formatting
+        run: dotnet format --verify-no-changes --no-restore
 
       - name: Unit Tests
         run: dotnet test --configuration Release --no-build --verbosity normal
