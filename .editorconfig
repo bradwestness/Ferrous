@@ -88,6 +88,12 @@ dotnet_naming_symbols.private_fields.required_modifiers = none
 dotnet_naming_style.underscore_camel_case.capitalization = camel_case
 dotnet_naming_style.underscore_camel_case.required_prefix = _
 
+# Maintainability & complexity guardrails on production code (catches god classes & overly complex methods)
+[src/**/*.cs]
+dotnet_diagnostic.CA1502.severity = warning
+dotnet_diagnostic.CA1505.severity = warning
+dotnet_diagnostic.CA1506.severity = warning
+
 # Allow underscores in xUnit test and BenchmarkDotNet method names
 [tests/**/*.cs]
 dotnet_diagnostic.CA1707.severity = none

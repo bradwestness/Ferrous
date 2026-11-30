@@ -37,7 +37,10 @@ The overall goal of **Ferrous** is to bring **full Rust-like compile-time safety
 
 1. **Multi-targeting:** Runtime libraries target `net10.0;net11.0` (`Ferrous.Core` also targets `netstandard2.0`). Roslyn analyzers/generators target `netstandard2.0`. All `net11.0` targets compile with .NET 11 runtime async enabled (`<Features>runtime-async=on</Features>` via root `Directory.Build.targets`).
 2. **Strict build settings:** `TreatWarningsAsErrors=true`, `AnalysisLevel=latest-recommended`, `EnforceCodeStyleInBuild=true`, `GenerateDocumentationFile=true`, NativeAOT/trimming analyzers (`IsAotCompatible`, `IsTrimmable` on non-`netstandard2.0` TFMs), and Central Package Management (`Directory.Packages.props`).
-3. **Formatting:** Enforced in CI via `dotnet format --verify-no-changes --no-restore` and `.editorconfig` (`IDE0055`, `IDE2000`–`IDE2006`).
+3. **Formatting & Modularity:**
+   - Enforced in CI via `dotnet format --verify-no-changes --no-restore` and `.editorconfig` (`IDE0055`, `IDE2000`–`IDE2006`).
+   - Roslyn maintainability rules (`CA1502` cyclomatic complexity, `CA1505` maintainability index, `CA1506` class coupling) are enabled on `src/**/*.cs` and treated as errors.
+   - Keep classes cohesive and single-responsibility (target ≤ 400 lines per file/class). Never use `partial` classes purely to split a god class across files—instead decompose into focused collaborating classes (e.g., dedicated `*Command`, `*Emitter`, or `*Checker` types).
 4. **Coverage floor:** CI enforces >= 90.0% line coverage per package.
 5. **Dogfooding policy:**
    - Production libraries (`Ferrous.Guard`, `Ferrous.Results`) and `Ferrous.Tool` dogfood `Ferrous.Annotations`, `Ferrous.Ownership`, `Ferrous.States`, and `Ferrous.Pedantic` as compile-time analyzers (`OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all"`).

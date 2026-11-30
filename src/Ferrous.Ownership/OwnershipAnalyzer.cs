@@ -294,125 +294,19 @@ public sealed class OwnershipAnalyzer : DiagnosticAnalyzer
         switch (operation)
         {
             case ISimpleAssignmentOperation assignment:
-                // Evaluate RHS first so `x = ConsumeAndReturn(x)` checks `x` before reviving it
-                VisitOperation(cfg, assignment.Value, state, aliases, report, context, consumingAttr, consumesSelfAttr, reportedLocations);
-                ISymbol? assignedSymbol = TryGetTrackedSymbol(assignment.Target);
-                if (assignedSymbol is not null)
-                {
-                    state.Remove(assignedSymbol);
-                    UpdateAlias(assignedSymbol, assignment.Value, aliases);
-                }
-                else
-                {
-                    // Member or indexer assignment (e.g. `x.Prop = 1`) reads `x`
-                    VisitOperation(cfg, assignment.Target, state, aliases, report, context, consumingAttr, consumesSelfAttr, reportedLocations);
-                }
-
+                VisitSimpleAssignment(cfg, assignment, state, aliases, report, context, consumingAttr, consumesSelfAttr, reportedLocations);
                 return;
 
             case IVariableDeclaratorOperation declarator:
-                if (declarator.Initializer is not null)
-                {
-                    VisitOperation(cfg, declarator.Initializer.Value, state, aliases, report, context, consumingAttr, consumesSelfAttr, reportedLocations);
-                    UpdateAlias(declarator.Symbol, declarator.Initializer.Value, aliases);
-                }
-
-                state.Remove(declarator.Symbol);
+                VisitVariableDeclarator(cfg, declarator, state, aliases, report, context, consumingAttr, consumesSelfAttr, reportedLocations);
                 return;
 
             case IInvocationOperation invocation:
-                if (invocation.Instance is not null)
-                {
-                    VisitOperation(cfg, invocation.Instance, state, aliases, report, context, consumingAttr, consumesSelfAttr, reportedLocations);
-                }
-
-                foreach (IArgumentOperation arg in invocation.Arguments)
-                {
-                    if (arg.Parameter?.RefKind == RefKind.Out)
-                    {
-                        ISymbol? outSym = TryGetTrackedSymbol(UnwrapConversions(arg.Value));
-                        if (outSym is not null)
-                        {
-                            state.Remove(outSym);
-                            aliases.Remove(outSym);
-                        }
-
-                        continue;
-                    }
-
-                    VisitOperation(cfg, arg.Value, state, aliases, report, context, consumingAttr, consumesSelfAttr, reportedLocations);
-                }
-
-                // Apply consumption AFTER checking all operands for prior moves
-                if (consumesSelfAttr is not null &&
-                    invocation.Instance is not null &&
-                    HasAttribute(invocation.TargetMethod, consumesSelfAttr))
-                {
-                    ISymbol? receiver = TryGetTrackedSymbol(UnwrapConversions(invocation.Instance));
-                    if (receiver is not null)
-                    {
-                        string consumer = $"{invocation.TargetMethod.Name}()";
-                        MarkMoved(receiver, new MoveInfo(MoveState.Moved, invocation.Syntax.GetLocation(), consumer), state, aliases);
-                    }
-                }
-
-                if (consumingAttr is not null)
-                {
-                    foreach (IArgumentOperation arg in invocation.Arguments)
-                    {
-                        if (arg.Parameter is not null && HasAttribute(arg.Parameter, consumingAttr))
-                        {
-                            ISymbol? argSym = TryGetTrackedSymbol(UnwrapConversions(arg.Value));
-                            if (argSym is not null)
-                            {
-                                string consumer = $"{invocation.TargetMethod.Name}()";
-                                MarkMoved(argSym, new MoveInfo(MoveState.Moved, arg.Syntax.GetLocation(), consumer), state, aliases);
-                            }
-                        }
-                    }
-                }
-
+                VisitInvocation(cfg, invocation, state, aliases, report, context, consumingAttr, consumesSelfAttr, reportedLocations);
                 return;
 
             case IObjectCreationOperation creation:
-                foreach (IArgumentOperation arg in creation.Arguments)
-                {
-                    if (arg.Parameter?.RefKind == RefKind.Out)
-                    {
-                        ISymbol? outSym = TryGetTrackedSymbol(UnwrapConversions(arg.Value));
-                        if (outSym is not null)
-                        {
-                            state.Remove(outSym);
-                            aliases.Remove(outSym);
-                        }
-
-                        continue;
-                    }
-
-                    VisitOperation(cfg, arg.Value, state, aliases, report, context, consumingAttr, consumesSelfAttr, reportedLocations);
-                }
-
-                if (creation.Initializer is not null)
-                {
-                    VisitOperation(cfg, creation.Initializer, state, aliases, report, context, consumingAttr, consumesSelfAttr, reportedLocations);
-                }
-
-                if (consumingAttr is not null)
-                {
-                    foreach (IArgumentOperation arg in creation.Arguments)
-                    {
-                        if (arg.Parameter is not null && HasAttribute(arg.Parameter, consumingAttr))
-                        {
-                            ISymbol? argSym = TryGetTrackedSymbol(UnwrapConversions(arg.Value));
-                            if (argSym is not null)
-                            {
-                                string consumer = $"new {creation.Type?.Name ?? "object"}(...)";
-                                MarkMoved(argSym, new MoveInfo(MoveState.Moved, arg.Syntax.GetLocation(), consumer), state, aliases);
-                            }
-                        }
-                    }
-                }
-
+                VisitObjectCreation(cfg, creation, state, aliases, report, context, consumingAttr, consumesSelfAttr, reportedLocations);
                 return;
 
             case ILocalReferenceOperation localRef:
@@ -424,23 +318,7 @@ public sealed class OwnershipAnalyzer : DiagnosticAnalyzer
                 return;
 
             case IFlowAnonymousFunctionOperation flowAnon:
-                if (report)
-                {
-                    ControlFlowGraph anonCfg = cfg.GetAnonymousFunctionControlFlowGraph(flowAnon, context.CancellationToken);
-                    foreach (BasicBlock anonBlock in anonCfg.Blocks)
-                    {
-                        foreach (IOperation anonOp in anonBlock.Operations)
-                        {
-                            VisitClosureReferences(anonOp, state, report, context, reportedLocations);
-                        }
-
-                        if (anonBlock.BranchValue is not null)
-                        {
-                            VisitClosureReferences(anonBlock.BranchValue, state, report, context, reportedLocations);
-                        }
-                    }
-                }
-
+                VisitAnonymousFunction(cfg, flowAnon, state, report, context, reportedLocations);
                 return;
 
             default:
@@ -450,6 +328,189 @@ public sealed class OwnershipAnalyzer : DiagnosticAnalyzer
                 }
 
                 return;
+        }
+    }
+
+    private static void VisitSimpleAssignment(
+        ControlFlowGraph cfg,
+        ISimpleAssignmentOperation assignment,
+        Dictionary<ISymbol, MoveInfo> state,
+        Dictionary<ISymbol, ISymbol> aliases,
+        bool report,
+        OperationBlockAnalysisContext context,
+        INamedTypeSymbol? consumingAttr,
+        INamedTypeSymbol? consumesSelfAttr,
+        HashSet<Location>? reportedLocations)
+    {
+        // Evaluate RHS first so `x = ConsumeAndReturn(x)` checks `x` before reviving it
+        VisitOperation(cfg, assignment.Value, state, aliases, report, context, consumingAttr, consumesSelfAttr, reportedLocations);
+        ISymbol? assignedSymbol = TryGetTrackedSymbol(assignment.Target);
+        if (assignedSymbol is not null)
+        {
+            state.Remove(assignedSymbol);
+            UpdateAlias(assignedSymbol, assignment.Value, aliases);
+        }
+        else
+        {
+            // Member or indexer assignment (e.g. `x.Prop = 1`) reads `x`
+            VisitOperation(cfg, assignment.Target, state, aliases, report, context, consumingAttr, consumesSelfAttr, reportedLocations);
+        }
+    }
+
+    private static void VisitVariableDeclarator(
+        ControlFlowGraph cfg,
+        IVariableDeclaratorOperation declarator,
+        Dictionary<ISymbol, MoveInfo> state,
+        Dictionary<ISymbol, ISymbol> aliases,
+        bool report,
+        OperationBlockAnalysisContext context,
+        INamedTypeSymbol? consumingAttr,
+        INamedTypeSymbol? consumesSelfAttr,
+        HashSet<Location>? reportedLocations)
+    {
+        if (declarator.Initializer is not null)
+        {
+            VisitOperation(cfg, declarator.Initializer.Value, state, aliases, report, context, consumingAttr, consumesSelfAttr, reportedLocations);
+            UpdateAlias(declarator.Symbol, declarator.Initializer.Value, aliases);
+        }
+
+        state.Remove(declarator.Symbol);
+    }
+
+    private static void VisitInvocation(
+        ControlFlowGraph cfg,
+        IInvocationOperation invocation,
+        Dictionary<ISymbol, MoveInfo> state,
+        Dictionary<ISymbol, ISymbol> aliases,
+        bool report,
+        OperationBlockAnalysisContext context,
+        INamedTypeSymbol? consumingAttr,
+        INamedTypeSymbol? consumesSelfAttr,
+        HashSet<Location>? reportedLocations)
+    {
+        if (invocation.Instance is not null)
+        {
+            VisitOperation(cfg, invocation.Instance, state, aliases, report, context, consumingAttr, consumesSelfAttr, reportedLocations);
+        }
+
+        VisitArguments(cfg, invocation.Arguments, state, aliases, report, context, consumingAttr, consumesSelfAttr, reportedLocations);
+
+        // Apply consumption AFTER checking all operands for prior moves
+        if (consumesSelfAttr is not null &&
+            invocation.Instance is not null &&
+            HasAttribute(invocation.TargetMethod, consumesSelfAttr))
+        {
+            ISymbol? receiver = TryGetTrackedSymbol(UnwrapConversions(invocation.Instance));
+            if (receiver is not null)
+            {
+                string consumer = $"{invocation.TargetMethod.Name}()";
+                MarkMoved(receiver, new MoveInfo(MoveState.Moved, invocation.Syntax.GetLocation(), consumer), state, aliases);
+            }
+        }
+
+        ApplyConsumingArguments(invocation.Arguments, consumingAttr, $"{invocation.TargetMethod.Name}()", state, aliases);
+    }
+
+    private static void VisitObjectCreation(
+        ControlFlowGraph cfg,
+        IObjectCreationOperation creation,
+        Dictionary<ISymbol, MoveInfo> state,
+        Dictionary<ISymbol, ISymbol> aliases,
+        bool report,
+        OperationBlockAnalysisContext context,
+        INamedTypeSymbol? consumingAttr,
+        INamedTypeSymbol? consumesSelfAttr,
+        HashSet<Location>? reportedLocations)
+    {
+        VisitArguments(cfg, creation.Arguments, state, aliases, report, context, consumingAttr, consumesSelfAttr, reportedLocations);
+
+        if (creation.Initializer is not null)
+        {
+            VisitOperation(cfg, creation.Initializer, state, aliases, report, context, consumingAttr, consumesSelfAttr, reportedLocations);
+        }
+
+        ApplyConsumingArguments(creation.Arguments, consumingAttr, $"new {creation.Type?.Name ?? "object"}(...)", state, aliases);
+    }
+
+    private static void VisitArguments(
+        ControlFlowGraph cfg,
+        ImmutableArray<IArgumentOperation> arguments,
+        Dictionary<ISymbol, MoveInfo> state,
+        Dictionary<ISymbol, ISymbol> aliases,
+        bool report,
+        OperationBlockAnalysisContext context,
+        INamedTypeSymbol? consumingAttr,
+        INamedTypeSymbol? consumesSelfAttr,
+        HashSet<Location>? reportedLocations)
+    {
+        foreach (IArgumentOperation arg in arguments)
+        {
+            if (arg.Parameter?.RefKind == RefKind.Out)
+            {
+                ISymbol? outSym = TryGetTrackedSymbol(UnwrapConversions(arg.Value));
+                if (outSym is not null)
+                {
+                    state.Remove(outSym);
+                    aliases.Remove(outSym);
+                }
+
+                continue;
+            }
+
+            VisitOperation(cfg, arg.Value, state, aliases, report, context, consumingAttr, consumesSelfAttr, reportedLocations);
+        }
+    }
+
+    private static void ApplyConsumingArguments(
+        ImmutableArray<IArgumentOperation> arguments,
+        INamedTypeSymbol? consumingAttr,
+        string consumer,
+        Dictionary<ISymbol, MoveInfo> state,
+        Dictionary<ISymbol, ISymbol> aliases)
+    {
+        if (consumingAttr is null)
+        {
+            return;
+        }
+
+        foreach (IArgumentOperation arg in arguments)
+        {
+            if (arg.Parameter is not null && HasAttribute(arg.Parameter, consumingAttr))
+            {
+                ISymbol? argSym = TryGetTrackedSymbol(UnwrapConversions(arg.Value));
+                if (argSym is not null)
+                {
+                    MarkMoved(argSym, new MoveInfo(MoveState.Moved, arg.Syntax.GetLocation(), consumer), state, aliases);
+                }
+            }
+        }
+    }
+
+    private static void VisitAnonymousFunction(
+        ControlFlowGraph cfg,
+        IFlowAnonymousFunctionOperation flowAnon,
+        Dictionary<ISymbol, MoveInfo> state,
+        bool report,
+        OperationBlockAnalysisContext context,
+        HashSet<Location>? reportedLocations)
+    {
+        if (!report)
+        {
+            return;
+        }
+
+        ControlFlowGraph anonCfg = cfg.GetAnonymousFunctionControlFlowGraph(flowAnon, context.CancellationToken);
+        foreach (BasicBlock anonBlock in anonCfg.Blocks)
+        {
+            foreach (IOperation anonOp in anonBlock.Operations)
+            {
+                VisitClosureReferences(anonOp, state, report, context, reportedLocations);
+            }
+
+            if (anonBlock.BranchValue is not null)
+            {
+                VisitClosureReferences(anonBlock.BranchValue, state, report, context, reportedLocations);
+            }
         }
     }
 

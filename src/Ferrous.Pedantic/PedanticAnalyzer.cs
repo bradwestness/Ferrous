@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Ferrous.Pedantic.Checkers;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -187,11 +188,11 @@ public sealed class PedanticAnalyzer : DiagnosticAnalyzer
             INamedTypeSymbol? scopeGuardType = compilation.GetTypeByMetadataName("Ferrous.Guard.ScopeGuard");
 
             compilationContext.RegisterOperationAction(
-                opContext => AnalyzeSwitchExpression(opContext, exhaustiveAttr, closedAttr, runtimeClosedAttr),
+                opContext => SwitchExhaustivenessChecker.AnalyzeSwitchExpression(opContext, ExhaustiveEnumRule, exhaustiveAttr, closedAttr, runtimeClosedAttr),
                 OperationKind.SwitchExpression);
 
             compilationContext.RegisterOperationAction(
-                opContext => AnalyzeSwitchStatement(opContext, exhaustiveAttr, closedAttr, runtimeClosedAttr),
+                opContext => SwitchExhaustivenessChecker.AnalyzeSwitchStatement(opContext, ExhaustiveEnumRule, exhaustiveAttr, closedAttr, runtimeClosedAttr),
                 OperationKind.Switch);
 
             compilationContext.RegisterOperationAction(
@@ -217,371 +218,21 @@ public sealed class PedanticAnalyzer : DiagnosticAnalyzer
                 SyntaxKind.SuppressNullableWarningExpression);
 
             compilationContext.RegisterSymbolAction(
-                AnalyzeAsyncVoidMethod,
+                symContext => AsyncPedanticChecker.AnalyzeAsyncVoidMethod(symContext, AsyncVoidRule),
                 SymbolKind.Method);
 
             compilationContext.RegisterOperationAction(
-                AnalyzeAsyncVoidLambda,
+                opContext => AsyncPedanticChecker.AnalyzeAsyncVoidLambda(opContext, AsyncVoidRule),
                 OperationKind.AnonymousFunction);
 
             compilationContext.RegisterOperationAction(
-                AnalyzeUnawaitedTask,
+                opContext => AsyncPedanticChecker.AnalyzeUnawaitedTask(opContext, UnawaitedTaskRule),
                 OperationKind.ExpressionStatement);
 
             compilationContext.RegisterOperationAction(
-                AnalyzeSyncOverAsyncProperty,
+                opContext => AsyncPedanticChecker.AnalyzeSyncOverAsyncProperty(opContext, SyncOverAsyncRule),
                 OperationKind.PropertyReference);
         });
-    }
-
-    private static void AnalyzeSwitchExpression(
-        OperationAnalysisContext context,
-        INamedTypeSymbol? exhaustiveAttr,
-        INamedTypeSymbol? closedAttr,
-        INamedTypeSymbol? runtimeClosedAttr)
-    {
-        var switchExpr = (ISwitchExpressionOperation)context.Operation;
-        if (switchExpr.Value.Type is not INamedTypeSymbol targetType)
-        {
-            return;
-        }
-
-        if (targetType.TypeKind != TypeKind.Enum)
-        {
-            if (IsClosedHierarchy(targetType, closedAttr, runtimeClosedAttr))
-            {
-                AnalyzeClosedHierarchySwitchExpression(context, switchExpr, targetType, exhaustiveAttr);
-            }
-
-            return;
-        }
-
-        bool requireExplicit = exhaustiveAttr is not null && HasAttribute(targetType, exhaustiveAttr);
-        var covered = new HashSet<object>();
-        bool hasCatchAll = false;
-
-        foreach (ISwitchExpressionArmOperation arm in switchExpr.Arms)
-        {
-            if (arm.Guard is not null)
-            {
-                continue;
-            }
-
-            if (arm.Pattern is IDiscardPatternOperation or IDeclarationPatternOperation { MatchesNull: true })
-            {
-                hasCatchAll = true;
-                continue;
-            }
-
-            CollectEnumValues(arm.Pattern, covered);
-        }
-
-        if (hasCatchAll && !requireExplicit)
-        {
-            return;
-        }
-
-        ReportMissingEnumMembers(context, targetType, covered, switchExpr.Syntax.GetLocation());
-    }
-
-    private static void AnalyzeSwitchStatement(
-        OperationAnalysisContext context,
-        INamedTypeSymbol? exhaustiveAttr,
-        INamedTypeSymbol? closedAttr,
-        INamedTypeSymbol? runtimeClosedAttr)
-    {
-        var switchStmt = (ISwitchOperation)context.Operation;
-        if (switchStmt.Value.Type is not INamedTypeSymbol targetType)
-        {
-            return;
-        }
-
-        if (targetType.TypeKind != TypeKind.Enum)
-        {
-            if (IsClosedHierarchy(targetType, closedAttr, runtimeClosedAttr))
-            {
-                AnalyzeClosedHierarchySwitchStatement(context, switchStmt, targetType, exhaustiveAttr);
-            }
-
-            return;
-        }
-
-        bool requireExplicit = exhaustiveAttr is not null && HasAttribute(targetType, exhaustiveAttr);
-        var covered = new HashSet<object>();
-        bool hasCatchAll = false;
-
-        foreach (ISwitchCaseOperation switchCase in switchStmt.Cases)
-        {
-            foreach (ICaseClauseOperation clause in switchCase.Clauses)
-            {
-                if (clause is IDefaultCaseClauseOperation)
-                {
-                    hasCatchAll = true;
-                    continue;
-                }
-
-                if (clause is ISingleValueCaseClauseOperation single && single.Value.ConstantValue is { HasValue: true, Value: not null })
-                {
-                    covered.Add(single.Value.ConstantValue.Value);
-                }
-                else if (clause is IPatternCaseClauseOperation patternClause && patternClause.Guard is null)
-                {
-                    if (patternClause.Pattern is IDiscardPatternOperation)
-                    {
-                        hasCatchAll = true;
-                    }
-                    else
-                    {
-                        CollectEnumValues(patternClause.Pattern, covered);
-                    }
-                }
-            }
-        }
-
-        if (hasCatchAll && !requireExplicit)
-        {
-            return;
-        }
-
-        ReportMissingEnumMembers(context, targetType, covered, switchStmt.Syntax.GetLocation());
-    }
-
-    private static void AnalyzeClosedHierarchySwitchExpression(
-        OperationAnalysisContext context,
-        ISwitchExpressionOperation switchExpr,
-        INamedTypeSymbol baseType,
-        INamedTypeSymbol? exhaustiveAttr)
-    {
-        bool requireExplicit = exhaustiveAttr is not null && HasAttribute(baseType, exhaustiveAttr);
-        var covered = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
-        bool hasCatchAll = false;
-
-        foreach (ISwitchExpressionArmOperation arm in switchExpr.Arms)
-        {
-            if (arm.Guard is not null)
-            {
-                continue;
-            }
-
-            if (arm.Pattern is IDiscardPatternOperation)
-            {
-                hasCatchAll = true;
-                continue;
-            }
-
-            CollectPatternTypes(arm.Pattern, covered);
-        }
-
-        if (hasCatchAll && !requireExplicit)
-        {
-            return;
-        }
-
-        ReportMissingSubtypes(context, baseType, covered, switchExpr.Syntax.GetLocation());
-    }
-
-    private static void AnalyzeClosedHierarchySwitchStatement(
-        OperationAnalysisContext context,
-        ISwitchOperation switchStmt,
-        INamedTypeSymbol baseType,
-        INamedTypeSymbol? exhaustiveAttr)
-    {
-        bool requireExplicit = exhaustiveAttr is not null && HasAttribute(baseType, exhaustiveAttr);
-        var covered = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
-        bool hasCatchAll = false;
-
-        foreach (ISwitchCaseOperation switchCase in switchStmt.Cases)
-        {
-            foreach (ICaseClauseOperation clause in switchCase.Clauses)
-            {
-                if (clause is IDefaultCaseClauseOperation)
-                {
-                    hasCatchAll = true;
-                    continue;
-                }
-
-                if (clause is IPatternCaseClauseOperation patternClause && patternClause.Guard is null)
-                {
-                    if (patternClause.Pattern is IDiscardPatternOperation)
-                    {
-                        hasCatchAll = true;
-                    }
-                    else
-                    {
-                        CollectPatternTypes(patternClause.Pattern, covered);
-                    }
-                }
-            }
-        }
-
-        if (hasCatchAll && !requireExplicit)
-        {
-            return;
-        }
-
-        ReportMissingSubtypes(context, baseType, covered, switchStmt.Syntax.GetLocation());
-    }
-
-    private static void CollectPatternTypes(IPatternOperation pattern, HashSet<ITypeSymbol> covered)
-    {
-        switch (pattern)
-        {
-            case ITypePatternOperation typePattern:
-                covered.Add(typePattern.MatchedType);
-                break;
-            case IDeclarationPatternOperation declPattern when declPattern.MatchedType is not null:
-                covered.Add(declPattern.MatchedType);
-                break;
-            case IRecursivePatternOperation recPattern when recPattern.MatchedType is not null:
-                covered.Add(recPattern.MatchedType);
-                break;
-            case IBinaryPatternOperation { OperatorKind: BinaryOperatorKind.Or } orPattern:
-                CollectPatternTypes(orPattern.LeftPattern, covered);
-                CollectPatternTypes(orPattern.RightPattern, covered);
-                break;
-        }
-    }
-
-    private static void ReportMissingSubtypes(
-        OperationAnalysisContext context,
-        INamedTypeSymbol baseType,
-        HashSet<ITypeSymbol> covered,
-        Location location)
-    {
-        var derived = new List<INamedTypeSymbol>();
-        CollectDerivedTypes(baseType.ContainingAssembly.GlobalNamespace, baseType, derived);
-        if (derived.Count == 0)
-        {
-            return;
-        }
-
-        var missing = new List<string>();
-        foreach (INamedTypeSymbol sub in derived)
-        {
-            bool handled = false;
-            for (INamedTypeSymbol? cur = sub; cur is not null; cur = cur.BaseType)
-            {
-                if (covered.Contains(cur) || covered.Contains(cur.OriginalDefinition))
-                {
-                    handled = true;
-                    break;
-                }
-            }
-
-            if (!handled)
-            {
-                missing.Add($"'{sub.Name}'");
-            }
-        }
-
-        if (missing.Count > 0)
-        {
-            context.ReportDiagnostic(Diagnostic.Create(
-                ExhaustiveEnumRule,
-                location,
-                baseType.Name,
-                string.Join(", ", missing)));
-        }
-    }
-
-    private static void CollectDerivedTypes(
-        INamespaceOrTypeSymbol container,
-        INamedTypeSymbol baseType,
-        List<INamedTypeSymbol> results)
-    {
-        if (container is INamespaceSymbol ns)
-        {
-            foreach (INamespaceSymbol childNs in ns.GetNamespaceMembers())
-            {
-                CollectDerivedTypes(childNs, baseType, results);
-            }
-
-            foreach (INamedTypeSymbol type in ns.GetTypeMembers())
-            {
-                CollectDerivedTypes(type, baseType, results);
-            }
-        }
-        else if (container is INamedTypeSymbol named)
-        {
-            if (!named.IsAbstract && DerivesFrom(named, baseType))
-            {
-                results.Add(named);
-            }
-
-            foreach (INamedTypeSymbol nested in named.GetTypeMembers())
-            {
-                CollectDerivedTypes(nested, baseType, results);
-            }
-        }
-    }
-
-    private static bool IsClosedHierarchy(
-        INamedTypeSymbol type,
-        INamedTypeSymbol? closedAttr,
-        INamedTypeSymbol? runtimeClosedAttr)
-    {
-        if (!type.IsAbstract)
-        {
-            return false;
-        }
-
-        return (closedAttr is not null && HasAttribute(type, closedAttr))
-            || (runtimeClosedAttr is not null && HasAttribute(type, runtimeClosedAttr));
-    }
-
-    private static bool DerivesFrom(INamedTypeSymbol candidate, INamedTypeSymbol baseType)
-    {
-        for (INamedTypeSymbol? cur = candidate.BaseType; cur is not null; cur = cur.BaseType)
-        {
-            if (SymbolEqualityComparer.Default.Equals(cur.OriginalDefinition, baseType.OriginalDefinition))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static void CollectEnumValues(IPatternOperation pattern, HashSet<object> covered)
-    {
-        switch (pattern)
-        {
-            case IConstantPatternOperation constant when constant.Value.ConstantValue is { HasValue: true, Value: not null }:
-                covered.Add(constant.Value.ConstantValue.Value);
-                break;
-            case IBinaryPatternOperation { OperatorKind: BinaryOperatorKind.Or } orPattern:
-                CollectEnumValues(orPattern.LeftPattern, covered);
-                CollectEnumValues(orPattern.RightPattern, covered);
-                break;
-        }
-    }
-
-    private static void ReportMissingEnumMembers(
-        OperationAnalysisContext context,
-        INamedTypeSymbol enumType,
-        HashSet<object> covered,
-        Location location)
-    {
-        var missing = new List<string>();
-        foreach (ISymbol member in enumType.GetMembers())
-        {
-            if (member is IFieldSymbol field && field.HasConstantValue && field.ConstantValue is not null)
-            {
-                if (!covered.Contains(field.ConstantValue))
-                {
-                    missing.Add($"'{field.Name}'");
-                }
-            }
-        }
-
-        if (missing.Count > 0)
-        {
-            context.ReportDiagnostic(Diagnostic.Create(
-                ExhaustiveEnumRule,
-                location,
-                enumType.Name,
-                string.Join(", ", missing)));
-        }
     }
 
     private static void AnalyzeInvocation(
@@ -610,17 +261,9 @@ public sealed class PedanticAnalyzer : DiagnosticAnalyzer
         }
 
         // FE0409: Sync-over-async blocking invocations inside async methods
-        if (IsInsideAsyncContext(context.Operation, context.ContainingSymbol))
+        if (AsyncPedanticChecker.TryReportSyncOverAsyncInvocation(context, invocation, SyncOverAsyncRule))
         {
-            string? blockingName = GetSyncOverAsyncCallName(method);
-            if (blockingName is not null)
-            {
-                context.ReportDiagnostic(Diagnostic.Create(
-                    SyncOverAsyncRule,
-                    invocation.Syntax.GetLocation(),
-                    blockingName));
-                return;
-            }
+            return;
         }
 
         // FE0403: Capturing lambda in ScopeGuard.Defer(Action)
@@ -657,17 +300,7 @@ public sealed class PedanticAnalyzer : DiagnosticAnalyzer
         INamedTypeSymbol? noThrowAttr,
         INamedTypeSymbol? resultType)
     {
-        if (context.ContainingSymbol is not IMethodSymbol method)
-        {
-            return;
-        }
-
-        bool isNoThrow = noThrowAttr is not null && HasAttribute(method, noThrowAttr);
-        bool returnsResult = resultType is not null &&
-            method.ReturnType is INamedTypeSymbol ret &&
-            SymbolEqualityComparer.Default.Equals(ret.OriginalDefinition, resultType);
-
-        if (!isNoThrow && !returnsResult)
+        if (!PedanticSymbolHelpers.IsInNoThrowOrResultMethod(context.ContainingSymbol, noThrowAttr, resultType))
         {
             return;
         }
@@ -675,7 +308,7 @@ public sealed class PedanticAnalyzer : DiagnosticAnalyzer
         context.ReportDiagnostic(Diagnostic.Create(
             ThrowInResultOrNoThrowRule,
             context.Operation.Syntax.GetLocation(),
-            $"{method.Name}()"));
+            $"{context.ContainingSymbol.Name}()"));
     }
 
     private static void AnalyzeDefaultOrCreation(
@@ -684,7 +317,6 @@ public sealed class PedanticAnalyzer : DiagnosticAnalyzer
         INamedTypeSymbol? unionAttr,
         INamedTypeSymbol? noDefaultAttr)
     {
-        // Ignore compiler-synthesized default expressions (e.g., optional parameter defaults or generated code)
         if (context.Operation.IsImplicit)
         {
             return;
@@ -705,8 +337,8 @@ public sealed class PedanticAnalyzer : DiagnosticAnalyzer
 
         bool isResult = resultType is not null &&
             SymbolEqualityComparer.Default.Equals(namedType.OriginalDefinition, resultType);
-        bool isUnion = unionAttr is not null && HasAttribute(namedType, unionAttr);
-        bool isNoDefault = noDefaultAttr is not null && HasAttribute(namedType, noDefaultAttr);
+        bool isUnion = unionAttr is not null && PedanticSymbolHelpers.HasAttribute(namedType, unionAttr);
+        bool isNoDefault = noDefaultAttr is not null && PedanticSymbolHelpers.HasAttribute(namedType, noDefaultAttr);
 
         if (!isResult && !isUnion && !isNoDefault)
         {
@@ -752,155 +384,5 @@ public sealed class PedanticAnalyzer : DiagnosticAnalyzer
             NullForgivingOperatorRule,
             context.Node.GetLocation(),
             context.Node.ToString()));
-    }
-
-    private static void AnalyzeAsyncVoidMethod(SymbolAnalysisContext context)
-    {
-        var method = (IMethodSymbol)context.Symbol;
-        if (!method.IsAsync || !method.ReturnsVoid || method.IsImplicitlyDeclared)
-        {
-            return;
-        }
-
-        Location loc = method.Locations.Length > 0 ? method.Locations[0] : Location.None;
-        context.ReportDiagnostic(Diagnostic.Create(
-            AsyncVoidRule,
-            loc,
-            $"method '{method.Name}()'"));
-    }
-
-    private static void AnalyzeAsyncVoidLambda(OperationAnalysisContext context)
-    {
-        var lambda = (IAnonymousFunctionOperation)context.Operation;
-        if (lambda.Symbol.IsAsync && lambda.Symbol.ReturnsVoid)
-        {
-            context.ReportDiagnostic(Diagnostic.Create(
-                AsyncVoidRule,
-                lambda.Syntax.GetLocation(),
-                "lambda"));
-        }
-    }
-
-    private static void AnalyzeUnawaitedTask(OperationAnalysisContext context)
-    {
-        var statement = (IExpressionStatementOperation)context.Operation;
-        IOperation expr = statement.Operation;
-        if (expr is IAssignmentOperation)
-        {
-            return;
-        }
-
-        while (expr is IConversionOperation conv)
-        {
-            expr = conv.Operand;
-        }
-
-        if (expr.Type is not INamedTypeSymbol namedType || !IsTaskLike(namedType))
-        {
-            return;
-        }
-
-        string exprName = expr is IInvocationOperation inv
-            ? $"{inv.TargetMethod.Name}()"
-            : expr.Syntax.ToString();
-
-        context.ReportDiagnostic(Diagnostic.Create(
-            UnawaitedTaskRule,
-            statement.Syntax.GetLocation(),
-            namedType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat),
-            exprName));
-    }
-
-    private static void AnalyzeSyncOverAsyncProperty(OperationAnalysisContext context)
-    {
-        var propRef = (IPropertyReferenceOperation)context.Operation;
-        if (propRef.Property.Name != "Result")
-        {
-            return;
-        }
-
-        if (!IsInsideAsyncContext(context.Operation, context.ContainingSymbol))
-        {
-            return;
-        }
-
-        if (propRef.Property.ContainingType is INamedTypeSymbol containing && IsTaskLike(containing))
-        {
-            context.ReportDiagnostic(Diagnostic.Create(
-                SyncOverAsyncRule,
-                propRef.Syntax.GetLocation(),
-                $"{containing.Name}.Result"));
-        }
-    }
-
-    private static bool IsInsideAsyncContext(IOperation operation, ISymbol containingSymbol)
-    {
-        for (IOperation? current = operation.Parent; current is not null; current = current.Parent)
-        {
-            if (current is IAnonymousFunctionOperation anon)
-            {
-                return anon.Symbol.IsAsync;
-            }
-
-            if (current is ILocalFunctionOperation localFn)
-            {
-                return localFn.Symbol.IsAsync;
-            }
-        }
-
-        return containingSymbol is IMethodSymbol method && method.IsAsync;
-    }
-
-    private static string? GetSyncOverAsyncCallName(IMethodSymbol method)
-    {
-        string? containing = method.ContainingType?.OriginalDefinition?.ToDisplayString();
-        if (containing is null)
-        {
-            return null;
-        }
-
-        if (containing is "System.Threading.Tasks.Task" or "System.Threading.Tasks.Task<TResult>"
-            && method.Name is "Wait" or "WaitAll" or "WaitAny")
-        {
-            return $"Task.{method.Name}()";
-        }
-
-        if (method.Name == "GetResult"
-            && (containing.StartsWith("System.Runtime.CompilerServices.TaskAwaiter", StringComparison.Ordinal)
-                || containing.StartsWith("System.Runtime.CompilerServices.ConfiguredTaskAwaitable", StringComparison.Ordinal)
-                || containing.StartsWith("System.Runtime.CompilerServices.ValueTaskAwaiter", StringComparison.Ordinal)
-                || containing.StartsWith("System.Runtime.CompilerServices.ConfiguredValueTaskAwaitable", StringComparison.Ordinal)))
-        {
-            return "GetAwaiter().GetResult()";
-        }
-
-        if (containing == "System.Threading.Thread" && method.Name == "Sleep")
-        {
-            return "Thread.Sleep()";
-        }
-
-        return null;
-    }
-
-    private static bool IsTaskLike(INamedTypeSymbol type)
-    {
-        string orig = type.OriginalDefinition.ToDisplayString();
-        return orig is "System.Threading.Tasks.Task"
-            or "System.Threading.Tasks.Task<TResult>"
-            or "System.Threading.Tasks.ValueTask"
-            or "System.Threading.Tasks.ValueTask<TResult>";
-    }
-
-    private static bool HasAttribute(ISymbol symbol, INamedTypeSymbol attributeSymbol)
-    {
-        foreach (AttributeData attr in symbol.GetAttributes())
-        {
-            if (SymbolEqualityComparer.Default.Equals(attr.AttributeClass, attributeSymbol))
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 }
