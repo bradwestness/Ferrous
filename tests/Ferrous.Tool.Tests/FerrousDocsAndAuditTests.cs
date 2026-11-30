@@ -373,7 +373,9 @@ public sealed class FerrousDocsAndAuditTests
             Assert.Contains("Parameters", clockHtml, StringComparison.Ordinal);
             Assert.Contains("Returns:", clockHtml, StringComparison.Ordinal);
             Assert.Contains("Remarks:", clockHtml, StringComparison.Ordinal);
-            Assert.Contains("clock.Tick(1);", clockHtml, StringComparison.Ordinal);
+            Assert.Contains("tok-kw", clockHtml, StringComparison.Ordinal);
+            Assert.Contains("tok-num", clockHtml, StringComparison.Ordinal);
+            Assert.Contains("Tick", clockHtml, StringComparison.Ordinal);
 
             string boxHtml = File.ReadAllText(Path.Combine(outDir, "Box_T_.html"));
             Assert.Contains("Type Parameters", boxHtml, StringComparison.Ordinal);

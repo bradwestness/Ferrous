@@ -114,7 +114,7 @@ internal static class ApiDocRenderer
             .Append(Enc(string.IsNullOrEmpty(type.Namespace) ? "(global)" : type.Namespace)).AppendLine("</p>");
         body.Append("<h1><span class=\"kind\">").Append(Enc(type.Kind)).Append("</span> ")
             .Append(Enc(type.Name)).Append(RenderBadges(type.Badges)).AppendLine("</h1>");
-        body.Append("<pre class=\"decl-sig\"><code>").Append(Enc(type.DeclarationSignature)).AppendLine("</code></pre>");
+        body.Append("<pre class=\"decl-sig\"><code>").Append(CSharpSyntaxHighlighter.Highlight(type.DeclarationSignature)).AppendLine("</code></pre>");
 
         RenderXmlDocDetails(body, type.XmlDoc, isTypeLevel: true);
 
@@ -148,7 +148,7 @@ internal static class ApiDocRenderer
         foreach (ApiMemberDoc v in variants)
         {
             body.Append("<tr><td><code>").Append(Enc(v.Name)).Append("</code></td><td><code>")
-                .Append(Enc(v.Signature)).Append("</code></td><td>").Append(v.XmlDoc.SummaryHtml).AppendLine("</td></tr>");
+                .Append(CSharpSyntaxHighlighter.Highlight(v.Signature)).Append("</code></td><td>").Append(v.XmlDoc.SummaryHtml).AppendLine("</td></tr>");
         }
 
         body.AppendLine("</tbody></table></div></section>");
@@ -184,7 +184,7 @@ internal static class ApiDocRenderer
             {
                 body.Append("<article class=\"member-item\" id=\"").Append(Enc(m.Name)).AppendLine("\">");
                 body.Append("<div class=\"member-head\"><pre class=\"member-sig\"><code>")
-                    .Append(Enc(m.Signature)).Append("</code></pre>").Append(RenderBadges(m.Badges)).AppendLine("</div>");
+                    .Append(CSharpSyntaxHighlighter.Highlight(m.Signature)).Append("</code></pre>").Append(RenderBadges(m.Badges)).AppendLine("</div>");
                 RenderXmlDocDetails(body, m.XmlDoc, isTypeLevel: false);
                 body.AppendLine("</article>");
             }
@@ -223,7 +223,9 @@ internal static class ApiDocRenderer
 
         foreach (string example in doc.Examples)
         {
-            body.AppendLine("<div class=\"doc-example\"><div class=\"doc-label\">Example</div><pre><code>" + Enc(example) + "</code></pre></div>");
+            body.Append("<div class=\"doc-example\"><div class=\"doc-label\">Example</div><pre><code>")
+                .Append(CSharpSyntaxHighlighter.Highlight(example))
+                .AppendLine("</code></pre></div>");
         }
     }
 

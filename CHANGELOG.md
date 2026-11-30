@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.4] - 2026-11-30
+
+### Added
+- `Ferrous.Tool` (`dotnet fe doc`): added zero-JS, Roslyn-powered build-time C# syntax highlighting (`SyntaxFactory.ParseTokens`) with GitHub Dark and GitHub Light token themes across type declarations, union variants, member signatures, and `<example><code>` blocks.
+
 ## [1.7.3] - 2026-11-30
 
 ### Changed

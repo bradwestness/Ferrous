@@ -54,6 +54,12 @@ internal static class ApiDocAssets
           --backdrop: rgba(0, 0, 0, 0.55);
           --scroll-thumb: #30363d;
           --scroll-thumb-hover: #484f58;
+          --tok-kw: #ff7b72;
+          --tok-type: #79c0ff;
+          --tok-str: #a5d6ff;
+          --tok-num: #79c0ff;
+          --tok-cmt: #8b949e;
+          --tok-punc: #c9d1d9;
           --topbar-h: 54px;
         }
         [data-theme="light"] {
@@ -68,6 +74,12 @@ internal static class ApiDocAssets
           --backdrop: rgba(0, 0, 0, 0.35);
           --scroll-thumb: #c8d1da;
           --scroll-thumb-hover: #9aa4b0;
+          --tok-kw: #cf222e;
+          --tok-type: #0550ae;
+          --tok-str: #0a3069;
+          --tok-num: #0550ae;
+          --tok-cmt: #6e7781;
+          --tok-punc: #24292f;
         }
         @media (prefers-color-scheme: light) {
           :root:not([data-theme]) {
@@ -82,6 +94,12 @@ internal static class ApiDocAssets
             --backdrop: rgba(0, 0, 0, 0.35);
             --scroll-thumb: #c8d1da;
             --scroll-thumb-hover: #9aa4b0;
+            --tok-kw: #cf222e;
+            --tok-type: #0550ae;
+            --tok-str: #0a3069;
+            --tok-num: #0550ae;
+            --tok-cmt: #6e7781;
+            --tok-punc: #24292f;
           }
         }
         * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; }
@@ -151,6 +169,12 @@ internal static class ApiDocAssets
         @media (prefers-color-scheme: light) { :root:not([data-theme]) .exc-tag { color: #b91c1c; } }
         .doc-remarks { margin: 0.6rem 0; padding: 0.55rem 0.8rem; border-left: 3px solid var(--accent); background: var(--bg); border-radius: 0 6px 6px 0; font-size: 0.92rem; }
         .doc-example pre { margin: 0.25rem 0 0; padding: 0.65rem 0.85rem; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); overflow-x: auto; font-size: 0.86rem; }
+        .tok-kw { color: var(--tok-kw); font-weight: 500; }
+        .tok-type { color: var(--tok-type); }
+        .tok-str { color: var(--tok-str); }
+        .tok-num { color: var(--tok-num); }
+        .tok-cmt { color: var(--tok-cmt); font-style: italic; }
+        .tok-punc { color: var(--tok-punc); }
         .doc-footer { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid var(--border); color: var(--muted); font-size: 0.82rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
         .doc-footer a { color: var(--muted); text-decoration: underline; text-underline-offset: 2px; }
         .doc-footer a:hover { color: var(--accent); }
