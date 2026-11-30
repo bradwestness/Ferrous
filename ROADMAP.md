@@ -15,18 +15,18 @@
 - **`anyhow`-Style Error Context & `[Instrument]` Spans (High Value / Medium Effort):**
   - `.WithContext("...")` / `ErrorChain` on `Result<T, TError>` for structured error propagation, plus a zero-allocation `[Instrument]` source generator emitting `System.Diagnostics.Activity` spans automatically (like Rust's `#[tracing::instrument]`).
 
-## Next (2.2 — Web/Data Ecosystem, Property Testing & Course)
+## Next (2.2 — Web/Data Ecosystem & Property Testing)
 
 - **ASP.NET Core & EF Core Integrations (High Value / Medium Effort):**
   - `Ferrous.AspNetCore`: first-class `Result<T, TError>` → `IResult` / `ProblemDetails` endpoint filters and `[Newtype]` route/query model binding.
   - `Ferrous.EntityFrameworkCore`: auto-generated `ValueConverter`s for `[Newtype]`, `NonZero<T>`, and `NonEmptyString`, plus `Result`-returning query helpers (`FirstOrErrAsync`, `SingleOrErrAsync`).
 - **Property-Based Testing in `Ferrous.Testing` (Medium–High Value / Medium Effort):**
   - Zero-dependency `proptest`-style `PropAssert.ForAll(...)` with shrinking and built-in generators for `[DiscriminatedUnion]`, `[Newtype]`, `NonZero<T>`, and `NonEmptyString`.
+
+## Later (Long-Horizon Platform, Course & Migration Tooling)
+
 - **"Ferrous Music Store" Hands-On Course & Companion Repo (High Value / High Effort):**
   - Dedicated `FerrousMusicStore` repository porting the classic MVC Music Store sample app to Ferrous chapter by chapter (tagged per lesson from vanilla C# through `[Newtype]`, `Result`/`Option`, `[DiscriminatedUnion]`, `[Typestate]`, `Mutex<T>`/`TaskScope`/`ScopeGuard`, `Ferrous.AspNetCore`/`Ferrous.EntityFrameworkCore`, and `<FerrousPedantic>true</FerrousPedantic>`), paired with a multi-part blog series and linked from the Ferrous README/Wiki.
-
-## Later (Long-Horizon Platform & Migration Tooling)
-
 - **Next-Gen C# / .NET Native Light-Up (Strategic / Ongoing):**
   - Track evolving `.NET 12` / C# 16+ `csharplang` proposals—non-defaultable value types (`#146` ↔ `[NoDefault]`), roles & extension members (`#5485`/`#5496` ↔ `[Newtype]`), inline struct union refinements, and memory/`unsafe` safety models—so `Ferrous` continues polyfilling on LTS releases and lighting up natively on newer SDKs.
 - **IDE Migration Assistant (Medium Value / High Effort):**
