@@ -17,7 +17,7 @@ Guidance for AI coding agents working in the **Ferrous** repository.
 
 ## Repository Invariants
 
-1. **Multi-targeting:** Runtime libraries target `net10.0;net11.0` (`Ferrous.Core` also targets `netstandard2.0`). Roslyn analyzers/generators target `netstandard2.0`.
+1. **Multi-targeting:** Runtime libraries target `net10.0;net11.0` (`Ferrous.Core` also targets `netstandard2.0`). Roslyn analyzers/generators target `netstandard2.0`. All `net11.0` targets compile with .NET 11 runtime async enabled (`<Features>runtime-async=on</Features>` via root `Directory.Build.targets`).
 2. **Strict build settings:** `TreatWarningsAsErrors=true`, `AnalysisLevel=latest-recommended`, `EnforceCodeStyleInBuild=true`, `GenerateDocumentationFile=true`, NativeAOT/trimming analyzers (`IsAotCompatible`, `IsTrimmable` on non-`netstandard2.0` TFMs), and Central Package Management (`Directory.Packages.props`).
 3. **Formatting:** Enforced in CI via `dotnet format --verify-no-changes --no-restore` and `.editorconfig` (`IDE0055`, `IDE2000`–`IDE2006`).
 4. **Coverage floor:** CI enforces >= 90.0% line coverage per package.

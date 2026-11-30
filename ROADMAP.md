@@ -7,7 +7,7 @@
 ## Now (1.3 — Fearless Concurrency, Async & Linear Safety)
 
 - **Data-Owning `Mutex<T>`, `Send`/`Sync` & Global State Checks (`Ferrous.Concurrency`):**
-  - `Mutex<T>` (backed by `System.Threading.Lock`) + stack-allocated `ref struct MutexGuard<T>` so protected state can only be accessed while holding the lock.
+  - `Mutex<T>` (backed by `System.Threading.Lock`) + stack-allocated `ref struct MutexGuard<T>` so protected state can only be accessed while holding the lock, plus `AsyncMutex<T>` (`ValueTask`-based async locking compiled with `.NET 11` `runtime-async=on`).
   - `[ThreadConfined]` (`!Send`) analyzer (`FE0500`) flagging captures of thread-unsafe types (such as `DbContext`, `List<T>`, `Dictionary<K, V>`, or `[ThreadConfined]` types) across `Task.Run`, `Parallel.ForEach`, or `ThreadPool.QueueUserWorkItem`.
   - Mutable global state analyzer (`FE0501`) flagging non-`readonly` `static` fields and `static readonly` mutable collections (`List<T>`, `Dictionary<K, V>`, `HashSet<T>`, arrays) unless synchronized (`Mutex<T>`, `Concurrent*`, `Immutable*`, `Frozen*`, or `[ThreadStatic]`).
 - **Borrowing, Exclusivity & Escape Lints (`[Borrow]` / `[BorrowMut]` — `FE0202`/`FE0203` in `Ferrous.Ownership`):**
