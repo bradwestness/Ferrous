@@ -124,6 +124,33 @@ public sealed partial class OrderService
 }
 ```
 
+### Compile-Time Typestate Builders (`[TypedBuilder]`, `FE0102`)
+
+Inspired by Rust's `bon` / `typed-builder`, `[TypedBuilder]` generates a zero-allocation `readonly struct` stage chain so `Build()` is literally uncallable until every required constructor parameter or `required` property has been set:
+
+```csharp
+[TypedBuilder]
+public partial record HttpRequestConfig(string Url, int TimeoutMs, bool Retry = true);
+
+// Compile-time enforced: omitting WithUrl or WithTimeoutMs fails with CS1061!
+HttpRequestConfig config = HttpRequestConfig.CreateBuilder()
+    .WithUrl("https://ferrous.westness.cc")
+    .WithTimeoutMs(5000)
+    .WithRetry(false)
+    .Build();
+```
+
+### Zero-Allocation Enum `TryFrom` (`[TryFromEnum]`, `FE0103`)
+
+An idiomatic, zero-boxing companion to `FE0429` (unchecked enum casts). Generates `<EnumName>TryFrom.IsDefined(...)`, `bool TryFrom(TUnderlying, out TEnum)`, and `Result<TEnum, TUnderlying> TryFrom(TUnderlying)` (when `Ferrous.Results` is referenced):
+
+```csharp
+[TryFromEnum]
+public enum OrderStatus : byte { Pending = 0, Paid = 1, Shipped = 2 }
+
+Result<OrderStatus, byte> parsed = OrderStatusTryFrom.TryFrom(rawByte);
+```
+
 ---
 
 ## Benefits Over Vanilla .NET

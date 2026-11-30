@@ -21,7 +21,7 @@ This glossary translates every Rust-inspired term used in Ferrous into plain C#/
 | Forgetting `lock (_gate)` or capturing a `DbContext`/`List<T>` in `Task.Run` | **Data-Owning `Mutex<T>` & `Send`** | `Mutex<T>`, `AsyncMutex<T>`, `[ThreadConfined]` (`FE0500`–`FE0508`) |
 | Background `Task.Run` outliving a request or leaking unobserved exceptions | **Structured Concurrency** | `TaskScope` (`FE0503`) |
 | `default(MyStruct)` creating a broken, uninitialized value | **Non-Defaultable Types** | `[NoDefault]` (`FE0404`) |
-| Subtle performance/correctness footguns (boxing, defensive copies, float `==`) | **Clippy** (Rust's linter) | `Ferrous.Pedantic` (`FE0400`–`FE0442`) |
+| Subtle performance/correctness footguns (boxing, defensive copies, format/time/AOT JSON) | **Clippy** (Rust's linter) | `Ferrous.Pedantic` (`FE0400`–`FE0446`) |
 
 ---
 
@@ -127,6 +127,6 @@ Every C# `struct` has an implicit zero-initialized `default(T)` state, even when
 
 ### Clippy & Pedantic Lints (`Ferrous.Pedantic`)
 
-**Clippy** is Rust's official static linter for catching subtle bugs, panics, and hidden allocations. `Ferrous.Pedantic` brings 43 Clippy-inspired Roslyn rules (`FE0400`–`FE0442`) to C#—covering exhaustive switches, panic-free `[NoThrow]` methods, allocation-free `[NoAlloc]` hot paths, `Span`/`Memory`/`ArrayPool`/`NativeMemory`/`GCHandle`/`[InlineArray]` memory safety, defensive struct copies, division-by-zero, mutable hash keys, unchecked indexing/casts, and `IDisposable`/`IAsyncDisposable` leaks—plus `<FerrousPedantic>true</FerrousPedantic>` to treat them all as build errors.
+**Clippy** is Rust's official static linter for catching subtle bugs, panics, and hidden allocations. `Ferrous.Pedantic` brings 47 Clippy-inspired Roslyn rules (`FE0400`–`FE0446`) to C#—covering exhaustive switches, panic-free `[NoThrow]` methods, allocation-free `[NoAlloc]` hot paths, `Span`/`Memory`/`ArrayPool`/`NativeMemory`/`GCHandle`/`[InlineArray]` memory safety, format-string arity, culture invariance, `TimeProvider` discipline, NativeAOT JSON serialization, defensive struct copies, division-by-zero, mutable hash keys, unchecked indexing/casts, and cross-method `IDisposable`/`IAsyncDisposable` leaks—plus `<FerrousPedantic>true</FerrousPedantic>` to treat them all as build errors.
 
 *Read more: [[Pedantic Analyzers|Pedantic-Analyzers]]*

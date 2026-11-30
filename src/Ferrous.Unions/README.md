@@ -1,6 +1,6 @@
 # Ferrous.Unions
 
-Incremental Roslyn source generator (`IIncrementalGenerator`) for zero-boxing discriminated unions in .NET—with exhaustive `Match`, `TryGet*`, structural equality, duplicate payload type support, and automatic **`.NET 11` / C# 15 `[Union]` light-up** for native exhaustive `switch` expressions.
+Incremental Roslyn source generators (`IIncrementalGenerator`) for zero-boxing `[DiscriminatedUnion]` structs/records (with exhaustive `Match`, `TryGet*`, structural equality, JSON converters, and automatic **`.NET 11` / C# 15 `[Union]` light-up**), validated `[Newtype]` wrappers (`FE0101`), compile-time `[TypedBuilder]` typestate builders (`FE0102`), zero-allocation `[TryFromEnum]` converters (`FE0103`), and `[Instrument]` `ActivitySource` spans.
 
 ## Installation
 

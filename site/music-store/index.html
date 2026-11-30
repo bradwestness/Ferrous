@@ -489,12 +489,12 @@ CompileAssert.Fails(badCode,
             <tr>
               <td>Empty titles / zero quantities / invalid emails</td>
               <td><code>NonEmptyString</code>, <code>NonZero&lt;int&gt;</code>, validated <code>CustomerEmail</code></td>
-              <td><code>FE0405</code> (<code>[NoDefault]</code>) + smart constructors</td>
+              <td><code>FE0404</code> (<code>[NoDefault]</code>) + smart constructors + <code>[TypedBuilder]</code></td>
             </tr>
             <tr>
               <td>Hidden exceptions &amp; silent <code>null</code>s</td>
               <td><code>Result&lt;Order, StoreError&gt;</code>, <code>Option&lt;Album&gt;</code>, <code>[DiscriminatedUnion]</code></td>
-              <td>Exhaustive <code>Match</code> + <code>FE0001</code> (<code>[MustUse]</code>)</td>
+              <td>Exhaustive <code>Match</code> + <code>FE0001</code> (<code>[MustUse]</code>) + <code>[TryFromEnum]</code></td>
             </tr>
             <tr>
               <td>Double-charge / skipped reservation / leaked state</td>
@@ -502,9 +502,14 @@ CompileAssert.Fails(badCode,
               <td><code>FE0200</code> + <code>FE0300</code>–<code>FE0303</code> + Mermaid docs</td>
             </tr>
             <tr>
-              <td>Unlocked shared state / detached tasks</td>
+              <td>Unlocked shared state / detached tasks / deadlocks</td>
               <td><code>Mutex&lt;T&gt;</code>, <code>TaskScope</code>, <code>ScopeGuard.Defer</code></td>
-              <td><code>FE0501</code>–<code>FE0503</code> + <code>FE0408</code> + <code>FE0419</code></td>
+              <td><code>FE0500</code>–<code>FE0508</code> (cross-method) + <code>FE0408</code> + <code>FE0419</code></td>
+            </tr>
+            <tr>
+              <td>Format mismatches / culture bugs / clock / reflection JSON</td>
+              <td><code>CultureInfo.InvariantCulture</code>, <code>TimeProvider</code>, <code>JsonTypeInfo&lt;T&gt;</code></td>
+              <td><code>FE0443</code>–<code>FE0446</code> (NativeAOT &amp; determinism)</td>
             </tr>
           </tbody>
         </table>
@@ -546,8 +551,11 @@ dotnet fe graph ./src/MusicStore.Domain/CheckoutProtocol.cs --format mermaid
 # 3. Inspect generated [DiscriminatedUnion] and [Newtype] C# (like cargo expand)
 dotnet fe expand ./src/MusicStore.Domain/StoreError.cs
 
-# 4. Audit build hygiene, pinned packages, SPDX licenses, lockfiles, NativeAOT &amp; CVEs
-dotnet fe audit . --packages --allow-licenses MIT --lockfile --semver --aot --cve --suppressions
+# 4. Bootstrap strict .editorconfig + Directory.Build.props (TreatWarningsAsErrors=true)
+dotnet fe init --strict
+
+# 5. Audit build hygiene, pinned packages, SPDX licenses, lockfiles, NativeAOT, CVEs &amp; suppressions
+dotnet fe audit . --packages --allow-licenses MIT --lockfile --semver --aot --cve --suppressions --format json
 
 # 5. Scan legacy C# for migration opportunities &amp; apply safe mechanical upgrades
 dotnet fe migrate ./src --report
