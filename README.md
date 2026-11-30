@@ -5,7 +5,7 @@
 # Ferrous
 
 [![CI](https://github.com/bradwestness/Ferrous/actions/workflows/ci.yml/badge.svg)](https://github.com/bradwestness/Ferrous/actions/workflows/ci.yml)
-[![API Docs](https://github.com/bradwestness/Ferrous/actions/workflows/publish-docs.yml/badge.svg)](https://bradwestness.github.io/Ferrous/)
+[![API Docs](https://github.com/bradwestness/Ferrous/actions/workflows/publish-docs.yml/badge.svg)](https://brad.westness.cc/Ferrous/)
 [![NuGet](https://img.shields.io/nuget/v/Ferrous.svg)](https://www.nuget.org/packages/Ferrous/)
 [![.NET 10 / 11](https://img.shields.io/badge/.NET-10.0%20%7C%2011.0-512BD4)](https://dotnet.microsoft.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/bradwestness/Ferrous/blob/main/LICENSE)
@@ -164,4 +164,4 @@ dotnet build -c Release
 dotnet test -c Release
 ```
 
-See [ROADMAP.md](https://github.com/bradwestness/Ferrous/blob/main/ROADMAP.md) for what's next, [CHANGELOG.md](https://github.com/bradwestness/Ferrous/blob/main/CHANGELOG.md) for release notes, the [API Reference](https://bradwestness.github.io/Ferrous/) (built with `dotnet fe doc`), and the [Wiki](https://github.com/bradwestness/Ferrous/wiki) for detailed guides.
+See [ROADMAP.md](https://github.com/bradwestness/Ferrous/blob/main/ROADMAP.md) for what's next, [CHANGELOG.md](https://github.com/bradwestness/Ferrous/blob/main/CHANGELOG.md) for release notes, the [API Reference](https://brad.westness.cc/Ferrous/) (built with `dotnet fe doc`), and the [Wiki](https://github.com/bradwestness/Ferrous/wiki) for detailed guides.
