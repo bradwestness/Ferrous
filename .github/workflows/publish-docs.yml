@@ -31,6 +31,7 @@ jobs:
         with:
           repository: bradwestness/FerrousMusicStore
           path: music-store-src
+          fetch-depth: 0
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v6
@@ -48,6 +49,8 @@ jobs:
         run: |
           mkdir -p ./site-dist/assets ./site-dist/music-store/assets
           cp -r ./site/* ./site-dist/
+          rm -f ./site-dist/music-store/inject-diffs.py
+          python3 ./site/music-store/inject-diffs.py ./music-store-src ./site-dist/music-store/index.html
           cp ./assets/logo.png ./assets/icon.png ./site-dist/assets/
           cp ./music-store-src/assets/logo.png ./music-store-src/assets/icon.png ./site-dist/music-store/assets/
           echo "ferrous.westness.cc" > ./site-dist/CNAME
