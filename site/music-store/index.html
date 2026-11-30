@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ferrous Music Store — 6-Lesson Case Study</title>
+  <meta name="description" content="Porting the classic .NET Music Store web app from vanilla C# to Rust-grade compile-time safety with Ferrous." />
+  <link rel="icon" href="../assets/icon.png" type="image/png" />
+  <link rel="stylesheet" href="../styles.css" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("theme");
+        if (saved === "light" || saved === "dark") {
+          document.documentElement.setAttribute("data-theme", saved);
+        }
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="../">
+        <img src="../assets/icon.png" alt="Ferrous" width="28" height="28" />
+        <span>Ferrous</span>
+      </a>
+      <nav class="nav">
+        <a href="../api/">API Docs</a>
+        <a href="./">Music Store</a>
+        <a href="https://github.com/bradwestness/Ferrous/wiki">Wiki</a>
+        <a href="https://github.com/bradwestness/FerrousMusicStore">Repo</a>
+        <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Toggle color theme" title="Toggle color theme">
+          <span class="icon-sun" aria-hidden="true">&#9728;</span>
+          <span class="icon-moon" aria-hidden="true">&#9790;</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container hero-inner">
+        <h1>Ferrous Music Store Case Study</h1>
+        <p class="subtitle">
+          A real-world, 6-lesson port of the classic <strong>.NET Music Store</strong> web application
+          (ASP.NET Core Minimal APIs + EF Core SQLite + OpenAPI) from vanilla C# to full
+          <strong>Ferrous</strong> compile-time safety—complete with tagged git checkpoints and a live
+          <code>dotnet fe doc</code> API site showcasing <code>[DiscriminatedUnion]</code> tables,
+          <code>[Newtype]</code> cards, and embedded Mermaid <code>[Typestate]</code> diagrams.
+        </p>
+
+        <div class="install-box">
+          <code>git clone https://github.com/bradwestness/FerrousMusicStore.git</code>
+        </div>
+
+        <div class="cta-row">
+          <a class="btn btn-primary" href="api/">Browse Music Store API Docs &rarr;</a>
+          <a class="btn btn-secondary" href="https://github.com/bradwestness/FerrousMusicStore">View Companion Repo</a>
+          <a class="btn btn-secondary" href="../">Back to Ferrous</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <h2>6-Lesson Progression</h2>
+        <div class="grid">
+          <article class="card">
+            <h3>Lesson 1 — Vanilla C# Baseline</h3>
+            <p>
+              <code>git checkout lesson-01-vanilla</code><br />
+              Raw <code>int</code> IDs, <code>string</code> emails, <code>null</code> returns,
+              throwing checkout, raw <code>lock (_gate)</code>, and a mutable <code>OrderStatus</code> enum.
+            </p>
+          </article>
+
+          <article class="card">
+            <h3>Lesson 2 — Eliminating Primitive Obsession</h3>
+            <p>
+              <code>git checkout lesson-02-newtypes</code><br />
+              <code>[Newtype]</code> (<code>AlbumId</code>, <code>OrderId</code>, validated <code>CustomerEmail</code>),
+              <code>NonEmptyString</code>, <code>NonZero&lt;int&gt;</code>, and zero-boilerplate EF Core
+              <code>UseFerrousNewtypes&lt;AlbumId&gt;()</code>.
+            </p>
+          </article>
+
+          <article class="card">
+            <h3>Lesson 3 — Typed Errors &amp; Exhaustive Unions</h3>
+            <p>
+              <code>git checkout lesson-03-results-unions</code><br />
+              Zero-boxing <code>[DiscriminatedUnion]</code> <code>StoreError</code> with
+              <code>[ErrorMessage]</code> templates, <code>Result&lt;Order, StoreError&gt;</code>,
+              <code>Option&lt;Album&gt;</code>, and <code>FirstOrOptionAsync</code> / <code>FirstOrErrAsync</code>.
+            </p>
+          </article>
+
+          <article class="card">
+            <h3>Lesson 4 — Linear Typestate Checkout</h3>
+            <p>
+              <code>git checkout lesson-04-typestate-checkout</code><br />
+              <code>DraftCart</code> &rarr; <code>ReservedOrder</code> &rarr; <code>PaidOrder</code> /
+              <code>CancelledOrder</code> enforced at compile time (<code>FE0200</code>, <code>FE0300</code>–<code>FE0303</code>)
+              with an auto-generated Mermaid state diagram in the <a href="api/">API docs</a>.
+            </p>
+          </article>
+
+          <article class="card">
+            <h3>Lesson 5 — Fearless Concurrency &amp; Pedantic</h3>
+            <p>
+              <code>git checkout lesson-05-concurrency-pedantic</code><br />
+              Data-owning <code>Mutex&lt;Dictionary&lt;AlbumId, int&gt;&gt;</code>, structured
+              <code>TaskScope</code> catalog fan-out, <code>ScopeGuard.Defer</code> rollback,
+              <code>[Instrument]</code> Activity spans, and <code>&lt;FerrousPedantic&gt;true&lt;/FerrousPedantic&gt;</code>.
+            </p>
+          </article>
+
+          <article class="card">
+            <h3>Lesson 6 — Minimal APIs, OpenAPI &amp; Testing</h3>
+            <p>
+              <code>git checkout lesson-06-web-data-testing</code><br />
+              <code>.WithFerrousResults()</code>, <code>.AddFerrousOpenApi()</code>, end-to-end
+              <code>TestServer</code> HTTP tests, <code>CompileAssert.Fails</code> negative tests,
+              and <code>PropAssert.ForAll</code> / <code>ForAllAsync</code> property tests.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>MIT Licensed &middot; Built for .NET 10 &amp; .NET 11 &middot; by <a href="https://brad.westness.cc">Brad Westness</a></span>
+      <span>
+        <a href="../">Ferrous Home</a> &middot;
+        <a href="api/">Music Store API Docs</a> &middot;
+        <a href="https://github.com/bradwestness/FerrousMusicStore">GitHub</a>
+      </span>
+    </div>
+  </footer>
+  <script>
+    (function () {
+      var THEME_KEY = "theme";
+      var root = document.documentElement;
+      var btn = document.getElementById("theme-toggle");
+      var mq = window.matchMedia("(prefers-color-scheme: light)");
+      var getSystem = function () { return mq.matches ? "light" : "dark"; };
+      var getEffective = function () { return root.getAttribute("data-theme") || getSystem(); };
+      var save = function (v) {
+        try {
+          if (v) localStorage.setItem(THEME_KEY, v);
+          else localStorage.removeItem(THEME_KEY);
+        } catch (e) {}
+      };
+      if (btn) {
+        btn.addEventListener("click", function () {
+          var target = getEffective() === "dark" ? "light" : "dark";
+          if (target === getSystem()) {
+            root.removeAttribute("data-theme");
+            save(null);
+          } else {
+            root.setAttribute("data-theme", target);
+            save(target);
+          }
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

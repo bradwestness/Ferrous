@@ -26,6 +26,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Checkout FerrousMusicStore Case Study
+        uses: actions/checkout@v7
+        with:
+          repository: bradwestness/FerrousMusicStore
+          path: music-store-src
+
       - name: Setup .NET
         uses: actions/setup-dotnet@v6
         with:
@@ -46,6 +52,8 @@ jobs:
           echo "ferrous.westness.cc" > ./site-dist/CNAME
           dotnet run --project src/Ferrous.Tool/Ferrous.Tool.csproj --configuration Release --no-build -f net10.0 -- \
             doc ./src --output ./site-dist/api --title "Ferrous API Reference" --logo ./assets/icon.png
+          dotnet run --project src/Ferrous.Tool/Ferrous.Tool.csproj --configuration Release --no-build -f net10.0 -- \
+            doc ./music-store-src/src --output ./site-dist/music-store/api --title "Ferrous Music Store API" --logo ./assets/icon.png
 
       - name: Setup Pages
         uses: actions/configure-pages@v6
