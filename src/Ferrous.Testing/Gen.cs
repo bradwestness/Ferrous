@@ -124,6 +124,80 @@ public static class Gen
             value => ShrinkDouble(value, min, max));
     }
 
+    /// <summary>Generates <see cref="decimal"/> values in [<paramref name="min"/>, <paramref name="max"/>], shrinking toward 0.</summary>
+    public static Gen<decimal> Decimal(decimal min = -1000m, decimal max = 1000m)
+    {
+        if (min > max)
+        {
+            throw new ArgumentOutOfRangeException(nameof(min), "min must be <= max.");
+        }
+
+        return new Gen<decimal>(
+            rng => Math.Round(min + ((decimal)rng.NextDouble() * (max - min)), 2),
+            value => ShrinkDecimal(value, min, max));
+    }
+
+    /// <summary>Generates deterministic <see cref="System.Guid"/> values from the RNG stream.</summary>
+    public static Gen<Guid> Guid()
+    {
+        return new Gen<Guid>(rng =>
+        {
+            byte[] bytes = new byte[16];
+            rng.NextBytes(bytes);
+            return new Guid(bytes);
+        });
+    }
+
+    /// <summary>Generates UTC <see cref="System.DateTimeOffset"/> values between <paramref name="minYear"/> and <paramref name="maxYear"/>.</summary>
+    public static Gen<DateTimeOffset> DateTimeOffset(int minYear = 2000, int maxYear = 2035)
+    {
+        if (minYear > maxYear)
+        {
+            throw new ArgumentOutOfRangeException(nameof(minYear), "minYear must be <= maxYear.");
+        }
+
+        long minTicks = new DateTimeOffset(minYear, 1, 1, 0, 0, 0, TimeSpan.Zero).Ticks;
+        long maxTicks = new DateTimeOffset(maxYear, 12, 31, 23, 59, 59, TimeSpan.Zero).Ticks;
+        return new Gen<DateTimeOffset>(
+            rng => new DateTimeOffset(rng.NextInt64(minTicks, maxTicks), TimeSpan.Zero),
+            value => value.Ticks == minTicks ? [] : [new DateTimeOffset(minTicks, TimeSpan.Zero)]);
+    }
+
+    /// <summary>
+    /// Wraps an underlying <see cref="Gen{T}"/> into a strongly-typed <c>[Newtype]</c> generator while preserving shrinking.
+    /// </summary>
+    public static Gen<TNewtype> Newtype<TNewtype, TUnderlying>(
+        Gen<TUnderlying> underlyingGen,
+        Func<TUnderlying, TNewtype> wrap,
+        Func<TNewtype, TUnderlying> unwrap)
+    {
+        ArgumentNullException.ThrowIfNull(underlyingGen);
+        ArgumentNullException.ThrowIfNull(wrap);
+        ArgumentNullException.ThrowIfNull(unwrap);
+
+        return new Gen<TNewtype>(
+            rng => wrap(underlyingGen.Sample(rng)),
+            value => underlyingGen.Shrink(unwrap(value)).Select(wrap));
+    }
+
+    /// <summary>
+    /// Composes multiple generators (ideal for <c>[DiscriminatedUnion]</c> variants), selecting one uniformly
+    /// per sample and preserving shrinking within the chosen variant.
+    /// </summary>
+    public static Gen<T> OneOfGen<T>(params Gen<T>[] generators)
+    {
+        ArgumentNullException.ThrowIfNull(generators);
+        if (generators.Length == 0)
+        {
+            throw new ArgumentException("At least one generator must be provided.", nameof(generators));
+        }
+
+        Gen<T>[] copy = (Gen<T>[])generators.Clone();
+        return new Gen<T>(
+            rng => copy[rng.Next(copy.Length)].Sample(rng),
+            value => copy.SelectMany(g => g.Shrink(value)));
+    }
+
     /// <summary>Generates ASCII strings of length [<paramref name="minLength"/>, <paramref name="maxLength"/>], shrinking toward shorter strings.</summary>
     public static Gen<string> String(int minLength = 0, int maxLength = 32)
     {
@@ -315,6 +389,22 @@ public static class Gen
 
         yield return target;
         yield return target + ((value - target) / 2.0);
+    }
+
+    private static IEnumerable<decimal> ShrinkDecimal(decimal value, decimal min, decimal max)
+    {
+        decimal target = min <= 0m && max >= 0m ? 0m : min;
+        if (value == target)
+        {
+            yield break;
+        }
+
+        yield return target;
+        decimal half = Math.Round(target + ((value - target) / 2m), 2);
+        if (half != value && half != target)
+        {
+            yield return half;
+        }
     }
 
     private static IEnumerable<string> ShrinkString(string value, int minLength)

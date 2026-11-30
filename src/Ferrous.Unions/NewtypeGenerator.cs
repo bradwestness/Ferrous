@@ -301,12 +301,12 @@ public sealed class NewtypeGenerator : IIncrementalGenerator
         {
             sb.AppendLine();
             sb.Append("    public static ").Append(m.Name).Append(" Parse(string s, global::System.IFormatProvider? provider) => new ")
-              .Append(m.Name).Append('(').Append(m.InnerType).AppendLine(".Parse(s, provider));");
+              .Append(m.Name).Append("(ParseCore<").Append(m.InnerType).AppendLine(">(s, provider));");
             sb.AppendLine();
             sb.Append("    public static bool TryParse([global::System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s, global::System.IFormatProvider? provider, out ")
               .Append(m.Name).AppendLine(" result)");
             sb.AppendLine("    {");
-            sb.Append("        if (").Append(m.InnerType).AppendLine(".TryParse(s, provider, out var inner))");
+            sb.Append("        if (TryParseCore<").Append(m.InnerType).AppendLine(">(s, provider, out var inner))");
             sb.AppendLine("        {");
             sb.Append("            result = new ").Append(m.Name).AppendLine("(inner);");
             sb.AppendLine("            return true;");
@@ -314,6 +314,9 @@ public sealed class NewtypeGenerator : IIncrementalGenerator
             sb.AppendLine("        result = default;");
             sb.AppendLine("        return false;");
             sb.AppendLine("    }");
+            sb.AppendLine();
+            sb.AppendLine("    private static T ParseCore<T>(string s, global::System.IFormatProvider? provider) where T : global::System.IParsable<T> => T.Parse(s, provider);");
+            sb.AppendLine("    private static bool TryParseCore<T>([global::System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s, global::System.IFormatProvider? provider, [global::System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out T result) where T : global::System.IParsable<T> => T.TryParse(s, provider, out result);");
         }
 
         if (m.ImplementsSpanFormattable)

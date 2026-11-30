@@ -137,4 +137,77 @@ public sealed class PropAssertTests
 
         Assert.Contains("seed: 33", ex.Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task ForAllAsyncAndExtendedGeneratorsWork()
+    {
+        await PropAssert.ForAllAsync(
+            Gen.Decimal(-100m, 100m),
+            async d =>
+            {
+                await Task.Yield();
+                return d >= -100m && d <= 100m;
+            },
+            iterations: 50,
+            seed: 12);
+
+        await PropAssert.ForAllAsync(
+            Gen.Guid(),
+            Gen.DateTimeOffset(2020, 2030),
+            async (g, dt) =>
+            {
+                await Task.Yield();
+                Assert.True(dt.Year is >= 2020 and <= 2030);
+                _ = g;
+            },
+            iterations: 30,
+            seed: 13);
+
+        PropAssert.ForAll(
+            Gen.Int(0, 100),
+            Gen.Int(0, 100),
+            Gen.Int(0, 100),
+            (a, b, c) => (a + b) + c == a + (b + c),
+            iterations: 50,
+            seed: 14);
+
+        Gen<string> wrappedGen = Gen.Newtype(Gen.Int(1, 50), n => $"ID-{n}", s => int.Parse(s[3..], System.Globalization.CultureInfo.InvariantCulture));
+        Gen<string> unionGen = Gen.OneOfGen(wrappedGen, Gen.OneOf("NONE"));
+        PropAssert.ForAll(unionGen, s => s.StartsWith("ID-", StringComparison.Ordinal) || s == "NONE", iterations: 40, seed: 15);
+
+        FerrousAssertionException asyncEx = await Assert.ThrowsAsync<FerrousAssertionException>(() =>
+            PropAssert.ForAllAsync(
+                Gen.Int(0, 500),
+                async n =>
+                {
+                    await Task.Yield();
+                    return n < 25;
+                },
+                iterations: 200,
+                seed: 88));
+
+        Assert.Contains("seed: 88", asyncEx.Message, StringComparison.Ordinal);
+        Assert.Contains("counterexample: 25", asyncEx.Message, StringComparison.Ordinal);
+
+        Assert.Throws<FerrousAssertionException>(() =>
+            PropAssert.ForAll(Gen.Decimal(0m, 500m), d => d < 10m, iterations: 200, seed: 16));
+
+        Assert.Throws<FerrousAssertionException>(() =>
+            PropAssert.ForAll(Gen.DateTimeOffset(2020, 2030), dt => dt.Year < 2020, iterations: 10, seed: 17));
+
+        Assert.Throws<FerrousAssertionException>(() =>
+            PropAssert.ForAll(
+                Gen.Int(0, 200),
+                Gen.Int(0, 200),
+                Gen.Int(0, 200),
+                (a, b, c) => a + b + c < 30,
+                iterations: 200,
+                seed: 18));
+
+        Assert.Throws<FerrousAssertionException>(() =>
+            PropAssert.ForAll(wrappedGen, s => s == "ID-1", iterations: 50, seed: 19));
+
+        Assert.Throws<FerrousAssertionException>(() =>
+            PropAssert.ForAll(unionGen, s => s == "NONE", iterations: 50, seed: 20));
+    }
 }

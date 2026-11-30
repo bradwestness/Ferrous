@@ -115,6 +115,23 @@ public static class MigrateCommand
                 findings.Add(new MigrationFinding("mutable-static", file, line, $"{fieldName}: mutable static field -> consider Mutex<T> or readonly"));
             }
         }
+
+        foreach (MethodDeclarationSyntax method in root.DescendantNodes().OfType<MethodDeclarationSyntax>())
+        {
+            if (!method.Modifiers.Any(SyntaxKind.AsyncKeyword) || method.Body is null)
+            {
+                continue;
+            }
+
+            foreach (MemberAccessExpressionSyntax access in method.Body.DescendantNodes().OfType<MemberAccessExpressionSyntax>())
+            {
+                if (access.Name.Identifier.ValueText == "Result")
+                {
+                    int line = access.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+                    findings.Add(new MigrationFinding("sync-over-async", file, line, $"{access}: .Result inside async method -> await (auto-fixable with --apply)"));
+                }
+            }
+        }
     }
 
     private static bool IsAsyncVoid(MethodDeclarationSyntax method)
@@ -208,9 +225,16 @@ public static class MigrateCommand
 
     private sealed class SafeMigrationRewriter : CSharpSyntaxRewriter
     {
+        private bool _inAsyncMethod;
+
         public override SyntaxNode? VisitMethodDeclaration(MethodDeclarationSyntax node)
         {
-            if (base.VisitMethodDeclaration(node) is not MethodDeclarationSyntax visited)
+            bool prevAsync = _inAsyncMethod;
+            _inAsyncMethod = node.Modifiers.Any(SyntaxKind.AsyncKeyword);
+            SyntaxNode? visitedNode = base.VisitMethodDeclaration(node);
+            _inAsyncMethod = prevAsync;
+
+            if (visitedNode is not MethodDeclarationSyntax visited)
             {
                 return null;
             }
@@ -222,6 +246,41 @@ public static class MigrateCommand
             }
 
             return visited;
+        }
+
+        public override SyntaxNode? VisitMemberAccessExpression(MemberAccessExpressionSyntax node)
+        {
+            if (_inAsyncMethod
+                && node.Name.Identifier.ValueText == "Result"
+                && node.Parent is not MemberAccessExpressionSyntax)
+            {
+                ExpressionSyntax inner = (ExpressionSyntax?)Visit(node.Expression) ?? node.Expression;
+                return SyntaxFactory.AwaitExpression(
+                    SyntaxFactory.Token(SyntaxKind.AwaitKeyword).WithTrailingTrivia(SyntaxFactory.Space),
+                    inner.WithoutLeadingTrivia()).WithTriviaFrom(node);
+            }
+
+            return base.VisitMemberAccessExpression(node);
+        }
+
+        public override SyntaxNode? VisitInvocationExpression(InvocationExpressionSyntax node)
+        {
+            if (_inAsyncMethod
+                && node.ArgumentList.Arguments.Count == 0
+                && node.Expression is MemberAccessExpressionSyntax getResultAccess
+                && getResultAccess.Name.Identifier.ValueText == "GetResult"
+                && getResultAccess.Expression is InvocationExpressionSyntax getAwaiterCall
+                && getAwaiterCall.ArgumentList.Arguments.Count == 0
+                && getAwaiterCall.Expression is MemberAccessExpressionSyntax getAwaiterAccess
+                && getAwaiterAccess.Name.Identifier.ValueText == "GetAwaiter")
+            {
+                ExpressionSyntax inner = (ExpressionSyntax?)Visit(getAwaiterAccess.Expression) ?? getAwaiterAccess.Expression;
+                return SyntaxFactory.AwaitExpression(
+                    SyntaxFactory.Token(SyntaxKind.AwaitKeyword).WithTrailingTrivia(SyntaxFactory.Space),
+                    inner.WithoutLeadingTrivia()).WithTriviaFrom(node);
+            }
+
+            return base.VisitInvocationExpression(node);
         }
     }
 }

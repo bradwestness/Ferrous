@@ -28,7 +28,10 @@ public sealed class MigrateCommandTests
 
                     public async void RunAsync()
                     {
+                        int x = Task.FromResult(1).Result;
+                        int y = Task.FromResult(2).GetAwaiter().GetResult();
                         await Task.Yield();
+                        _ = x + y;
                     }
 
                     public async void OnClick(object sender, EventArgs e)
@@ -63,6 +66,7 @@ public sealed class MigrateCommandTests
             Assert.Contains("[throwing-method]", report, StringComparison.Ordinal);
             Assert.Contains("[raw-lock]", report, StringComparison.Ordinal);
             Assert.Contains("[mutable-static]", report, StringComparison.Ordinal);
+            Assert.Contains("[sync-over-async]", report, StringComparison.Ordinal);
 
             using var applyOut = new StringWriter();
             using var applyErr = new StringWriter();
@@ -72,6 +76,8 @@ public sealed class MigrateCommandTests
 
             string updated = File.ReadAllText(file);
             Assert.Contains("public async Task RunAsync()", updated, StringComparison.Ordinal);
+            Assert.Contains("int x = await Task.FromResult(1);", updated, StringComparison.Ordinal);
+            Assert.Contains("int y = await Task.FromResult(2);", updated, StringComparison.Ordinal);
             Assert.Contains("public async void OnClick(object sender, EventArgs e)", updated, StringComparison.Ordinal);
         }
         finally

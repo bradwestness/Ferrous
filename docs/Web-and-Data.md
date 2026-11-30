@@ -39,6 +39,14 @@ api.MapGet("/tracks/{id}", (TrackId id) => repo.FindTrack(id)); // returns Optio
 api.MapPost("/tracks", (CreateTrack cmd) => repo.Create(cmd));  // returns Result<Track, ContextError>
 ```
 
+### OpenAPI Schema Transformation (`.NET 10+`)
+
+Register `.AddFerrousOpenApi()` so `[Newtype]`, `NonEmptyString`, `NonZero<T>`, and `[DiscriminatedUnion]` emit clean primitive OpenAPI schemas (`int32`, `uuid`, `string` with `minLength: 1`) instead of wrapper objects:
+
+```csharp
+builder.Services.AddOpenApi(options => options.AddFerrousOpenApi());
+```
+
 ---
 
 ## Entity Framework Core (`Ferrous.EntityFrameworkCore`)
@@ -59,7 +67,9 @@ public sealed class MusicDbContext(DbContextOptions<MusicDbContext> options) : D
     public DbSet<Album> Albums => Set<Album>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
-        => configurationBuilder.UseFerrousConventions();
+        => configurationBuilder
+            .UseFerrousConventions()
+            .UseFerrousNewtypes<MusicDbContext>(); // auto-discovers all [Newtype] structs in the assembly!
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

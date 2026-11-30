@@ -103,4 +103,4 @@ PropAssert.ForAll(
     (a, b) => a + b == b + a);
 ```
 
-Built-in generators include `Gen.Int`, `Gen.Long`, `Gen.Bool`, `Gen.Double`, `Gen.String`, `Gen.NonEmptyString`, `Gen.NonZeroInt`, `Gen.Option`, `Gen.Result`, `Gen.OneOf`, `Gen.List`, plus `.Select(...)` and `.Where(...)` combinators. On failure, `FerrousAssertionException` reports the minimal shrunk counterexample and exact `seed` for deterministic replay.
+Built-in generators include `Gen.Int`, `Gen.Long`, `Gen.Bool`, `Gen.Double`, `Gen.Decimal`, `Gen.Guid`, `Gen.DateTimeOffset`, `Gen.String`, `Gen.NonEmptyString`, `Gen.NonZeroInt`, `Gen.Option`, `Gen.Result`, `Gen.OneOf`, `Gen.OneOfGen`, `Gen.Newtype`, `Gen.List`, plus `.Select(...)` and `.Where(...)` combinators. Both sync (`PropAssert.ForAll`, up to 3 arguments) and async (`PropAssert.ForAllAsync`) properties are supported, with automatic counterexample shrinking and exact `seed` reporting in `FerrousAssertionException`.

@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-11-30
+
+### Added
+- `Ferrous.AspNetCore`: added `FerrousOpenApiSchemaTransformer` and `OpenApiOptions.AddFerrousOpenApi()` (`.NET 10+` `Microsoft.AspNetCore.OpenApi`) so `[Newtype]`, `NonEmptyString`, `NonZero<T>`, and `[DiscriminatedUnion]` render clean primitive/schema definitions in OpenAPI documents, plus end-to-end `TestServer` HTTP pipeline tests.
+- `Ferrous.EntityFrameworkCore`: added `AutoNewtypeValueConverter<TNewtype, TUnderlying>` and `ModelConfigurationBuilder.UseFerrousNewtypes(...)` / `.UseFerrousNewtypes<TMarker>()` for zero-boilerplate `[Newtype]` discovery across assemblies, plus real SQLite relational query translation tests.
+- `Ferrous.Testing`: added `PropAssert.ForAllAsync<T>` / `ForAllAsync<T1, T2>` (with async counterexample shrinking), 3-arg `PropAssert.ForAll<T1, T2, T3>`, and `Gen.Decimal`, `Gen.Guid`, `Gen.DateTimeOffset`, `Gen.Newtype`, and `Gen.OneOfGen` combinators.
+- `Ferrous.CodeFixes`: added `FerrousStructuralMigrationRefactoringProvider` with two new `Ctrl+.` IDE refactorings — converting `abstract record` hierarchies → `[DiscriminatedUnion]` and `lock (_gate)` + protected field → `Mutex<T>` — plus `async Task<T>`/`Task<T?>` and expression-bodied `T?` support in `FerrousMigrationRefactoringProvider` (all round-trip compile-verified via `CompileAssert.Succeeds`).
+- `Ferrous.Tool` (`dotnet fe migrate`): expanded `--report` and `--apply` to detect and safely rewrite sync-over-async `.Result` and `.GetAwaiter().GetResult()` inside `async` methods to `await`.
+
+### Fixed
+- `Ferrous.Unions` (`NewtypeGenerator`): routed generated `IParsable<T>` forwarding through constrained generic helpers (`ParseCore<T>` / `TryParseCore<T>`) so `[Newtype(typeof(string))]`, `[Newtype(typeof(bool))]`, and other types with explicit `IParsable<T>` implementations compile and bind cleanly in ASP.NET Core Minimal APIs.
+
 ## [2.2.0] - 2026-11-30
 
 ### Added

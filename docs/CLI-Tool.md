@@ -73,6 +73,8 @@ dotnet tool install -g Ferrous.Tool
 
 In addition to diagnostic quick-fixes, `Ferrous.CodeFixes` includes on-demand Roslyn `Ctrl+.` refactorings (supported in Visual Studio, VS Code C# Dev Kit, and JetBrains Rider) for migrating existing code method-by-method:
 
-- **Convert throwing method → `Result<T, string>`** (rewrites return type, `return`, and `throw` statements)
-- **Convert nullable-returning method (`T?`) → `Option<T>`** (rewrites `return null;` → `Option.None<T>()` and `return value;` → `Option.Some(value)`)
+- **Convert throwing method (sync or `async Task<T>`) → `Result<T, string>`** (rewrites return type, `return`, and `throw` statements)
+- **Convert nullable-returning method (`T?`, `async Task<T?>`, or expression-bodied) → `Option<T>`** (rewrites `return null;` → `Option.None<T>()`, `return value;` → `Option.Some(value)`, or `Option.FromNullable(...)`)
 - **Wrap primitive parameter in `[Newtype(typeof(T))]`** (generates the `readonly partial struct` declaration and updates the parameter)
+- **Convert `abstract record` hierarchy → `[DiscriminatedUnion]`** (collapses base + derived records into a zero-boxing union struct)
+- **Convert `lock (_gate)` + protected field → `Mutex<T>`** (removes the lock object, wraps the field in `Mutex<T>`, and rewrites `lock` blocks to `using (var guard = _field.Lock())`)
