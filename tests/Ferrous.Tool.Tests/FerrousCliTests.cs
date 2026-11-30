@@ -79,8 +79,7 @@ public sealed class FerrousCliTests : IDisposable
                 public Published Publish() => new Published();
             }
 
-            [Typestate]
-            [TerminalState]
+            [Typestate(IsTerminal = true)]
             public sealed class Published { }
 
             [Typestate]

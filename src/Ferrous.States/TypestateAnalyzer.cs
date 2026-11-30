@@ -73,7 +73,7 @@ public sealed class TypestateAnalyzer : DiagnosticAnalyzer
     private static readonly DiagnosticDescriptor LeakedTypestateRule = new(
         id: LeakedTypestateDiagnosticId,
         title: "Non-terminal typestate dropped without transitioning",
-        messageFormat: "non-terminal typestate '{0}' of type '{1}' falls out of scope without transitioning or being consumed; help: transition it via a [ConsumesSelf] method, pass it to a [Consuming] parameter, return it, or mark '{1}' with [TerminalState]",
+        messageFormat: "non-terminal typestate '{0}' of type '{1}' falls out of scope without transitioning or being consumed; help: transition it via a [ConsumesSelf] method, pass it to a [Consuming] parameter, return it, or mark '{1}' with [Typestate(IsTerminal = true)]",
         category: "Usage",
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
@@ -442,12 +442,12 @@ public sealed class TypestateAnalyzer : DiagnosticAnalyzer
         INamedTypeSymbol? terminalStateAttr,
         INamedTypeSymbol consumesSelfAttr)
     {
-        if (!TryGetTypestateInfo(type, typestateAttr, out _))
+        if (!TryGetTypestateInfo(type, typestateAttr, out _, out bool isTerminal))
         {
             return false;
         }
 
-        if (terminalStateAttr is not null && HasAttribute(type, terminalStateAttr))
+        if (isTerminal || (terminalStateAttr is not null && HasAttribute(type, terminalStateAttr)))
         {
             return false;
         }
@@ -475,17 +475,25 @@ public sealed class TypestateAnalyzer : DiagnosticAnalyzer
     }
 
     private static bool TryGetTypestateInfo(ISymbol symbol, INamedTypeSymbol typestateAttr, out bool isInitial)
+        => TryGetTypestateInfo(symbol, typestateAttr, out isInitial, out _);
+
+    private static bool TryGetTypestateInfo(ISymbol symbol, INamedTypeSymbol typestateAttr, out bool isInitial, out bool isTerminal)
     {
         foreach (AttributeData attr in symbol.GetAttributes())
         {
             if (SymbolEqualityComparer.Default.Equals(attr.AttributeClass, typestateAttr))
             {
                 isInitial = false;
+                isTerminal = false;
                 foreach (KeyValuePair<string, TypedConstant> namedArg in attr.NamedArguments)
                 {
-                    if (namedArg.Key == "IsInitial" && namedArg.Value.Value is bool flag)
+                    if (namedArg.Key == "IsInitial" && namedArg.Value.Value is bool initialFlag)
                     {
-                        isInitial = flag;
+                        isInitial = initialFlag;
+                    }
+                    else if (namedArg.Key == "IsTerminal" && namedArg.Value.Value is bool terminalFlag)
+                    {
+                        isTerminal = terminalFlag;
                     }
                 }
 
@@ -494,6 +502,7 @@ public sealed class TypestateAnalyzer : DiagnosticAnalyzer
         }
 
         isInitial = false;
+        isTerminal = false;
         return false;
     }
 

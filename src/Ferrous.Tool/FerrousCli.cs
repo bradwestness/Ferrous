@@ -172,13 +172,13 @@ public static class FerrousCli
 
             foreach (TypeDeclarationSyntax typeDecl in root.DescendantNodes().OfType<TypeDeclarationSyntax>())
             {
-                if (!TryGetTypestateAttribute(typeDecl, out bool isInitial))
+                if (!TryGetTypestateAttribute(typeDecl, out bool isInitial, out bool isTerminalFromAttr))
                 {
                     continue;
                 }
 
                 string stateName = typeDecl.Identifier.ValueText;
-                bool isTerminal = HasAttributeNamed(typeDecl.AttributeLists, "TerminalState");
+                bool isTerminal = isTerminalFromAttr || HasAttributeNamed(typeDecl.AttributeLists, "TerminalState");
                 states[stateName] = (isInitial, isTerminal);
 
                 foreach (MethodDeclarationSyntax method in typeDecl.Members.OfType<MethodDeclarationSyntax>())
@@ -393,7 +393,7 @@ public static class FerrousCli
         return null;
     }
 
-    private static bool TryGetTypestateAttribute(TypeDeclarationSyntax typeDecl, out bool isInitial)
+    private static bool TryGetTypestateAttribute(TypeDeclarationSyntax typeDecl, out bool isInitial, out bool isTerminal)
     {
         foreach (AttributeListSyntax list in typeDecl.AttributeLists)
         {
@@ -403,6 +403,7 @@ public static class FerrousCli
                 if (name is "Typestate" or "TypestateAttribute" or "Ferrous.Typestate" or "Ferrous.TypestateAttribute")
                 {
                     isInitial = false;
+                    isTerminal = false;
                     if (attr.ArgumentList is not null)
                     {
                         foreach (AttributeArgumentSyntax arg in attr.ArgumentList.Arguments)
@@ -411,6 +412,11 @@ public static class FerrousCli
                                 arg.Expression.ToString() == "true")
                             {
                                 isInitial = true;
+                            }
+                            else if (arg.NameEquals?.Name.Identifier.ValueText == "IsTerminal" &&
+                                     arg.Expression.ToString() == "true")
+                            {
+                                isTerminal = true;
                             }
                         }
                     }
@@ -421,6 +427,7 @@ public static class FerrousCli
         }
 
         isInitial = false;
+        isTerminal = false;
         return false;
     }
 

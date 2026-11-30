@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-11-30
+
+### Added
+- `Ferrous.Core`, `Ferrous.States`, `Ferrous.Tool`: added `IsTerminal` property to `[Typestate]` (`[Typestate(IsTerminal = true)]`) for symmetry with `IsInitial` (while retaining `[TerminalState]` compatibility).
+
 ## [1.3.0] - 2026-11-30
 
 ### Added

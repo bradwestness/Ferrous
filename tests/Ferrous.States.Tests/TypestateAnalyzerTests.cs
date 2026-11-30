@@ -108,8 +108,7 @@ public sealed class TypestateAnalyzerTests
                 public Published Publish() => new Published();
             }
 
-            [Typestate]
-            [TerminalState]
+            [Typestate(IsTerminal = true)]
             public sealed class Published
             {
                 [ConsumesSelf]

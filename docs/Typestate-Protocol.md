@@ -1,6 +1,6 @@
 # Typestate Protocol (`Ferrous.States`)
 
-`Ferrous.States` pairs with `Ferrous.Ownership` to enforce **linear state machines at compile time** using `[Typestate]`, `[TerminalState]`, and `[ConsumesSelf]`.
+`Ferrous.States` pairs with `Ferrous.Ownership` to enforce **linear state machines at compile time** using `[Typestate]` (`IsInitial`, `IsTerminal`) and `[ConsumesSelf]`.
 
 ---
 
@@ -24,7 +24,7 @@ intent.Authorize();
 intent.Authorize(); // Compiles, double-authorization bug
 ```
 
-With `Ferrous.States` + `Ferrous.Ownership`, each state is its own type, each transition consumes the previous state (`[ConsumesSelf]`), and valid end states are marked `[TerminalState]`:
+With `Ferrous.States` + `Ferrous.Ownership`, each state is its own type, each transition consumes the previous state (`[ConsumesSelf]`), and valid end states are marked `[Typestate(IsTerminal = true)]`:
 
 ```csharp
 using Ferrous;
@@ -46,12 +46,10 @@ public sealed class AuthorizedPayment
     public VoidedPayment Void() => new VoidedPayment();
 }
 
-[Typestate]
-[TerminalState]
+[Typestate(IsTerminal = true)]
 public sealed class CapturedPayment { }
 
-[Typestate]
-[TerminalState]
+[Typestate(IsTerminal = true)]
 public sealed class VoidedPayment { }
 ```
 

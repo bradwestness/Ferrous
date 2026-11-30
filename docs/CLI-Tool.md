@@ -26,7 +26,7 @@ dotnet tool install -g Ferrous.Tool
    ```bash
    dotnet fe graph src/
    ```
-   Scans `[Typestate]`, `[TerminalState]`, and `[ConsumesSelf]` declarations, emits a Mermaid `stateDiagram-v2` (including `[*] --> Initial` and `Terminal --> [*]`), and warns about unreachable non-initial states *and* non-terminal dead-end states.
+   Scans `[Typestate]` (`IsInitial`, `IsTerminal`) and `[ConsumesSelf]` declarations, emits a Mermaid `stateDiagram-v2` (including `[*] --> Initial` and `Terminal --> [*]`), and warns about unreachable non-initial states *and* non-terminal dead-end states.
 
 4. **Inspect generated union code (like `cargo expand`):**
    ```bash
