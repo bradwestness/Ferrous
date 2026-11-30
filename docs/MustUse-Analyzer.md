@@ -1,32 +1,44 @@
 # `[MustUse]` Analyzer (`Ferrous.Annotations`)
 
-`Ferrous.Annotations` ships Roslyn diagnostic **`FE0001`**, equivalent to Rust's `#[must_use]` lint.
+`Ferrous.Annotations` ships Roslyn diagnostic **`FE0001`**, equivalent to Rust's `#[must_use]` lint—turning silently ignored return values into compile-time warnings (or errors under `<FerrousPedantic>true</FerrousPedantic>`).
 
-## What Triggers `FE0001`
+---
 
-1. Calling a method or constructor annotated with `[MustUse]` without consuming the return value:
-   ```csharp
-   [MustUse("Inspect the error code.")]
-   int Save() => 0;
+## Why `[MustUse]` Matters
 
-   Save();
-   // warning FE0001: unused value of 'Save()' that must be used (note: Inspect the error code.);
-   //   help: assign it to a variable or explicitly discard it with '_ = ...'
-   ```
-2. Ignoring a return value whose **type** is annotated with `[MustUse]`—including `Result<T, TError>`, `Option<T>`, and `ScopeGuard`:
-   ```csharp
-   ParsePort("8080");                // warning FE0001
-   ScopeGuard.Defer(() => Cleanup()); // warning FE0001 (forgot `using var`)
-   ```
-3. `await`ing a `Task<T>` or `ValueTask<T>` whose unwrapped `T` is `[MustUse]` without using the result:
-   ```csharp
-   await FetchResultAsync(); // warning FE0001
-   ```
-
-## Opting Out Explicitly
-
-Use a C# discard (`_ = ...`) to intentionally ignore a `[MustUse]` value, matching Rust's `let _ = ...`:
+Vanilla .NET lets you call any non-`void` method and silently drop its return value, which makes it easy to ignore errors, leak guards, or drop the result of an immutable fluent call:
 
 ```csharp
-_ = Save(); // OK
+// Vanilla C#: all three compile silently
+SaveOrder(order);             // Returns Result<Receipt, Error> — failure silently ignored
+mutex.Lock();                 // Returns MutexGuard<T> — lock immediately leaked
+builder.WithTimeout(timeout); // Returns a NEW immutable builder — timeout silently lost
+```
+
+Annotate either the **method** or the **type** with `[MustUse("...")]` (`Result<T, TError>`, `Option<T>`, `ScopeGuard`, `MutexGuard<T>`, and `AsyncMutexGuard<T>` already carry `[MustUse]` out of the box):
+
+```csharp
+using Ferrous;
+
+[MustUse("WithTimeout returns a new immutable builder; assign the result.")]
+public RequestBuilder WithTimeout(TimeSpan timeout) => this with { Timeout = timeout };
+
+builder.WithTimeout(TimeSpan.FromSeconds(5));
+// warning FE0001: unused value of 'WithTimeout()' that must be used
+//   (note: WithTimeout returns a new immutable builder; assign the result.);
+//   help: assign it to a variable or explicitly discard it with '_ = ...'
+```
+
+`FE0001` also unwraps `await`:
+
+```csharp
+await FetchResultAsync(); // warning FE0001 because Task<Result<T, E>> unwraps to [MustUse] Result<T, E>
+```
+
+### Intentional Opt-Out
+
+When you genuinely want to discard a `[MustUse]` value, make it explicit with `_ = ...` (matching Rust's `let _ = ...`; `Ferrous.CodeFixes` provides a one-click IDE quick-fix):
+
+```csharp
+_ = SaveOrder(order); // OK
 ```

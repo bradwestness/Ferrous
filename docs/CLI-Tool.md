@@ -6,16 +6,41 @@ Install **`Ferrous.Tool`** as a global or local .NET tool:
 dotnet tool install -g Ferrous.Tool
 ```
 
-## Commands
+---
 
-### `dotnet fe expand <path> [--type <Name>]`
-Runs `Ferrous.Unions` on C# files and prints the generated `.g.cs` output directly to stdout (like Rust's `cargo expand`).
+## Typical Workflow
 
-### `dotnet fe graph <path> [--format mermaid|text]`
-Scans C# sources for `[Typestate]` types and `[ConsumesSelf]` transitions, outputs a Mermaid `stateDiagram-v2` (or plain text), and flags unreachable non-initial states.
+1. **Bootstrap Rust-strict settings in a repo:**
+   ```bash
+   dotnet fe init --strict
+   ```
+   Generates `.editorconfig` entries for all `FE0001`–`FE0501` rules (elevating warnings to `error` when `--strict` is passed) and is idempotent on re-runs.
 
-### `dotnet fe init [dir] [--strict]`
-Configures `.editorconfig` with `FE0001`–`FE0404` severities. Pass `--strict` to elevate warnings to `error`.
+2. **Enforce build hygiene in CI:**
+   ```bash
+   dotnet fe audit .
+   ```
+   Verifies every `.csproj` / `Directory.Build.props` has `<Nullable>enable</Nullable>`, `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>`, `<AnalysisLevel>`, and a `Ferrous` reference—exiting non-zero if any project drifts.
 
-### `dotnet fe audit [dir]`
-Audits `.csproj` and `Directory.Build.props` files for Rust-strict hygiene (`Nullable=enable`, `TreatWarningsAsErrors=true`, `AnalysisLevel`, and `Ferrous` references).
+3. **Generate & verify typestate diagrams:**
+   ```bash
+   dotnet fe graph src/
+   ```
+   Scans `[Typestate]`, `[TerminalState]`, and `[ConsumesSelf]` declarations, emits a Mermaid `stateDiagram-v2` (including `[*] --> Initial` and `Terminal --> [*]`), and warns about unreachable non-initial states *and* non-terminal dead-end states.
+
+4. **Inspect generated union code (like `cargo expand`):**
+   ```bash
+   dotnet fe expand src/PaymentEvent.cs --type PaymentEvent
+   ```
+   Runs `Ferrous.Unions` directly on your C# files and prints the exact `.g.cs` output to stdout.
+
+---
+
+## Command Reference
+
+| Command | Description |
+| :--- | :--- |
+| `dotnet fe expand <path> [--type <Name>]` | Expand `[DiscriminatedUnion]` source-generator output to stdout. |
+| `dotnet fe graph <path> [--format mermaid\|text]` | Render `[Typestate]` / `[TerminalState]` state diagrams and detect unreachable or dead-end states. |
+| `dotnet fe init [dir] [--strict]` | Write `FE0001`–`FE0501` `.editorconfig` rules (`--strict` elevates warnings to `error`). |
+| `dotnet fe audit [dir]` | Audit `.csproj` / `Directory.Build.props` for Rust-strict build hygiene. |

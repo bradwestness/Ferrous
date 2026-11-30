@@ -3,22 +3,23 @@
 - [[Home]]
 - [[Getting Started|Getting-Started]]
 
-### Phase 1: Core Utilities
+### Runtime Primitives
 
 - [[Scope Guards|Scope-Guards]]
 - [[Results & Options|Results-and-Options]]
+- [[Concurrency & Analyzers|Concurrency-Analyzers]]
 
-### Phase 2: Expressive Syntax
+### Generators & Contracts
 
 - [[Discriminated Unions|Discriminated-Unions]]
 - [[MustUse Analyzer|MustUse-Analyzer]]
 
-### Phase 3: Ownership & Typestates
+### Ownership & Typestates
 
 - [[Ownership Analyzer|Ownership-Analyzer]]
 - [[Typestate Protocol|Typestate-Protocol]]
 
-### Tooling & Pedantic Lints
+### Pedantic Lints & Tooling
 
 - [[Pedantic Analyzers|Pedantic-Analyzers]]
 - [[CLI Tool|CLI-Tool]]

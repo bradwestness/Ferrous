@@ -1,35 +1,77 @@
 # Results & Options (`Ferrous.Results`)
 
-`Result<T, TError>` and `Option<T>` are `readonly struct` value types designed for allocation-free, explicit error and absence handling.
+`Result<T, TError>` and `Option<T>` are allocation-free `readonly struct` types for making expected failures and missing values part of your method signatures—just like Rust's `Result<T, E>` and `Option<T>`.
 
-## `Result<T, TError>`
+---
+
+## Example: Order Checkout Pipeline
+
+In vanilla .NET, expected domain failures (invalid coupon, out of stock, missing config) are typically thrown as exceptions or returned as `null` / `(bool, T?)` tuples. Exceptions allocate stack traces and hide failure modes from the method signature, while nullable returns lose *why* something failed and can be silently ignored:
+
+```csharp
+// Vanilla C#: callers can't tell from the signature what can fail or why
+public async Task<Receipt> CheckoutAsync(string rawCoupon, Guid itemId)
+{
+    Coupon? coupon = FindCoupon(rawCoupon);
+    if (coupon is null)
+        throw new InvalidOperationException("Invalid coupon");
+
+    Inventory? item = await _inventory.TryReserveAsync(itemId);
+    if (item is null)
+        throw new InvalidOperationException("Out of stock");
+
+    return await _billing.ChargeAsync(item, coupon);
+}
+```
+
+With `Ferrous.Results`, domain errors become typed return values composed with `AndThen`, `Map`, `AndThenAsync`, or LINQ syntax—and `FE0001` (`[MustUse]`) prevents callers from silently dropping a `Result`:
 
 ```csharp
 using Ferrous.Results;
 
-Result<int, string> ParsePort(string input) =>
-    int.TryParse(input, out int port) && port is > 0 and <= 65535
-        ? Result.Ok<int, string>(port)
-        : Result.Err<int, string>($"Invalid port: {input}");
+public enum CheckoutError { InvalidCoupon, OutOfStock, PaymentDeclined }
 
-string status = ParsePort("8080")
-    .Map(p => p + 1)
-    .Match(
-        onOk: p => $"Listening on {p}",
-        onErr: err => $"Failed: {err}");
+public async Task<Result<Receipt, CheckoutError>> CheckoutAsync(string rawCoupon, Guid itemId)
+{
+    Option<Coupon> coupon = Option.FromNullable(FindCoupon(rawCoupon));
+
+    Result<Coupon, CheckoutError> validCoupon = coupon
+        .OkOr(CheckoutError.InvalidCoupon);
+
+    return await validCoupon
+        .AndThenAsync(c => ReserveAsync(itemId).MapAsync(item => (item, c)))
+        .AndThenAsync(pair => ChargeAsync(pair.item, pair.c));
+}
+
+// Exhaustive handling at the HTTP boundary:
+IResult response = (await CheckoutAsync(code, itemId)).Match(
+    onOk: receipt => Results.Ok(receipt),
+    onErr: err => err switch
+    {
+        CheckoutError.InvalidCoupon => Results.BadRequest("Invalid coupon"),
+        CheckoutError.OutOfStock => Results.Conflict("Item out of stock"),
+        CheckoutError.PaymentDeclined => Results.UnprocessableEntity("Payment declined"),
+    });
 ```
 
-### Default-Initialization Safety
-
-Unlike naive structs where `default(Result<T, TError>)` silently behaves as `Ok(default)` or `Err(default)`, `Result<T, TError>` tracks an explicit `Uninitialized` state (`0`) and throws `InvalidOperationException` if operated on without constructing via `Ok` or `Err`.
-
-## `Option<T>`
+### Composing Multiple Results with LINQ Query Syntax
 
 ```csharp
-using Ferrous.Results;
-
-Option<string> env = Option.FromNullable(Environment.GetEnvironmentVariable("APP_ENV"));
-string name = env
-    .Filter(static s => !string.IsNullOrWhiteSpace(s))
-    .UnwrapOr("development");
+Result<Endpoint, string> endpoint =
+    from host in ParseHost(rawHost)
+    from port in ParsePort(rawPort)
+    select new Endpoint(host, port);
 ```
+
+---
+
+## Benefits Over Vanilla .NET
+
+| Concern | Vanilla .NET (`throw`, `T?`, `(bool, T, E)`) | `Result<T, TError>` / `Option<T>` |
+| :--- | :--- | :--- |
+| **Error visibility** | Hidden in XML docs or runtime stack traces | Explicit in the return type |
+| **Performance** | `throw` captures stack trace & allocates on heap | Stack-allocated `readonly struct` (0 heap allocations) |
+| **Ignored errors** | Silently compiled | `[MustUse]` triggers `FE0001` if a `Result` or `Option` is discarded |
+| **Uninitialized `default`** | Naive structs treat `default` as `Ok(default)` | Sentinel state `0` (`Uninitialized`) + compile-time `FE0404` error |
+| **NativeAOT JSON** | Custom converters required | Built-in NativeAOT-safe `ResultJsonConverter<T, TError>` and `OptionJsonConverter<T>` |
+| **No hidden panics** | Easy to sneak `throw` or `.Value` in | `FE0401` flags `.Unwrap()`/`.Expect()`; `FE0402` flags `throw` inside `Result`-returning methods |

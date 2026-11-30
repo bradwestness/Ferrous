@@ -1,25 +1,113 @@
 # Concurrency & Analyzers (`Ferrous.Concurrency` + `Ferrous.Concurrency.Analyzers`)
 
-Rust-inspired data-owning mutual exclusion and compile-time thread-safety checks for .NET.
+`Ferrous.Concurrency` brings Rust's **data-owning `Mutex<T>`** and **`AsyncMutex<T>`** (compiled with `.NET 11` `runtime-async=on`) to .NET, paired with `Ferrous.Concurrency.Analyzers` (`FE0500`–`FE0501`) to catch data races and `!Send` captures at compile time.
 
-## Data-Owning Mutexes (`Ferrous.Concurrency`)
+---
 
-- **`Mutex<T>`** wraps `System.Threading.Lock` and owns the protected value. Access is only possible via a stack-allocated `ref struct MutexGuard<T>` returned by `Lock()` or `TryLock(out var guard)`—which C# guarantees cannot escape to the heap or be held across `await`.
-- **`AsyncMutex<T>`** provides `ValueTask<AsyncMutexGuard<T>> LockAsync(CancellationToken)` with a zero-allocation uncontended fast path and `.NET 11` runtime async (`runtime-async=on`) support on `net11.0`.
+## Data-Owning Locks (`Mutex<T>` & `AsyncMutex<T>`)
+
+In vanilla .NET, a `Lock` or `SemaphoreSlim` sits alongside the data it protects—nothing in the type system binds them together, so a later maintainer can easily add a read path that forgets to take the lock:
+
+```csharp
+// Vanilla C#: lock and data are completely decoupled
+public sealed class MetricsStore
+{
+    private readonly Lock _gate = new();
+    private readonly Dictionary<string, long> _counts = new();
+
+    public void Increment(string key)
+    {
+        lock (_gate)
+        {
+            _counts[key] = _counts.GetValueOrDefault(key) + 1;
+        }
+    }
+
+    // Easy mistake: forgot `lock (_gate)` — compiles cleanly, races under load.
+    public long GetCount(string key) => _counts.GetValueOrDefault(key);
+}
+```
+
+With `Ferrous.Concurrency`, `Mutex<T>` **owns** the `Dictionary<string, long>`. It is syntactically impossible to touch `_counts` without first acquiring a stack-allocated `ref struct MutexGuard<T>`:
 
 ```csharp
 using Ferrous.Concurrency;
 
-var counter = new Mutex<int>(0);
-using (var guard = counter.Lock())
+public sealed class MetricsStore
 {
-    guard.Value++;
+    private readonly Mutex<Dictionary<string, long>> _counts = new(new());
+
+    public void Increment(string key)
+    {
+        using var guard = _counts.Lock();
+        guard.Value[key] = guard.Value.GetValueOrDefault(key) + 1;
+    }
+
+    public long GetCount(string key)
+    {
+        using var guard = _counts.Lock();
+        return guard.Value.GetValueOrDefault(key);
+    }
 }
 ```
 
-## Static Analyzers (`Ferrous.Concurrency.Analyzers`)
+- Because `MutexGuard<T>` is a `ref struct`, **C# itself refuses to compile** if you try to hold it across an `await` (`CS4007`), box it, or capture it in a lambda (`CS8175`).
+- Because `Lock()` and `MutexGuard<T>` are marked `[MustUse]`, forgetting `using var guard = ...` triggers `FE0001`.
+- When you *do* need to hold a lock across an `await` (e.g., refreshing an OAuth token over HTTP), use **`AsyncMutex<T>`**, which has a zero-allocation uncontended `ValueTask` fast path and compiles with `.NET 11` `runtime-async=on`:
+
+```csharp
+private readonly AsyncMutex<AuthToken> _token = new(AuthToken.Empty);
+
+public async ValueTask<AuthToken> GetValidTokenAsync(CancellationToken ct)
+{
+    using var guard = await _token.LockAsync(ct);
+    if (guard.Value.IsExpired)
+    {
+        guard.Value = await FetchNewTokenAsync(ct);
+    }
+
+    return guard.Value;
+}
+```
+
+---
+
+## Thread-Safety Analyzers (`FE0500` & `FE0501`)
+
+Vanilla .NET lets you capture a non-thread-safe `DbContext`, `List<T>`, or UI-bound service inside `Task.Run(...)` or `Parallel.ForEach(...)`, and lets you declare `static readonly Dictionary<string, Session>` globals that race across concurrent requests:
+
+```csharp
+// Vanilla C#: compiles with zero warnings, fails intermittently under concurrency
+public static class SessionCache
+{
+    public static readonly Dictionary<string, string> Active = new(); // Data race
+}
+
+public async Task ProcessOrdersAsync(AppDbContext db, List<Order> results)
+{
+    await Task.Run(() => results.Add(db.Orders.First())); // Concurrent DbContext + List<T> corruption
+}
+```
+
+`Ferrous.Concurrency.Analyzers` brings Rust's `Send` boundary and `static mut` discipline to C#:
+
+- **`FE0500`** flags captures of `[ThreadConfined]` types and well-known thread-unsafe BCL/EF types (`List<T>`, `Dictionary<K, V>`, `HashSet<T>`, `Queue<T>`, `Stack<T>`, `StringBuilder`, `DbContext`) across `Task.Run`, `Parallel.*`, `ThreadPool.QueueUserWorkItem`, and `new Thread(...)`.
+- **`FE0501`** flags non-`readonly` `static` fields and `static readonly` mutable collections/arrays (unless marked `[ThreadStatic]` or wrapped in `Mutex<T>` / `Concurrent*` / `Immutable*` / `Frozen*`).
+
+```csharp
+[ThreadConfined]
+public sealed class UiDispatcher { }
+
+// error/warning FE0500: cannot send thread-confined value 'dispatcher' of type 'UiDispatcher'
+//   across thread boundary 'Task.Run'; help: wrap it in 'Mutex<T>' / 'AsyncMutex<T>',
+//   use a thread-safe collection, or copy immutable data before dispatching
+```
+
+---
+
+## Diagnostics
 
 | ID | Default | Description |
 | :--- | :---: | :--- |
-| **`FE0500`** | Warning | Thread-confined (`[ThreadConfined]` / `!Send`, or thread-unsafe collections like `List<T>`, `Dictionary<K, V>`, `DbContext`) captured across `Task.Run`, `Parallel.*`, `ThreadPool.QueueUserWorkItem`, or `new Thread(...)`. |
-| **`FE0501`** | Warning | Unsynchronized mutable `static` field (non-`readonly` `static` fields or `static readonly` mutable collections/arrays without `[ThreadStatic]`). |
+| **`FE0500`** | Warning | Thread-confined (`[ThreadConfined]` / `!Send` or thread-unsafe collection/`DbContext`) captured across `Task.Run`, `Parallel.*`, `ThreadPool.QueueUserWorkItem`, or `new Thread(...)`. |
+| **`FE0501`** | Warning | Unsynchronized mutable `static` field (non-`readonly` `static` field or `static readonly` mutable collection/array without `[ThreadStatic]`). |

@@ -1,51 +1,73 @@
 # Typestate Protocol (`Ferrous.States`)
 
-`Ferrous.States` pairs with `Ferrous.Ownership` to enforce linear state machines at compile time using `[Typestate]` and `[ConsumesSelf]`.
+`Ferrous.States` pairs with `Ferrous.Ownership` to enforce **linear state machines at compile time** using `[Typestate]`, `[TerminalState]`, and `[ConsumesSelf]`.
+
+---
+
+## Example: Payment Intent Lifecycle
+
+In vanilla .NET, stateful workflows (`HttpRequestBuilder`, `DbTransaction`, `PaymentIntent`) usually enforce call ordering with a runtime `enum State` field and `InvalidOperationException`—meaning out-of-order calls, double transitions, or forgotten finalization all compile cleanly and only fail at runtime:
+
+```csharp
+// Vanilla C#: illegal call sequences compile and fail at runtime
+public sealed class PaymentIntent
+{
+    private string _state = "Created";
+
+    public void Authorize() { if (_state != "Created") throw new InvalidOperationException(); _state = "Authorized"; }
+    public void Capture()   { if (_state != "Authorized") throw new InvalidOperationException(); _state = "Captured"; }
+}
+
+var intent = new PaymentIntent();
+intent.Capture();   // Compiles, throws InvalidOperationException at runtime
+intent.Authorize();
+intent.Authorize(); // Compiles, double-authorization bug
+```
+
+With `Ferrous.States` + `Ferrous.Ownership`, each state is its own type, each transition consumes the previous state (`[ConsumesSelf]`), and valid end states are marked `[TerminalState]`:
+
+```csharp
+using Ferrous;
+
+[Typestate(IsInitial = true)]
+public sealed class DraftPayment
+{
+    [ConsumesSelf]
+    public AuthorizedPayment Authorize() => new AuthorizedPayment();
+}
+
+[Typestate]
+public sealed class AuthorizedPayment
+{
+    [ConsumesSelf]
+    public CapturedPayment Capture() => new CapturedPayment();
+
+    [ConsumesSelf]
+    public VoidedPayment Void() => new VoidedPayment();
+}
+
+[Typestate]
+[TerminalState]
+public sealed class CapturedPayment { }
+
+[Typestate]
+[TerminalState]
+public sealed class VoidedPayment { }
+```
+
+Now **every protocol bug becomes a compile-time error**:
+1. **Skipping states** (`new AuthorizedPayment()`): blocked by **`FE0300`**.
+2. **Double-capturing or using stale state** (`auth.Capture(); auth.Void();`): blocked by **`FE0200`** (use of moved value `auth`).
+3. **Forgetting to finish an authorized payment** (falling out of scope on a branch without calling `Capture()` or `Void()`): caught by **`FE0303`** (leaked non-terminal typestate)!
+4. **Visualizing & auditing the state machine**: `dotnet fe graph src/` renders a Mermaid `stateDiagram-v2` with `[*] --> DraftPayment`, `CapturedPayment --> [*]`, and flags unreachable or non-terminal dead-end states.
+
+---
 
 ## Diagnostics
 
 | ID | Severity | Description |
 | :--- | :---: | :--- |
 | **`FE0300`** | Error | Direct construction of a non-initial `[Typestate]` outside a `[ConsumesSelf]` transition. |
-| **`FE0301`** | Warning | Instance transition method between `[Typestate]` types missing `[ConsumesSelf]`. |
+| **`FE0301`** | Warning | Instance transition method between `[Typestate]` types missing `[ConsumesSelf]` (IDE quick-fix available via `Ferrous.CodeFixes`). |
 | **`FE0302`** | Warning | Resulting typestate from a `[ConsumesSelf]` transition was discarded. |
-
-## Example
-
-```csharp
-using Ferrous;
-
-[Typestate(IsInitial = true)]
-public sealed class Draft
-{
-    public string Body { get; set; } = "";
-
-    [ConsumesSelf]
-    public Published Publish() => new Published();
-}
-
-[Typestate]
-public sealed class Published
-{
-    [ConsumesSelf]
-    public Archived Archive() => new Archived();
-}
-
-[Typestate]
-public sealed class Archived { }
-
-// Valid linear flow:
-var draft = new Draft();
-var published = draft.Publish();
-var archived = published.Archive();
-
-// Invalid — caught at compile time with Rust-style hints:
-_ = draft.Body;
-// error FE0200: use of moved value 'draft': value moved into 'Publish()' at line 25;
-//   help: reassign 'draft' before reusing it, or avoid consuming it
-
-_ = new Published();
-// error FE0300: cannot construct non-initial typestate 'Published' directly;
-//   help: transition from an initial state via a [ConsumesSelf] method,
-//   or mark 'Published' with [Typestate(IsInitial = true)] if it is an entry state
-```
+| **`FE0303`** | Warning | Non-terminal `[Typestate]` local falls out of scope without transitioning (`[ConsumesSelf]`), being consumed (`[Consuming]`), or being returned. |

@@ -1,41 +1,80 @@
 # Discriminated Unions (`Ferrous.Unions`)
 
-`Ferrous.Unions` is an incremental Roslyn source generator (`IIncrementalGenerator`) that turns a `[DiscriminatedUnion]` `partial struct` into a zero-boxing tagged union.
+`Ferrous.Unions` is an incremental Roslyn source generator (`IIncrementalGenerator`) that turns a `[DiscriminatedUnion]` `readonly partial struct` (or recursive `abstract partial record`) into a zero-boxing tagged union—with **automatic `.NET 11` / C# 15 `[Union]` light-up**.
 
-## Declaring a Union
+---
 
-Declare your variants as `static partial` factory methods returning the union type:
+## Example: Modeling Payment Webhook Events
+
+In vanilla .NET, modeling a closed set of event variants usually means either a "fat DTO" with nullable properties (making illegal states representable) or an `abstract record` hierarchy (allocating on the heap for every event and requiring a `_ => throw ...` fallback in `switch` expressions):
+
+```csharp
+// Vanilla C#: illegal combinations of fields compile cleanly
+public sealed class PaymentEvent
+{
+    public string Kind { get; init; } = "";
+    public decimal? Amount { get; init; }       // Only valid for Charged / Refunded
+    public string? FailureReason { get; init; } // Only valid for Failed
+    public string? DisputeId { get; init; }     // Only valid for Disputed
+}
+```
+
+With `Ferrous.Unions`, each variant carries *only* its valid payload inside a zero-boxing `readonly struct`, with compiler-enforced exhaustive `Match(...)` (and native C# 15 exhaustive `switch` on `.NET 11+`):
 
 ```csharp
 using Ferrous;
 
 [DiscriminatedUnion]
-public readonly partial struct Shape
+public readonly partial struct PaymentEvent
 {
-    public static partial Shape Circle(double radius);
-    public static partial Shape Rect(double width, double height);
-    public static partial Shape Point();
+    public static partial PaymentEvent Charged(decimal amount, string currency);
+    public static partial PaymentEvent Refunded(decimal amount);
+    public static partial PaymentEvent Failed(string reason);
+    public static partial PaymentEvent Disputed(string disputeId);
 }
+
+// Works on .NET 10 and .NET 11 with zero heap allocation and zero boxing:
+string summary = evt.Match(
+    onCharged: (amount, currency) => $"Charged {amount} {currency}",
+    onRefunded: amount => $"Refunded {amount}",
+    onFailed: reason => $"Failed: {reason}",
+    onDisputed: id => $"Dispute opened: {id}");
+
+// On .NET 11 / C# 15, [Union] lights up automatically for native exhaustive switch:
+string summaryNet11 = evt switch
+{
+    PaymentEvent.ChargedCase c => $"Charged {c.amount} {c.currency}",
+    PaymentEvent.RefundedCase r => $"Refunded {r.amount}",
+    PaymentEvent.FailedCase f => $"Failed: {f.reason}",
+    PaymentEvent.DisputedCase d => $"Dispute opened: {d.disputeId}",
+};
 ```
 
-Duplicate payload types work cleanly without hand-written wrapper types:
+If you later add `public static partial PaymentEvent Voided();`, **every `Match(...)` call site fails to compile** until the new case is handled.
+
+### Recursive Unions (ASTs / Expressions)
+
+For recursive data structures that cannot be value types, apply `[DiscriminatedUnion]` to an `abstract partial record`:
 
 ```csharp
 [DiscriminatedUnion]
-public readonly partial struct Dimension
+public abstract partial record Expr
 {
-    public static partial Dimension Width(int pixels);
-    public static partial Dimension Height(int pixels);
+    public sealed partial record Literal(int Value) : Expr;
+    public sealed partial record Add(Expr Left, Expr Right) : Expr;
+    public sealed partial record Negate(Expr Inner) : Expr;
 }
 ```
 
-## Generated API
+---
 
-For every `[DiscriminatedUnion]` struct, the generator emits:
+## Benefits Over Vanilla .NET
 
-- `Kind` enum (`Uninitialized = 0`, plus one value per variant) and `Tag` property
-- `IsUninitialized` and `Is<Variant>` boolean properties
-- `TryGet<Variant>(out ...)` payload extractors
-- Exhaustive `Match<TResult>(...)` and `void Match(...)`
-- Structural equality (`IEquatable<T>`, `Equals`, `GetHashCode`, `==`, `!=`) and `ToString()`
-- **Automatic `.NET 11+` / C# 15 `[Union]` light-up:** When `System.Runtime.CompilerServices.UnionAttribute` is present in the target compilation, `[Union]` and `HasValue` are emitted automatically.
+| Concern | Vanilla .NET (Fat DTO / `abstract record`) | `[DiscriminatedUnion]` |
+| :--- | :--- | :--- |
+| **Illegal states** | Nullable fields allow mixed/missing payloads | Impossible—each variant only carries its own fields |
+| **Duplicate payload types** | `OneOf<int, int>` collides | `Width(int)` and `Height(int)` work cleanly by name |
+| **Heap allocations** | Reference-type records allocate per event | `readonly struct` unions allocate **0 bytes** |
+| **Exhaustiveness** | `_ => throw ...` rots silently | Compile-time error when a new variant is added |
+| **Uninitialized `default`** | Silently valid | Caught at compile time by `FE0404` |
+| **Inspect generated code** | N/A | `dotnet fe expand` prints the exact generated `.g.cs` |
