@@ -90,7 +90,7 @@ internal static class ApiDocRenderer
                 body.Append("<tr><td><a href=\"").Append(Enc(type.FileName)).Append("\"><code>")
                     .Append(Enc(type.Name)).Append("</code></a>").Append(RenderBadges(type.Badges))
                     .Append("</td><td><span class=\"kind\">").Append(Enc(type.Kind)).Append("</span></td><td>")
-                    .Append(Enc(type.Summary)).AppendLine("</td></tr>");
+                    .Append(type.XmlDoc.SummaryHtml).AppendLine("</td></tr>");
             }
 
             body.AppendLine("</tbody></table></div></section>");
@@ -114,11 +114,9 @@ internal static class ApiDocRenderer
             .Append(Enc(string.IsNullOrEmpty(type.Namespace) ? "(global)" : type.Namespace)).AppendLine("</p>");
         body.Append("<h1><span class=\"kind\">").Append(Enc(type.Kind)).Append("</span> ")
             .Append(Enc(type.Name)).Append(RenderBadges(type.Badges)).AppendLine("</h1>");
+        body.Append("<pre class=\"decl-sig\"><code>").Append(Enc(type.DeclarationSignature)).AppendLine("</code></pre>");
 
-        if (!string.IsNullOrWhiteSpace(type.Summary))
-        {
-            body.Append("<p class=\"summary\">").Append(Enc(type.Summary)).AppendLine("</p>");
-        }
+        RenderXmlDocDetails(body, type.XmlDoc, isTypeLevel: true);
 
         if (!string.IsNullOrWhiteSpace(type.NewtypeUnderlying))
         {
@@ -128,14 +126,7 @@ internal static class ApiDocRenderer
 
         if (type.Variants.Count > 0)
         {
-            body.AppendLine("<section class=\"card\" id=\"variants\"><h2>Discriminated Union Variants</h2><div class=\"table-wrap\"><table><thead><tr><th>Variant</th><th>Signature</th><th>Summary</th></tr></thead><tbody>");
-            foreach (ApiMemberDoc v in type.Variants)
-            {
-                body.Append("<tr><td><code>").Append(Enc(v.Name)).Append("</code></td><td><code>")
-                    .Append(Enc(v.Signature)).Append("</code></td><td>").Append(Enc(v.Summary)).AppendLine("</td></tr>");
-            }
-
-            body.AppendLine("</tbody></table></div></section>");
+            RenderVariantsSection(body, type.Variants);
         }
 
         bool hasMermaid = type.Badges.Contains("Typestate") && !string.IsNullOrWhiteSpace(model.TypestateMermaid);
@@ -146,21 +137,112 @@ internal static class ApiDocRenderer
             body.AppendLine("</pre></section>");
         }
 
-        if (type.Members.Count > 0)
-        {
-            body.AppendLine("<section class=\"card\" id=\"members\"><h2>Members</h2><div class=\"table-wrap\"><table><thead><tr><th>Member</th><th>Kind</th><th>Summary</th></tr></thead><tbody>");
-            foreach (ApiMemberDoc m in type.Members)
-            {
-                body.Append("<tr id=\"").Append(Enc(m.Name)).Append("\"><td><code>")
-                    .Append(Enc(m.Signature)).Append("</code>").Append(RenderBadges(m.Badges))
-                    .Append("</td><td><span class=\"kind\">").Append(Enc(m.Kind)).Append("</span></td><td>")
-                    .Append(Enc(m.Summary)).AppendLine("</td></tr>");
-            }
-
-            body.AppendLine("</tbody></table></div></section>");
-        }
+        RenderMemberSections(body, type.Members);
 
         return WrapLayout(model, $"{type.Name} - {model.Title}", type.FileName, logoFileName, stylesFileName, scriptFileName, body.ToString(), hasMermaid);
+    }
+
+    private static void RenderVariantsSection(StringBuilder body, List<ApiMemberDoc> variants)
+    {
+        body.AppendLine("<section class=\"card\" id=\"variants\"><h2>Discriminated Union Variants</h2><div class=\"table-wrap\"><table><thead><tr><th>Variant</th><th>Signature</th><th>Summary</th></tr></thead><tbody>");
+        foreach (ApiMemberDoc v in variants)
+        {
+            body.Append("<tr><td><code>").Append(Enc(v.Name)).Append("</code></td><td><code>")
+                .Append(Enc(v.Signature)).Append("</code></td><td>").Append(v.XmlDoc.SummaryHtml).AppendLine("</td></tr>");
+        }
+
+        body.AppendLine("</tbody></table></div></section>");
+    }
+
+    private static void RenderMemberSections(StringBuilder body, List<ApiMemberDoc> members)
+    {
+        if (members.Count == 0)
+        {
+            return;
+        }
+
+        (string Kind, string Heading, string Id)[] sections =
+        [
+            ("enum member", "Enum Members", "enum-members"),
+            ("constant", "Constants", "constants"),
+            ("field", "Fields", "fields"),
+            ("constructor", "Constructors", "constructors"),
+            ("property", "Properties", "properties"),
+            ("method", "Methods", "methods"),
+        ];
+
+        foreach ((string kind, string heading, string id) in sections)
+        {
+            List<ApiMemberDoc> group = [.. members.Where(m => m.Kind == kind)];
+            if (group.Count == 0)
+            {
+                continue;
+            }
+
+            body.Append("<section class=\"card\" id=\"").Append(id).Append("\"><h2>").Append(heading).AppendLine("</h2>");
+            foreach (ApiMemberDoc m in group)
+            {
+                body.Append("<article class=\"member-item\" id=\"").Append(Enc(m.Name)).AppendLine("\">");
+                body.Append("<div class=\"member-head\"><pre class=\"member-sig\"><code>")
+                    .Append(Enc(m.Signature)).Append("</code></pre>").Append(RenderBadges(m.Badges)).AppendLine("</div>");
+                RenderXmlDocDetails(body, m.XmlDoc, isTypeLevel: false);
+                body.AppendLine("</article>");
+            }
+
+            body.AppendLine("</section>");
+        }
+    }
+
+    private static void RenderXmlDocDetails(StringBuilder body, XmlDocInfo doc, bool isTypeLevel)
+    {
+        if (!string.IsNullOrWhiteSpace(doc.SummaryHtml))
+        {
+            string css = isTypeLevel ? "summary" : "member-summary";
+            body.Append("<p class=\"").Append(css).Append("\">").Append(doc.SummaryHtml).AppendLine("</p>");
+        }
+
+        if (!string.IsNullOrWhiteSpace(doc.ValueHtml))
+        {
+            body.Append("<p class=\"doc-meta\"><strong>Value:</strong> ").Append(doc.ValueHtml).AppendLine("</p>");
+        }
+
+        RenderEntryList(body, "Type Parameters", doc.TypeParams, isException: false);
+        RenderEntryList(body, "Parameters", doc.Parameters, isException: false);
+
+        if (!string.IsNullOrWhiteSpace(doc.ReturnsHtml))
+        {
+            body.Append("<p class=\"doc-meta\"><strong>Returns:</strong> ").Append(doc.ReturnsHtml).AppendLine("</p>");
+        }
+
+        RenderEntryList(body, "Exceptions", doc.Exceptions, isException: true);
+
+        if (!string.IsNullOrWhiteSpace(doc.RemarksHtml))
+        {
+            body.Append("<div class=\"doc-remarks\"><strong>Remarks:</strong> ").Append(doc.RemarksHtml).AppendLine("</div>");
+        }
+
+        foreach (string example in doc.Examples)
+        {
+            body.AppendLine("<div class=\"doc-example\"><div class=\"doc-label\">Example</div><pre><code>" + Enc(example) + "</code></pre></div>");
+        }
+    }
+
+    private static void RenderEntryList(StringBuilder body, string label, List<XmlDocEntry> entries, bool isException)
+    {
+        if (entries.Count == 0)
+        {
+            return;
+        }
+
+        string tagClass = isException ? "exc-tag" : "param-tag";
+        body.Append("<div class=\"doc-block\"><div class=\"doc-label\">").Append(label).AppendLine("</div><dl class=\"doc-dl\">");
+        foreach (XmlDocEntry entry in entries)
+        {
+            body.Append("<dt><code class=\"").Append(tagClass).Append("\">").Append(Enc(entry.Name))
+                .Append("</code></dt><dd>").Append(entry.DescriptionHtml).AppendLine("</dd>");
+        }
+
+        body.AppendLine("</dl></div>");
     }
 
     private static string RenderSidebar(ApiDocModel model, string? activeFileName)

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.3] - 2026-11-30
+
+### Changed
+- `Ferrous.Tool` (`dotnet fe doc`): added full XML documentation parsing (`<summary>`, `<remarks>`, `<value>`, `<typeparam>`, `<param>`, `<returns>`, `<exception>`, `<example><code>`, and inline `<c>`/`<see>`/`<paramref>`/`<typeparamref>` formatting), full type declaration signatures with constraints, `public const` / `field` extraction, and grouped `rustdoc`-style member cards.
+
 ## [1.7.2] - 2026-11-30
 
 ### Changed

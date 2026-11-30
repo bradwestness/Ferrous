@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using Ferrous.Tool.Commands;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -28,7 +27,8 @@ internal sealed class ApiTypeDoc
         string ns,
         string name,
         string kind,
-        string summary,
+        string declarationSignature,
+        XmlDocInfo xmlDoc,
         List<string> badges,
         string? newtypeUnderlying,
         List<ApiMemberDoc> variants,
@@ -37,7 +37,8 @@ internal sealed class ApiTypeDoc
         Namespace = ns;
         Name = name;
         Kind = kind;
-        Summary = summary;
+        DeclarationSignature = declarationSignature;
+        XmlDoc = xmlDoc;
         Badges = badges;
         NewtypeUnderlying = newtypeUnderlying;
         Variants = variants;
@@ -50,7 +51,11 @@ internal sealed class ApiTypeDoc
 
     public string Kind { get; }
 
-    public string Summary { get; }
+    public string DeclarationSignature { get; }
+
+    public XmlDocInfo XmlDoc { get; }
+
+    public string Summary => XmlDoc.SummaryPlain;
 
     public List<string> Badges { get; }
 
@@ -67,12 +72,12 @@ internal sealed class ApiTypeDoc
 
 internal sealed class ApiMemberDoc
 {
-    public ApiMemberDoc(string name, string signature, string kind, string summary, List<string> badges)
+    public ApiMemberDoc(string name, string signature, string kind, XmlDocInfo xmlDoc, List<string> badges)
     {
         Name = name;
         Signature = signature;
         Kind = kind;
-        Summary = summary;
+        XmlDoc = xmlDoc;
         Badges = badges;
     }
 
@@ -82,12 +87,14 @@ internal sealed class ApiMemberDoc
 
     public string Kind { get; }
 
-    public string Summary { get; }
+    public XmlDocInfo XmlDoc { get; }
+
+    public string Summary => XmlDoc.SummaryPlain;
 
     public List<string> Badges { get; }
 }
 
-internal static partial class ApiDocExtractor
+internal static class ApiDocExtractor
 {
     private static readonly HashSet<string> BadgeAttributes =
     [
@@ -105,12 +112,6 @@ internal static partial class ApiDocExtractor
         "Consuming",
         "ConsumesSelf",
     ];
-
-    [GeneratedRegex(@"<summary>(.*?)</summary>", RegexOptions.Singleline | RegexOptions.IgnoreCase)]
-    private static partial Regex SummaryRegex();
-
-    [GeneratedRegex(@"<[^>]+>")]
-    private static partial Regex XmlTagRegex();
 
     public static ApiDocModel Extract(string title, List<string> files, string rootPath)
     {
@@ -159,9 +160,10 @@ internal static partial class ApiDocExtractor
             _ => "class",
         };
 
+        string declSig = BuildTypeSignature(typeDecl, kind, name);
         List<string> badges = ExtractBadges(typeDecl.AttributeLists);
         string? newtypeUnderlying = ExtractNewtypeUnderlying(typeDecl.AttributeLists);
-        string summary = ExtractSummary(typeDecl);
+        XmlDocInfo xmlDoc = XmlDocParser.Parse(typeDecl);
         var variants = new List<ApiMemberDoc>();
         var members = new List<ApiMemberDoc>();
 
@@ -173,7 +175,7 @@ internal static partial class ApiDocExtractor
                     member.Identifier.Text,
                     member.ToString().Trim(),
                     "enum member",
-                    ExtractSummary(member),
+                    XmlDocParser.Parse(member),
                     []));
             }
         }
@@ -183,7 +185,17 @@ internal static partial class ApiDocExtractor
             ExtractTypeMembers(td, isUnion, variants, members);
         }
 
-        return new ApiTypeDoc(ns, name, kind, summary, badges, newtypeUnderlying, variants, members);
+        return new ApiTypeDoc(ns, name, kind, declSig, xmlDoc, badges, newtypeUnderlying, variants, members);
+    }
+
+    private static string BuildTypeSignature(BaseTypeDeclarationSyntax typeDecl, string kind, string name)
+    {
+        string modifiers = typeDecl.Modifiers.ToString().Trim();
+        string baseList = typeDecl.BaseList is not null ? " " + typeDecl.BaseList.ToString().Trim() : string.Empty;
+        string constraints = typeDecl is TypeDeclarationSyntax td && td.ConstraintClauses.Count > 0
+            ? " " + string.Join(" ", td.ConstraintClauses.Select(static c => c.ToString().Trim()))
+            : string.Empty;
+        return $"{modifiers} {kind} {name}{baseList}{constraints}".Trim();
     }
 
     private static void ExtractTypeMembers(
@@ -200,12 +212,16 @@ internal static partial class ApiDocExtractor
             }
 
             List<string> mBadges = ExtractBadges(member.AttributeLists);
-            string summary = ExtractSummary(member);
+            XmlDocInfo xmlDoc = XmlDocParser.Parse(member);
 
             if (member is MethodDeclarationSyntax method)
             {
-                string sig = $"{method.ReturnType} {method.Identifier}{method.TypeParameterList}{method.ParameterList}";
-                var doc = new ApiMemberDoc(method.Identifier.Text, sig, "method", summary, mBadges);
+                string mods = method.Modifiers.ToString().Trim();
+                string constraints = method.ConstraintClauses.Count > 0
+                    ? " " + string.Join(" ", method.ConstraintClauses.Select(static c => c.ToString().Trim()))
+                    : string.Empty;
+                string sig = $"{mods} {method.ReturnType} {method.Identifier}{method.TypeParameterList}{method.ParameterList}{constraints}".Trim();
+                var doc = new ApiMemberDoc(method.Identifier.Text, sig, "method", xmlDoc, mBadges);
                 if (isUnion && method.Modifiers.Any(SyntaxKind.StaticKeyword) && method.Modifiers.Any(SyntaxKind.PartialKeyword))
                 {
                     variants.Add(doc);
@@ -217,13 +233,26 @@ internal static partial class ApiDocExtractor
             }
             else if (member is PropertyDeclarationSyntax prop)
             {
-                string sig = $"{prop.Type} {prop.Identifier}";
-                members.Add(new ApiMemberDoc(prop.Identifier.Text, sig, "property", summary, mBadges));
+                string mods = prop.Modifiers.ToString().Trim();
+                string sig = $"{mods} {prop.Type} {prop.Identifier}".Trim();
+                members.Add(new ApiMemberDoc(prop.Identifier.Text, sig, "property", xmlDoc, mBadges));
             }
             else if (member is ConstructorDeclarationSyntax ctor)
             {
-                string sig = $"{ctor.Identifier}{ctor.ParameterList}";
-                members.Add(new ApiMemberDoc(ctor.Identifier.Text, sig, "constructor", summary, mBadges));
+                string mods = ctor.Modifiers.ToString().Trim();
+                string sig = $"{mods} {ctor.Identifier}{ctor.ParameterList}".Trim();
+                members.Add(new ApiMemberDoc(ctor.Identifier.Text, sig, "constructor", xmlDoc, mBadges));
+            }
+            else if (member is FieldDeclarationSyntax field)
+            {
+                string mods = field.Modifiers.ToString().Trim();
+                foreach (VariableDeclaratorSyntax v in field.Declaration.Variables)
+                {
+                    string init = v.Initializer is not null ? $" = {v.Initializer.Value}" : string.Empty;
+                    string sig = $"{mods} {field.Declaration.Type} {v.Identifier}{init}".Trim();
+                    string fieldKind = field.Modifiers.Any(SyntaxKind.ConstKeyword) ? "constant" : "field";
+                    members.Add(new ApiMemberDoc(v.Identifier.Text, sig, fieldKind, xmlDoc, mBadges));
+                }
             }
         }
     }
@@ -283,22 +312,5 @@ internal static partial class ApiDocExtractor
         }
 
         return string.Empty;
-    }
-
-    private static string ExtractSummary(SyntaxNode node)
-    {
-        string raw = string.Join("\n", node.GetLeadingTrivia()
-            .Where(static t => t.IsKind(SyntaxKind.SingleLineDocumentationCommentTrivia))
-            .Select(static t => t.ToString().Replace("///", string.Empty, StringComparison.Ordinal).Trim()));
-
-        if (string.IsNullOrWhiteSpace(raw))
-        {
-            return string.Empty;
-        }
-
-        Match match = SummaryRegex().Match(raw);
-        string text = match.Success ? match.Groups[1].Value : raw;
-        text = XmlTagRegex().Replace(text, string.Empty);
-        return string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
     }
 }

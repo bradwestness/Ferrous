@@ -333,19 +333,29 @@ public sealed class FerrousDocsAndAuditTests
         try
         {
             File.WriteAllText(Path.Combine(srcDir, "Api.cs"), """
-                /// <summary>Global interface.</summary>
+                /// <summary>Global interface with <c>inline</c> code and <see cref="IClock"/>.</summary>
+                /// <remarks>Implementations should be thread-safe.</remarks>
                 public interface IClock
                 {
                     /// <summary>Current tick.</summary>
+                    /// <value>Monotonic timestamp in ticks.</value>
                     long Now { get; }
 
-                    /// <summary>Advances clock.</summary>
-                    void Tick();
+                    /// <summary>Advances clock by <paramref name="delta"/>.</summary>
+                    /// <param name="delta">Ticks to advance.</param>
+                    /// <returns>The updated tick count.</returns>
+                    /// <exception cref="System.ArgumentOutOfRangeException">Thrown when <paramref name="delta"/> is negative.</exception>
+                    /// <example><code>clock.Tick(1);</code></example>
+                    long Tick(long delta);
                 }
 
-                /// <summary>Generic box.</summary>
+                /// <summary>Generic box holding <typeparamref name="T"/>.</summary>
+                /// <typeparam name="T">Contained value type.</typeparam>
                 public sealed record Box<T>(T Value)
                 {
+                    /// <summary>Default diagnostic ID.</summary>
+                    public const string Id = "FE9999";
+
                     /// <summary>Creates a box.</summary>
                     public Box() : this(default!) { }
                 }
@@ -356,6 +366,18 @@ public sealed class FerrousDocsAndAuditTests
             Assert.Equal(0, FerrousCli.Run(["doc", srcDir, "--output", outDir], stdout, stderr));
             Assert.True(File.Exists(Path.Combine(outDir, "IClock.html")));
             Assert.True(File.Exists(Path.Combine(outDir, "Box_T_.html")));
+
+            string clockHtml = File.ReadAllText(Path.Combine(outDir, "IClock.html"));
+            Assert.Contains("ArgumentOutOfRangeException", clockHtml, StringComparison.Ordinal);
+            Assert.Contains("Exceptions", clockHtml, StringComparison.Ordinal);
+            Assert.Contains("Parameters", clockHtml, StringComparison.Ordinal);
+            Assert.Contains("Returns:", clockHtml, StringComparison.Ordinal);
+            Assert.Contains("Remarks:", clockHtml, StringComparison.Ordinal);
+            Assert.Contains("clock.Tick(1);", clockHtml, StringComparison.Ordinal);
+
+            string boxHtml = File.ReadAllText(Path.Combine(outDir, "Box_T_.html"));
+            Assert.Contains("Type Parameters", boxHtml, StringComparison.Ordinal);
+            Assert.Contains("FE9999", boxHtml, StringComparison.Ordinal);
 
             using var missOut = new StringWriter();
             using var missErr = new StringWriter();

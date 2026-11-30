@@ -134,6 +134,23 @@ internal static class ApiDocAssets
         code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.9em; }
         .badge { display: inline-block; font-size: 0.75rem; padding: 0.1rem 0.4rem; border-radius: 999px; border: 1px solid var(--accent); color: var(--accent); margin-left: 0.35rem; }
         .kind { font-size: 0.8rem; color: var(--muted); font-family: ui-monospace, monospace; }
+        .decl-sig, .member-sig { margin: 0.5rem 0 0.85rem; padding: 0.65rem 0.85rem; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); overflow-x: auto; font-size: 0.88rem; }
+        .member-item { padding: 0.9rem 0; border-top: 1px solid var(--border); }
+        .member-item:first-of-type { border-top: none; padding-top: 0.25rem; }
+        .member-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+        .member-sig { flex: 1 1 auto; margin: 0; padding: 0.45rem 0.7rem; }
+        .member-summary { margin: 0.55rem 0 0.4rem; }
+        .doc-meta { margin: 0.35rem 0; font-size: 0.92rem; }
+        .doc-block { margin: 0.55rem 0; }
+        .doc-label { font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 600; margin-bottom: 0.25rem; }
+        .doc-dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0.25rem 0.85rem; margin: 0; font-size: 0.92rem; }
+        .doc-dl dt { font-weight: 600; }
+        .doc-dl dd { margin: 0; color: var(--fg); }
+        .exc-tag { color: #f87171; }
+        [data-theme="light"] .exc-tag { color: #b91c1c; }
+        @media (prefers-color-scheme: light) { :root:not([data-theme]) .exc-tag { color: #b91c1c; } }
+        .doc-remarks { margin: 0.6rem 0; padding: 0.55rem 0.8rem; border-left: 3px solid var(--accent); background: var(--bg); border-radius: 0 6px 6px 0; font-size: 0.92rem; }
+        .doc-example pre { margin: 0.25rem 0 0; padding: 0.65rem 0.85rem; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); overflow-x: auto; font-size: 0.86rem; }
         .doc-footer { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid var(--border); color: var(--muted); font-size: 0.82rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
         .doc-footer a { color: var(--muted); text-decoration: underline; text-underline-offset: 2px; }
         .doc-footer a:hover { color: var(--accent); }
