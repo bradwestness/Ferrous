@@ -20,3 +20,22 @@ public sealed class DiscriminatedUnionAttribute : Attribute
     /// </summary>
     public bool GenerateJsonConverter { get; set; }
 }
+
+/// <summary>
+/// Annotates a <c>[DiscriminatedUnion]</c> variant factory method with a human-readable
+/// error message template (Rust <c>thiserror</c> <c>#[error("...")]</c> style).
+/// Placeholders matching parameter names (e.g., <c>"{port}"</c>) are interpolated by
+/// the generated <c>FormatError()</c> and <c>ToString()</c> methods.
+/// </summary>
+[AttributeUsage(AttributeTargets.Method, Inherited = false)]
+public sealed class ErrorMessageAttribute : Attribute
+{
+    /// <summary>Initializes a new <see cref="ErrorMessageAttribute"/> with the given message <paramref name="template"/>.</summary>
+    public ErrorMessageAttribute(string template)
+    {
+        Template = template ?? throw new ArgumentNullException(nameof(template));
+    }
+
+    /// <summary>Gets the error message template.</summary>
+    public string Template { get; }
+}

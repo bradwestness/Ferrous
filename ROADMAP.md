@@ -2,27 +2,11 @@
 
 **North Star:** Bring full Rust-grade compile-time safety, zero-allocation primitives, and expressive ergonomics to .NET—**polyfilling on `.NET 10` and lighting up natively on `.NET 11+` / C# 15+** (`[Union]`, `closed` / `IsClosedTypeAttribute`, `runtime-async=on`).
 
-`Ferrous` uses a forward-looking **Now / Next / Later** roadmap. For everything already shipped (through `v1.5.0`), see [CHANGELOG.md](CHANGELOG.md).
+`Ferrous` uses a forward-looking **Now / Next / Later** roadmap. For everything already shipped (through `v1.6.0`), see [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
-## Now (1.6 — Refined Types, `thiserror`-Style Errors & Concurrency Primitives)
-
-- **Refined Value Primitives (`Ferrous.Results` + `[Newtype]` Validation):**
-  - Zero-allocation `readonly struct` primitives: `NonZero<T>`, `NonEmptyString`, and `NonEmptyList<T>` with `[NoDefault]` and smart constructors returning `Option<T>` / `Result<T, TError>`.
-  - Smart-constructor validation hooks on `[Newtype]` (e.g., `static partial Result<TInner, TError> Validate(...)`) generating `TryCreate(...)` returning `Result<TNewtype, TError>`.
-- **`thiserror`-Style Error Unions & Safe Indexing Extensions:**
-  - Extend `[DiscriminatedUnion]` with `[ErrorMessage("...")]` formatting and automatic `From` / conversion operators for ergonomic error composition across `Result<T, TError>` pipelines.
-  - Safe `.Get(index)` / `.Get(key)` extension methods returning `Option<T>` for `T[]`, `ReadOnlySpan<T>`, `List<T>`, `IReadOnlyList<T>`, and `IReadOnlyDictionary<K, V>`.
-- **Expanded Data-Owning Concurrency (`Ferrous.Concurrency`):**
-  - `RwLock<T>` (`ref struct ReadGuard<T>` / `WriteGuard<T>`) and `AsyncRwLock<T>` (compiled with `.NET 11` `runtime-async=on`).
-  - `OnceLock<T>` / `LazyLock<T>` for thread-safe one-time initialization without mutable `static` fields (`FE0501`).
-  - Split-capability typed channels (`Sender<T>` / `Receiver<T>`) with `[Consuming]` close/handoff semantics.
-- **Expanded IDE Quick-Fixes & Test Relaxation (`Ferrous.CodeFixes` + `Ferrous.Pedantic`):**
-  - Quick-fixes for `FE0408` (insert `await` or `_ =`), `FE0410` (`int.Parse` → `int.TryParse`, `Dictionary[k]` → `TryGetValue`), and `FE0419` (convert `var` to `using var`).
-  - Automatic `<IsTestProject>true</IsTestProject>` relaxation for `FE0401` (`.Unwrap()`/`.Expect()`) and `FE0406` (`!`) in `Ferrous.Pedantic.props` (`cfg_attr(test, allow(clippy::unwrap_used))`).
-
-## Next (1.7 — Rust-Grade Testing, `rustdoc` Site Builder & Supply-Chain Tooling)
+## Now (1.7 — Rust-Grade Testing, `rustdoc` Site Builder & Supply-Chain Tooling)
 
 - **`Ferrous.Testing` (`trybuild` + Assertions + Zero-Alloc Checks):**
   - `CompileAssert.Fails(code, "FE0200")` / `CompileAssert.Succeeds(code)` for 3-line compile-fail testing of `[Typestate]`, `[Consuming]`, `[BorrowMut]`, `[NoDefault]`, and `[Closed]` APIs.

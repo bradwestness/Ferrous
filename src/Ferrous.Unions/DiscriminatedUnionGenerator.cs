@@ -155,7 +155,23 @@ public sealed class DiscriminatedUnionGenerator : IIncrementalGenerator
                 _ => SyntaxKind.PublicKeyword,
             });
 
-            variants.Add(new VariantModel(method.Name, accessibility, parameters.ToImmutable()));
+            string? errorMessage = null;
+            foreach (AttributeData mAttr in method.GetAttributes())
+            {
+                if (mAttr.AttributeClass?.ToDisplayString() == "Ferrous.ErrorMessageAttribute"
+                    && mAttr.ConstructorArguments.Length == 1
+                    && mAttr.ConstructorArguments[0].Value is string tmpl)
+                {
+                    errorMessage = tmpl;
+                }
+            }
+
+            bool isSingleNonInterfaceNonObject = method.Parameters.Length == 1
+                && method.Parameters[0].Type.TypeKind != TypeKind.Interface
+                && method.Parameters[0].Type.SpecialType != SpecialType.System_Object
+                && !SymbolEqualityComparer.Default.Equals(method.Parameters[0].Type, typeSymbol);
+
+            variants.Add(new VariantModel(method.Name, accessibility, parameters.ToImmutable(), errorMessage, isSingleNonInterfaceNonObject));
         }
 
         if (variants.Count == 0)
@@ -727,6 +743,57 @@ public sealed class DiscriminatedUnionGenerator : IIncrementalGenerator
         sb.Append("    public static bool operator !=(").Append(fullTypeName).Append(" left, ").Append(fullTypeName).AppendLine(" right) => !left.Equals(right);");
         sb.AppendLine();
 
+        // Implicit From conversions for unique single-parameter payload variants (thiserror #[from]-style)
+        if (string.IsNullOrEmpty(model.TypeParameters))
+        {
+            var singlePayloadCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (VariantModel v in model.Variants)
+            {
+                if (v.CanEmitImplicitFrom && v.Parameters.Length == 1)
+                {
+                    string pt = v.Parameters[0].TypeName;
+                    singlePayloadCounts[pt] = singlePayloadCounts.TryGetValue(pt, out int c) ? c + 1 : 1;
+                }
+            }
+
+            foreach (VariantModel v in model.Variants)
+            {
+                if (v.CanEmitImplicitFrom && v.Parameters.Length == 1
+                    && singlePayloadCounts.TryGetValue(v.Parameters[0].TypeName, out int count) && count == 1)
+                {
+                    sb.Append("    /// <summary>Implicitly converts a <see cref=\"").Append(v.Parameters[0].TypeName)
+                      .Append("\"/> into <see cref=\"").Append(model.Name).Append('.').Append(v.Name).AppendLine("\"/>.</summary>");
+                    sb.Append("    public static implicit operator ").Append(fullTypeName).Append('(')
+                      .Append(v.Parameters[0].TypeName).Append(" value) => ").Append(v.Name).AppendLine("(value);");
+                    sb.AppendLine();
+                }
+            }
+        }
+
+        // thiserror-style FormatError() when any variant declares [ErrorMessage(...)]
+        if (model.Variants.Any(static v => v.ErrorMessage is not null))
+        {
+            sb.AppendLine("    /// <summary>Formats this union using the variant's <c>[ErrorMessage]</c> template.</summary>");
+            sb.AppendLine("    public string FormatError() => _tag switch");
+            sb.AppendLine("    {");
+            foreach (VariantModel v in model.Variants)
+            {
+                if (v.ErrorMessage is not null)
+                {
+                    string expr = BuildErrorFormatExpression(v, isRecord: false);
+                    sb.Append("        Kind.").Append(v.Name).Append(" => ").Append(expr).AppendLine(",");
+                }
+                else
+                {
+                    sb.Append("        Kind.").Append(v.Name).Append(" => \"").Append(v.Name).AppendLine("\",");
+                }
+            }
+
+            sb.AppendLine("        _ => throw CreateUninitializedException(),");
+            sb.AppendLine("    };");
+            sb.AppendLine();
+        }
+
         sb.AppendLine("    private static global::System.InvalidOperationException CreateUninitializedException() =>");
         sb.Append("        new(\"Cannot operate on a default-initialized ").Append(model.Name).AppendLine(".\");");
 
@@ -975,6 +1042,19 @@ public sealed class DiscriminatedUnionGenerator : IIncrementalGenerator
         sb.AppendLine("    }");
     }
 
+    private static string BuildErrorFormatExpression(VariantModel variant, bool isRecord)
+    {
+        string template = variant.ErrorMessage ?? variant.Name;
+        string escaped = template.Replace("\\", "\\\\").Replace("\"", "\\\"");
+        foreach (ParameterModel param in variant.Parameters)
+        {
+            string accessor = isRecord ? $"c.{param.Name}" : $"{FieldName(variant, param)}";
+            escaped = escaped.Replace("{" + param.Name + "}", "{" + accessor + "}");
+        }
+
+        return "$\"" + escaped + "\"";
+    }
+
     private static string FieldName(VariantModel variant, ParameterModel param) => $"_{variant.Name}_{param.Name}";
 
     private readonly struct UnionParseResult
@@ -1039,11 +1119,18 @@ public sealed class DiscriminatedUnionGenerator : IIncrementalGenerator
 
     private sealed class VariantModel
     {
-        public VariantModel(string name, string accessibility, ImmutableArray<ParameterModel> parameters)
+        public VariantModel(
+            string name,
+            string accessibility,
+            ImmutableArray<ParameterModel> parameters,
+            string? errorMessage = null,
+            bool canEmitImplicitFrom = false)
         {
             Name = name;
             Accessibility = accessibility;
             Parameters = parameters;
+            ErrorMessage = errorMessage;
+            CanEmitImplicitFrom = canEmitImplicitFrom;
         }
 
         public string Name { get; }
@@ -1051,6 +1138,10 @@ public sealed class DiscriminatedUnionGenerator : IIncrementalGenerator
         public string Accessibility { get; }
 
         public ImmutableArray<ParameterModel> Parameters { get; }
+
+        public string? ErrorMessage { get; }
+
+        public bool CanEmitImplicitFrom { get; }
     }
 
     private sealed class ParameterModel

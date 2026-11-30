@@ -71,10 +71,10 @@ public static class FerrousCli
         stdout.WriteLine("dotnet fe — Rust-inspired CLI tooling for .NET (Ferrous)");
         stdout.WriteLine();
         stdout.WriteLine("Usage:");
-        stdout.WriteLine("  dotnet fe expand <path> [--type <Name>]       Expand [DiscriminatedUnion] generated C#");
-        stdout.WriteLine("  dotnet fe graph <path> [--format mermaid|text] Visualize [Typestate] state machine");
-        stdout.WriteLine("  dotnet fe init [dir] [--strict]               Configure .editorconfig for FE* diagnostics");
-        stdout.WriteLine("  dotnet fe audit [dir]                         Audit project hygiene (Nullable, warnings, Ferrous)");
+        stdout.WriteLine("  dotnet fe expand <path> [--type <Name>]                       Expand [DiscriminatedUnion] / [Newtype] generated C#");
+        stdout.WriteLine("  dotnet fe graph <path> [--format mermaid|text] [--write <f>]  Visualize [Typestate] state machine (or update Markdown)");
+        stdout.WriteLine("  dotnet fe init [dir] [--strict]                               Configure .editorconfig for FE* diagnostics");
+        stdout.WriteLine("  dotnet fe audit [dir] [--packages] [--allow-licenses <SPDX>]  Audit build hygiene, pinned packages, and SPDX licenses");
     }
 
     [RequiresAssemblyFiles("Calls System.Reflection.Assembly.Location")]

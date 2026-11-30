@@ -72,7 +72,49 @@ public sealed class PedanticCodeFixTests
         Assert.Contains("ScopeGuard.Defer(handle, static s => s.Release())", fixedCode, StringComparison.Ordinal);
     }
 
-    private static async Task<string> ApplyFixAsync(string source, string diagnosticId)
+    [Fact]
+    public async Task FE0408_FE0410_FE0419_CodeFixesTransformCodeCleanly()
+    {
+        const string unawaitedCode = """
+            using System.Threading.Tasks;
+
+            public static class Demo
+            {
+                private static Task WorkAsync() => Task.CompletedTask;
+                public static void Run() { WorkAsync(); }
+            }
+            """;
+        string fixedUnawaited = await ApplyFixAsync(unawaitedCode, PedanticAnalyzer.UnawaitedTaskDiagnosticId, new PedanticAnalyzer());
+        Assert.Contains("_ = WorkAsync();", fixedUnawaited, StringComparison.Ordinal);
+
+        const string throwingCode = """
+            using System.Linq;
+            using Ferrous.Results;
+
+            public static class Demo
+            {
+                public static Result<int, string> Run(int[] items) => Result.Ok<int, string>(items.First());
+            }
+            """;
+        string fixedThrowing = await ApplyFixAsync(throwingCode, PedanticSafetyAnalyzer.ThrowingBclCallDiagnosticId, new PedanticSafetyAnalyzer());
+        Assert.Contains("items.FirstOrDefault()", fixedThrowing, StringComparison.Ordinal);
+
+        const string leakCode = """
+            using System.IO;
+
+            public static class Demo
+            {
+                public static void Run()
+                {
+                    var ms = new MemoryStream();
+                }
+            }
+            """;
+        string fixedLeak = await ApplyFixAsync(leakCode, ResourceLeakAnalyzer.ResourceLeakDiagnosticId, new ResourceLeakAnalyzer());
+        Assert.Contains("using var ms = new MemoryStream();", fixedLeak, StringComparison.Ordinal);
+    }
+
+    private static async Task<string> ApplyFixAsync(string source, string diagnosticId, DiagnosticAnalyzer? analyzer = null)
     {
         using var workspace = new AdhocWorkspace();
         ProjectId projectId = ProjectId.CreateNewId();
@@ -96,7 +138,7 @@ public sealed class PedanticCodeFixTests
 
         Document document = solution.GetDocument(docId)!;
         Compilation compilation = (await document.Project.GetCompilationAsync())!;
-        CompilationWithAnalyzers withAnalyzers = compilation.WithAnalyzers([new PedanticAnalyzer()]);
+        CompilationWithAnalyzers withAnalyzers = compilation.WithAnalyzers([analyzer ?? new PedanticAnalyzer()]);
         ImmutableArray<Diagnostic> diagnostics = await withAnalyzers.GetAnalyzerDiagnosticsAsync();
         Diagnostic targetDiag = Assert.Single(diagnostics, d => d.Id == diagnosticId);
 

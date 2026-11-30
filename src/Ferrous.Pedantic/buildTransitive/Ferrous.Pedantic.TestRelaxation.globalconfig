@@ -1,0 +1,6 @@
+is_global = true
+global_level = 10
+
+# Relax .Unwrap() and '!' in test projects (equivalent to Rust's cfg_attr(test, allow(clippy::unwrap_used)))
+dotnet_diagnostic.FE0401.severity = none
+dotnet_diagnostic.FE0406.severity = none

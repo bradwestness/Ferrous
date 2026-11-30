@@ -29,11 +29,23 @@ public sealed class PedanticCodeFixProvider : CodeFixProvider
     /// <summary>Equivalence key for converting capturing ScopeGuard.Defer to stateful static lambda.</summary>
     public const string StatefulDeferEquivalenceKey = "Ferrous.ConvertToStatefulDefer";
 
+    /// <summary>Equivalence key for discarding an unawaited Task/ValueTask.</summary>
+    public const string DiscardUnawaitedTaskEquivalenceKey = "Ferrous.DiscardUnawaitedTask";
+
+    /// <summary>Equivalence key for replacing a throwing BCL call with a Try/OrDefault variant.</summary>
+    public const string ReplaceThrowingBclEquivalenceKey = "Ferrous.ReplaceThrowingBclCall";
+
+    /// <summary>Equivalence key for converting a leaked disposable local declaration to 'using var'.</summary>
+    public const string AddUsingDeclarationEquivalenceKey = "Ferrous.AddUsingDeclaration";
+
     /// <inheritdoc />
     public override ImmutableArray<string> FixableDiagnosticIds => [
         PedanticAnalyzer.ExhaustiveEnumDiagnosticId,
         PedanticAnalyzer.UnwrapUsedDiagnosticId,
         PedanticAnalyzer.CapturingScopeGuardClosureDiagnosticId,
+        PedanticAnalyzer.UnawaitedTaskDiagnosticId,
+        PedanticSafetyAnalyzer.ThrowingBclCallDiagnosticId,
+        ResourceLeakAnalyzer.ResourceLeakDiagnosticId,
     ];
 
     /// <inheritdoc />
@@ -88,6 +100,47 @@ public sealed class PedanticCodeFixProvider : CodeFixProvider
                         title: "Convert to zero-allocation 'ScopeGuard.Defer(state, static s => ...)'",
                         createChangedDocument: ct => ConvertToStatefulDeferAsync(context.Document, invocation, lambda, ct),
                         equivalenceKey: StatefulDeferEquivalenceKey),
+                    diagnostic);
+            }
+        }
+        else if (diagnostic.Id == PedanticAnalyzer.UnawaitedTaskDiagnosticId)
+        {
+            ExpressionStatementSyntax? stmt = node.FirstAncestorOrSelf<ExpressionStatementSyntax>();
+            if (stmt is not null)
+            {
+                context.RegisterCodeFix(
+                    CodeAction.Create(
+                        title: "Explicitly discard unawaited task with '_ = ...'",
+                        createChangedDocument: ct => DiscardUnawaitedTaskAsync(context.Document, stmt, ct),
+                        equivalenceKey: DiscardUnawaitedTaskEquivalenceKey),
+                    diagnostic);
+            }
+        }
+        else if (diagnostic.Id == PedanticSafetyAnalyzer.ThrowingBclCallDiagnosticId)
+        {
+            InvocationExpressionSyntax? invocation = node.FirstAncestorOrSelf<InvocationExpressionSyntax>();
+            if (invocation?.Expression is MemberAccessExpressionSyntax memberAccess
+                && memberAccess.Name.Identifier.ValueText is "First" or "Single" or "Last" or "ElementAt")
+            {
+                string safeName = memberAccess.Name.Identifier.ValueText + "OrDefault";
+                context.RegisterCodeFix(
+                    CodeAction.Create(
+                        title: $"Replace with '{safeName}()'",
+                        createChangedDocument: ct => RenameInvocationAsync(context.Document, invocation, safeName, ct),
+                        equivalenceKey: ReplaceThrowingBclEquivalenceKey),
+                    diagnostic);
+            }
+        }
+        else if (diagnostic.Id == ResourceLeakAnalyzer.ResourceLeakDiagnosticId)
+        {
+            LocalDeclarationStatementSyntax? localDecl = node.FirstAncestorOrSelf<LocalDeclarationStatementSyntax>();
+            if (localDecl is not null && !localDecl.UsingKeyword.IsKind(SyntaxKind.UsingKeyword))
+            {
+                context.RegisterCodeFix(
+                    CodeAction.Create(
+                        title: "Convert to 'using' declaration",
+                        createChangedDocument: ct => AddUsingKeywordAsync(context.Document, localDecl, ct),
+                        equivalenceKey: AddUsingDeclarationEquivalenceKey),
                     diagnostic);
             }
         }
@@ -209,6 +262,69 @@ public sealed class PedanticCodeFixProvider : CodeFixProvider
 
         InvocationExpressionSyntax updated = invocation.WithArgumentList(newArgs);
         return document.WithSyntaxRoot(root.ReplaceNode(invocation, updated));
+    }
+
+    private static async Task<Document> DiscardUnawaitedTaskAsync(
+        Document document,
+        ExpressionStatementSyntax statement,
+        CancellationToken cancellationToken)
+    {
+        SyntaxNode? root = await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
+        if (root is null)
+        {
+            return document;
+        }
+
+        AssignmentExpressionSyntax discard = SyntaxFactory.AssignmentExpression(
+            SyntaxKind.SimpleAssignmentExpression,
+            SyntaxFactory.IdentifierName("_").WithTrailingTrivia(SyntaxFactory.Space),
+            SyntaxFactory.Token(SyntaxKind.EqualsToken).WithTrailingTrivia(SyntaxFactory.Space),
+            statement.Expression.WithoutLeadingTrivia());
+
+        ExpressionStatementSyntax updated = statement
+            .WithExpression(discard)
+            .WithLeadingTrivia(statement.GetLeadingTrivia())
+            .WithTrailingTrivia(statement.GetTrailingTrivia());
+
+        return document.WithSyntaxRoot(root.ReplaceNode(statement, updated));
+    }
+
+    private static async Task<Document> RenameInvocationAsync(
+        Document document,
+        InvocationExpressionSyntax invocation,
+        string newMethodName,
+        CancellationToken cancellationToken)
+    {
+        SyntaxNode? root = await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
+        if (root is null || invocation.Expression is not MemberAccessExpressionSyntax memberAccess)
+        {
+            return document;
+        }
+
+        InvocationExpressionSyntax updated = invocation.WithExpression(
+            memberAccess.WithName(SyntaxFactory.IdentifierName(newMethodName)));
+
+        return document.WithSyntaxRoot(root.ReplaceNode(invocation, updated));
+    }
+
+    private static async Task<Document> AddUsingKeywordAsync(
+        Document document,
+        LocalDeclarationStatementSyntax localDecl,
+        CancellationToken cancellationToken)
+    {
+        SyntaxNode? root = await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
+        if (root is null)
+        {
+            return document;
+        }
+
+        LocalDeclarationStatementSyntax updated = localDecl
+            .WithUsingKeyword(SyntaxFactory.Token(SyntaxKind.UsingKeyword)
+                .WithLeadingTrivia(localDecl.GetLeadingTrivia())
+                .WithTrailingTrivia(SyntaxFactory.Space))
+            .WithDeclaration(localDecl.Declaration.WithoutLeadingTrivia());
+
+        return document.WithSyntaxRoot(root.ReplaceNode(localDecl, updated));
     }
 
     private sealed class IdentifierRewriter(string oldName, string newName) : CSharpSyntaxRewriter

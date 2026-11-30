@@ -10,7 +10,34 @@ namespace Ferrous.Unions.Tests;
 public readonly partial struct UserId;
 
 [Newtype(typeof(int))]
-public readonly partial struct PortNumber;
+public readonly partial struct PortNumber
+{
+    private static bool TryValidate(int value, out string error)
+    {
+        if (value is >= 1 and <= 65535)
+        {
+            error = string.Empty;
+            return true;
+        }
+
+        error = $"Port {value} out of range";
+        return false;
+    }
+}
+
+public readonly record struct IoErr(string Path);
+
+[DiscriminatedUnion]
+public readonly partial struct AppError
+{
+    [ErrorMessage("I/O failure at {err}")]
+    public static partial AppError Io(IoErr err);
+
+    [ErrorMessage("Invalid port {port}")]
+    public static partial AppError BadPort(int port);
+
+    public static partial AppError Unknown();
+}
 
 [DiscriminatedUnion(GenerateJsonConverter = true)]
 public readonly partial struct JsonShape
@@ -62,6 +89,18 @@ public sealed class NewtypeAndJsonTests
         string portJson = JsonSerializer.Serialize(port);
         Assert.Equal("8080", portJson);
         Assert.Equal(port, JsonSerializer.Deserialize<PortNumber>(portJson));
+
+        Assert.True(PortNumber.TryCreate(443, out PortNumber validPort, out _));
+        Assert.Equal(443, validPort.Value);
+        Assert.False(PortNumber.TryCreate(70000, out _, out string portErr));
+        Assert.Contains("70000", portErr, StringComparison.Ordinal);
+
+        // thiserror-style [ErrorMessage] and implicit From conversion
+        AppError fromIo = new IoErr("/etc/hosts");
+        Assert.Contains("/etc/hosts", fromIo.FormatError(), StringComparison.Ordinal);
+        AppError fromPort = 99999;
+        Assert.Equal("Invalid port 99999", fromPort.FormatError());
+        Assert.Equal("Unknown", AppError.Unknown().FormatError());
     }
 
     [Fact]
@@ -135,9 +174,16 @@ public sealed class NewtypeAndJsonTests
             [Newtype(typeof(string), AllowDefault = true, GenerateJsonConverter = true)]
             internal readonly partial struct SampleTag;
 
+            [Newtype(typeof(int))]
+            public readonly partial struct SamplePort
+            {
+                private static bool TryValidate(int v, out string err) { err = ""; return v > 0; }
+            }
+
             [DiscriminatedUnion(GenerateJsonConverter = true)]
             public readonly partial struct SampleShape
             {
+                [ErrorMessage("Circle r={r}")]
                 public static partial SampleShape Circle(double r);
                 public static partial SampleShape Empty();
             }
@@ -173,11 +219,13 @@ public sealed class NewtypeAndJsonTests
         GeneratorDriverRunResult result = driver.GetRunResult();
 
         Assert.Empty(result.Diagnostics);
-        Assert.Equal(4, result.GeneratedTrees.Length);
+        Assert.Equal(5, result.GeneratedTrees.Length);
         string combined = string.Join("\n", result.GeneratedTrees.Select(static t => t.GetText().ToString()));
         Assert.Contains("SampleIdJsonConverter", combined, StringComparison.Ordinal);
         Assert.Contains("SampleTagJsonConverter", combined, StringComparison.Ordinal);
         Assert.Contains("SampleShapeJsonConverter", combined, StringComparison.Ordinal);
         Assert.Contains("SampleExprJsonConverter", combined, StringComparison.Ordinal);
+        Assert.Contains("FormatError()", combined, StringComparison.Ordinal);
+        Assert.Contains("TryCreate(", combined, StringComparison.Ordinal);
     }
 }

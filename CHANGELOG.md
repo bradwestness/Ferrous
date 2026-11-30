@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-11-30
+
+### Added
+- `Ferrous.Core`: added `[ErrorMessage("...")]` attribute for `thiserror`-style error union formatting.
+- `Ferrous.Results`: added zero-allocation refined value primitives (`NonZero<T>`, `NonEmptyString`, `NonEmptyList<T>`) and bounds-safe `.Get(index)` / `.Get(key)` collection extensions returning `Option<T>`.
+- `Ferrous.Unions`:
+  - Extended `[DiscriminatedUnion]` with `[ErrorMessage("...")]` (`FormatError()`) and automatic implicit `From` conversion operators for unique single-parameter payload variants.
+  - Extended `[Newtype]` with smart-constructor `TryCreate(...)` generation when `TryValidate(T, out string)` is declared.
+- `Ferrous.Concurrency`: added data-owning `RwLock<T>` (`ref struct ReadGuard<T>` / `WriteGuard<T>`), `AsyncRwLock<T>` (`.NET 11` `runtime-async=on`), `OnceLock<T>`, `LazyLock<T>`, and split-capability `TypedChannel` (`ChannelSender<T>` with `[ConsumesSelf] Complete()` / `ChannelReceiver<T>`).
+- `Ferrous.CodeFixes`: added IDE quick-fixes for `FE0408` (explicit `_ = ` discard), `FE0410` (`.First()` → `.FirstOrDefault()`, etc.), and `FE0419` (`var` → `using var`).
+- `Ferrous.Pedantic`: added automatic `<IsTestProject>true</IsTestProject>` relaxation for `FE0401` and `FE0406` via `Ferrous.Pedantic.TestRelaxation.globalconfig` (opt-out with `<FerrousRelaxInTests>false</FerrousRelaxInTests>`).
+
 ## [1.5.0] - 2026-11-30
 
 ### Added

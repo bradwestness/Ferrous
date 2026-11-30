@@ -2,4 +2,7 @@
   <ItemGroup Condition="'$(FerrousPedantic)' == 'true'">
     <GlobalAnalyzerConfigFiles Include="$(MSBuildThisFileDirectory)Ferrous.Pedantic.globalconfig" />
   </ItemGroup>
+  <ItemGroup Condition="'$(IsTestProject)' == 'true' And '$(FerrousRelaxInTests)' != 'false'">
+    <GlobalAnalyzerConfigFiles Include="$(MSBuildThisFileDirectory)Ferrous.Pedantic.TestRelaxation.globalconfig" />
+  </ItemGroup>
 </Project>
