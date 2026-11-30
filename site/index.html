@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Ferrous — Rust-Grade Compile-Time Safety for .NET</title>
-  <meta name="description" content="Rust-grade compile-time safety, zero-allocation primitives, discriminated unions, typestates, and Clippy-style diagnostics for .NET 10 &amp; .NET 11." />
+  <meta name="description" content="Rust-grade compile-time safety, zero-allocation primitives, and 61 rustc-style Roslyn analyzers for strict .NET 10 &amp; .NET 11 builds and AI coding agents." />
   <link rel="icon" href="assets/icon.png" type="image/png" />
   <link rel="stylesheet" href="styles.css" />
   <script>
@@ -47,9 +47,10 @@
         <p class="subtitle">
           Zero-allocation <code>Result&lt;T, E&gt;</code> &amp; <code>Option&lt;T&gt;</code>, data-owning
           <code>Mutex&lt;T&gt;</code> &amp; structured <code>TaskScope</code>, zero-boxing
-          <code>[DiscriminatedUnion]</code> &amp; <code>[Newtype]</code> generators, CFG ownership/typestate
-          analyzers, and Clippy-style diagnostics—polyfilling on <strong>.NET 10</strong> and lighting up
-          natively on <strong>.NET 11 / C# 15</strong>.
+          <code>[DiscriminatedUnion]</code> &amp; <code>[Newtype]</code> generators, and <strong>61
+          <code>rustc</code>-style Roslyn analyzers (<code>FE0001</code>–<code>FE0508</code>)</strong> that turn
+          <code>dotnet build</code> into a deterministic guardrail for humans and <strong>AI coding agents</strong>—polyfilling
+          on <strong>.NET 10</strong> and lighting up natively on <strong>.NET 11 / C# 15</strong>.
         </p>
 
         <div class="install-box">
@@ -111,11 +112,12 @@
           </article>
 
           <article class="card">
-            <h3>Testing, Docs &amp; Migration</h3>
+            <h3>Built for Agentic Coding &amp; Strict CI</h3>
             <p>
-              <code>CompileAssert</code> (<code>trybuild</code>), <code>PropAssert</code> shrinking property tests,
-              <code>AllocAssert.Zero</code>, <code>dotnet fe doc</code> static API docs, IDE <code>Ctrl+.</code>
-              refactorings, and <code>dotnet fe migrate</code>.
+              <code>&lt;FerrousPedantic&gt;true&lt;/FerrousPedantic&gt;</code> turns 61 rules into build errors with
+              actionable <code>; help:</code> hints, while <code>dotnet fe audit --suppressions --format json|sarif</code>
+              prevents unjustified <code>#pragma warning disable FE*</code> shortcuts—paired with
+              <code>CompileAssert</code>, <code>PropAssert</code>, and <code>dotnet fe doc</code>.
             </p>
           </article>
         </div>

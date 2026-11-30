@@ -5,7 +5,7 @@
     <IncludeSymbols>false</IncludeSymbols>
     <SuppressDependenciesWhenPacking>false</SuppressDependenciesWhenPacking>
     <NoWarn>$(NoWarn);NU5128</NoWarn>
-    <Description>Rust-grade compile-time safety, zero-allocation primitives, source generators, and Clippy-style Roslyn analyzers for .NET (polyfilling on .NET 10 and lighting up natively on .NET 11 / C# 15).</Description>
+    <Description>Rust-grade compile-time safety, zero-allocation primitives, source generators, and 61 rustc-style Roslyn analyzers (FE0001–FE0508) for strict .NET 10 &amp; .NET 11 builds and AI coding agents.</Description>
   </PropertyGroup>
 
   <ItemGroup>

@@ -8,9 +8,17 @@
 [![.NET 10 / 11](https://img.shields.io/badge/.NET-10.0%20%7C%2011.0-512BD4)](https://dotnet.microsoft.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/bradwestness/Ferrous/blob/main/LICENSE)
 
-**Rust-grade compile-time safety, zero-allocation primitives, and Clippy-style diagnostics for .NET.**
+**Rust-grade compile-time safety, zero-allocation primitives, and Clippy-style diagnostics for .NET — built for strict builds and AI coding agents.**
 
-`Ferrous` brings Rust's engineering guarantees to C#—data-owning `Mutex<T>` / `AsyncMutex<T>`, zero-allocation `ScopeGuard` / `Result<T, TError>` / `Option<T>`, zero-boxing `[DiscriminatedUnion]` and `[Newtype]` source generators, CFG-based ownership / borrowing / typestate / resource-leak verification, and `FE0001`–`FE0508` `rustc`-style diagnostics with 25 IDE quick-fixes and the `dotnet fe` CLI (including `--suppressions` and `--format json|sarif` auditing).
+`Ferrous` brings Rust's engineering guarantees to C#—data-owning `Mutex<T>` / `AsyncMutex<T>`, zero-allocation `ScopeGuard` / `Result<T, TError>` / `Option<T>`, zero-boxing `[DiscriminatedUnion]` and `[Newtype]` source generators, CFG-based ownership / borrowing / typestate / resource-leak verification, and **61 `rustc`-style diagnostics (`FE0001`–`FE0508`)** with the `dotnet fe` CLI.
+
+### Why Ferrous for Agentic Coding?
+
+AI coding agents write C# fast—and subtle .NET footguns slip past a default `dotnet build` (swallowed exceptions, `ValueTask` double-awaits, leaked `IDisposable`/`ArrayPool`/`NativeMemory` handles, `DbContext`/`List<T>` captured in `Task.Run`, lock-order deadlocks, dropped `CancellationToken`s). With `<FerrousPedantic>true</FerrousPedantic>` and `TreatWarningsAsErrors=true`, **the compiler becomes a deterministic, zero-hallucination guardrail**:
+
+- **Catch subtle bugs on `dotnet build`:** 61 Roslyn rules reject memory, concurrency, lifetime, and panic hazards before tests even run.
+- **One-turn self-correction:** Every `FE*` diagnostic follows `rustc`'s `problem (note: ...) ; help: ...` format with secondary causal locations, telling humans and agents *exactly* how to fix the root cause.
+- **Anti-suppression CI gates:** `dotnet fe audit . --suppressions --format json|sarif` flags unjustified `#pragma warning disable FE*` and `[SuppressMessage]` shortcuts so automated loops can't silence rules just to turn the build green.
 
 > **Polyfill on `.NET 10`, light up natively on `.NET 11+` / C# 15+:** `[DiscriminatedUnion]` emits native `[Union]` + `TryGetValue`, `FE0400` recognizes C# 15's `closed` (`IsClosedTypeAttribute`) hierarchies, and all `net11.0` targets compile with `runtime-async=on` automatically.
 >
