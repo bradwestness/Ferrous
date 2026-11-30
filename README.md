@@ -10,7 +10,7 @@
 
 **Rust-grade compile-time safety, zero-allocation primitives, and Clippy-style diagnostics for .NET.**
 
-`Ferrous` brings Rust's engineering guarantees to C#—data-owning `Mutex<T>` / `AsyncMutex<T>`, zero-allocation `ScopeGuard` / `Result<T, TError>` / `Option<T>`, zero-boxing `[DiscriminatedUnion]` and `[Newtype]` source generators, CFG-based ownership / borrowing / typestate / resource-leak verification, and `FE0001`–`FE0506` `rustc`-style diagnostics with 25 IDE quick-fixes and the `dotnet fe` CLI.
+`Ferrous` brings Rust's engineering guarantees to C#—data-owning `Mutex<T>` / `AsyncMutex<T>`, zero-allocation `ScopeGuard` / `Result<T, TError>` / `Option<T>`, zero-boxing `[DiscriminatedUnion]` and `[Newtype]` source generators, CFG-based ownership / borrowing / typestate / resource-leak verification, and `FE0001`–`FE0508` `rustc`-style diagnostics with 25 IDE quick-fixes and the `dotnet fe` CLI (including `--suppressions` and `--format json|sarif` auditing).
 
 > **Polyfill on `.NET 10`, light up natively on `.NET 11+` / C# 15+:** `[DiscriminatedUnion]` emits native `[Union]` + `TryGetValue`, `FE0400` recognizes C# 15's `closed` (`IsClosedTypeAttribute`) hierarchies, and all `net11.0` targets compile with `runtime-async=on` automatically.
 >
@@ -40,8 +40,8 @@ Or pick individual packages a la carte:
 | **`Ferrous.Ownership`** | Analyzer | CFG-based Roslyn analyzers (`FE0200`–`FE0204`) enforcing move semantics, borrowing exclusivity/escape, and live-span/enumerator collection mutation checks |
 | **`Ferrous.States`** | Analyzer | Typestate protocol verifier (`FE0300`–`FE0303`) for linear state machines (`[Typestate]`) |
 | **`Ferrous.CodeFixes`** | Code Fixes | Roslyn IDE quick-fixes for 25 rules (`FE0001`–`FE0503`) + 5 on-demand `Ctrl+.` migration refactorings (`throw` → `Result`, `T?` → `Option`, primitive → `[Newtype]`, `record` → `[DiscriminatedUnion]`, `lock` → `Mutex<T>`) |
-| **`Ferrous.Pedantic`** | Analyzer | Clippy-style pedantic lints (`FE0400`–`FE0441`, including `IMemoryOwner`/`ArrayPool`/`MemoryMarshal`/`[InlineArray]`/`stackalloc` memory safety, division-by-zero, mutable hash keys, owned `IDisposable` fields, & recursion) + `<FerrousPedantic>true</FerrousPedantic>` |
-| **`Ferrous.Concurrency.Analyzers`** | Analyzer | Thread-safety analyzers (`FE0500` `!Send`/mutable-capture races, `FE0501` mutable static state, `FE0502` lock-across-`await`, `FE0503` detached `Task.Run`, `FE0504` disposed-before-await, `FE0505` lock-order deadlock cycles, `FE0506` `CancellationToken` propagation) |
+| **`Ferrous.Pedantic`** | Analyzer | Clippy-style pedantic lints (`FE0400`–`FE0442`, including `IMemoryOwner`/`ArrayPool`/`NativeMemory`/`GCHandle`/`MemoryMarshal`/`[InlineArray]`/`stackalloc` memory safety, division-by-zero, mutable hash keys, & recursion) + `<FerrousPedantic>true</FerrousPedantic>` |
+| **`Ferrous.Concurrency.Analyzers`** | Analyzer | Thread-safety analyzers (`FE0500` `!Send`/mutable-capture races, `FE0501` mutable static state, `FE0502` lock-across-`await`, `FE0503` detached `Task.Run`, `FE0504` disposed-before-await, `FE0505` lock-order deadlock cycles, `FE0506` `CancellationToken` propagation, `FE0507` `ValueTask` UB, `FE0508` uncancellable async loops) |
 | **`Ferrous.AspNetCore`** | Web (Opt-In) | Minimal API `Result`/`Option` → `IResult` / RFC 7807 `ProblemDetails`, `.WithFerrousResults()`, and `.AddFerrousOpenApi()` (zero reflection, NativeAOT-ready) |
 | **`Ferrous.EntityFrameworkCore`** | Data (Opt-In) | EF Core `ValueConverter`s for `NonEmptyString`, `NonZero<T>`, and `[Newtype]` (`UseFerrousConventions()` / `UseFerrousNewtypes()`) + `FirstOrErrAsync` / `SingleOrErrAsync` |
 | **`Ferrous.Http`** | HTTP (Opt-In) | Exception-free `HttpClient` extensions returning `Task<Result<T, HttpError>>` (`[DiscriminatedUnion]`) with NativeAOT `JsonTypeInfo<T>` overloads |
@@ -200,7 +200,7 @@ dotnet fe test .
 # Inspect generated [DiscriminatedUnion]/[Newtype] code, visualize [Typestate] graphs, and audit hygiene
 dotnet fe expand ./src --type Shape
 dotnet fe graph ./src --format mermaid --write README.md
-dotnet fe audit . --packages --allow-licenses MIT --lockfile --semver --aot --cve
+dotnet fe audit . --packages --allow-licenses MIT --lockfile --semver --aot --cve --suppressions
 ```
 
 Live example: Ferrous dogfoods `dotnet fe doc` to publish its own [API Reference](https://ferrous.westness.cc/api/) on [ferrous.westness.cc](https://ferrous.westness.cc/).

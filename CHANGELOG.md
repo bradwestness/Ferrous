@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.8.0] - 2026-11-30
+
+### Added
+- `Ferrous.Concurrency.Analyzers`:
+  - `ValueTaskSafetyAnalyzer` (`FE0507`): flags double-`await` / reuse after `await` or `.AsTask()`, storing `ValueTask`/`ValueTask<T>` in fields or properties, and unguarded `.Result` / `.GetAwaiter().GetResult()` calls (even in synchronous code).
+  - `UncancellableAsyncLoopAnalyzer` (`FE0508`): flags `while (true)` / `for (;;)` async loops that ignore an in-scope `CancellationToken`.
+- `Ferrous.Pedantic`:
+  - `UnmanagedMemorySafetyAnalyzer` (`FE0442`): CFG-based leak, double-free, and use-after-free checks for `NativeMemory.Alloc*`/`Free*`, `Marshal.AllocHGlobal`/`AllocCoTaskMem`/`Free*`, and `GCHandle.Alloc`/`Free`.
+- `Ferrous.Tool` (`dotnet fe audit`):
+  - Added `--suppressions` agentic guardrail flagging unjustified `#pragma warning disable FE*`, blanket `#pragma warning disable`, and `[SuppressMessage(..., "FE*")]` without a real `Justification`.
+  - Added `--format json` and `--format sarif` (SARIF 2.1.0) machine-readable output for CI gates and agentic toolchains.
+- Synced `FE0442`, `FE0507`, and `FE0508` into `Ferrous.Pedantic.globalconfig`, `CompileAssert`, and `dotnet fe init`.
+
 ## [2.7.0] - 2026-11-30
 
 ### Added

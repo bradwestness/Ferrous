@@ -16,12 +16,12 @@ Each guide walks through realistic usage examples and explains what Rust and Fer
 - [[Rust Concepts for C# Developers|Concepts-Glossary]] — Plain-English C#/.NET definitions of Newtypes, Typestates, Discriminated Unions, Ownership, Borrowing, RAII, and `Send`
 - [[Scope Guards|Scope-Guards]] — Zero-allocation `ref struct` RAII defer/rollback guards
 - [[Results & Options|Results-and-Options]] — Allocation-free `Result<T, TError>`, `Option<T>`, `ContextError`/`.WithContext(...)`, `CheckedMath`, `NonZero<T>`, `NonEmptyString`, `NonEmptyList<T>`, and `.Get(...)`
-- [[Concurrency & Analyzers|Concurrency-Analyzers]] — Data-owning `Mutex<T>`, `AsyncMutex<T>`, `RwLock<T>`, `AsyncRwLock<T>`, `OnceLock<T>`, `LazyLock<T>`, `TypedChannel`, `TaskScope` + `FE0500`–`FE0506` (including static deadlock cycle detection)
+- [[Concurrency & Analyzers|Concurrency-Analyzers]] — Data-owning `Mutex<T>`, `AsyncMutex<T>`, `RwLock<T>`, `AsyncRwLock<T>`, `OnceLock<T>`, `LazyLock<T>`, `TypedChannel`, `TaskScope` + `FE0500`–`FE0508` (including static deadlock cycle & `ValueTask` UB detection)
 - [[Discriminated Unions|Discriminated-Unions]] — Zero-boxing `[DiscriminatedUnion]` (`.NET 11` `[Union]` light-up, `[ErrorMessage]`, JSON), validated `[Newtype]` structs, and `[Instrument]` Activity spans
 - [[MustUse Analyzer|MustUse-Analyzer]] — `FE0001` `[MustUse]` enforcement
 - [[Ownership Analyzer|Ownership-Analyzer]] — `FE0200`–`FE0204` CFG-based move semantics, inter-procedural forwarding, borrowing exclusivity/escape, & live-span/enumerator collection mutation checks
 - [[Typestate Protocol|Typestate-Protocol]] — `FE0300`–`FE0303` linear state machines & terminal-state leak checks
-- [[Pedantic Analyzers|Pedantic-Analyzers]] — `FE0400`–`FE0441` Clippy-style lints, `Span`/`Memory`/`ArrayPool`/`[InlineArray]` safety, division-by-zero, mutable hash keys, owned `IDisposable` fields, & recursion + `<FerrousPedantic>true</FerrousPedantic>`
+- [[Pedantic Analyzers|Pedantic-Analyzers]] — `FE0400`–`FE0442` Clippy-style lints, `Span`/`Memory`/`ArrayPool`/`NativeMemory`/`GCHandle`/`[InlineArray]` safety, division-by-zero, mutable hash keys, & recursion + `<FerrousPedantic>true</FerrousPedantic>`
 - [[Testing & Docs|Testing-and-Docs]] — `Ferrous.Testing` (`CompileAssert`, `PropAssert`/`Gen<T>`, `AllocAssert`, `AssertOk`/`AssertErr`), `dotnet fe doctest`, `dotnet fe doc`, and `dotnet new ferrous`
 - [[Web & Data (ASP.NET Core / EF Core / HTTP)|Web-and-Data]] — `Ferrous.AspNetCore` Minimal API `ProblemDetails` & OpenAPI, `Ferrous.EntityFrameworkCore` value converters & `Result` queries, and `Ferrous.Http` outbound `HttpClient`
 - [[CLI Tool|CLI-Tool]] — `dotnet fe` (`expand`, `graph`, `init`, `audit`, `doctest`, `test`, `doc`, `migrate`, `bench`) & IDE migration refactorings

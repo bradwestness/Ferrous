@@ -69,6 +69,7 @@ In C#, every `struct` implicitly has a zero-initialized `default` value—even w
 | **`FE0439`** | Warning | `ArrayPool<T>` lifecycle | Use-after-return (including derived `Span`/`Memory`), double-return, or unsliced 0-arg `.AsSpan()`/`.AsMemory()` on rented `ArrayPool<T>` buffers. |
 | **`FE0440`** | Warning | `&[T]` immutability | `MemoryMarshal.AsMemory(ReadOnlyMemory<T>)` or `MemoryMarshal.GetReference(ReadOnlySpan<T>)` → `CreateSpan`/`Unsafe.AsRef` breaking read-only immutability. |
 | **`FE0441`** | Warning | Inline buffer copy guard | Passing a C# 12+ `[InlineArray(N)]` struct (`N >= 4`) by value instead of `ref`/`in`/`Span<T>`. |
+| **`FE0442`** | Warning | Unmanaged memory RAII | Leak, double-free, or use-after-free on `NativeMemory.Alloc*`, `Marshal.AllocHGlobal`/`AllocCoTaskMem`, or `GCHandle.Alloc`. |
 
 ### IDE Quick-Fixes (`Ferrous.CodeFixes`)
 

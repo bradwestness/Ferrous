@@ -32,18 +32,35 @@ internal static class AuditCommand
         bool hasFerrous = combined.Contains("Ferrous", StringComparison.Ordinal);
 
         var sb = new StringBuilder();
+        var checks = new List<AuditCheck>
+        {
+            new("Nullable", hasNullable ? "PASS" : "FAIL", "Nullable reference types enabled (<Nullable>enable</Nullable>)"),
+            new("TreatWarningsAsErrors", hasTreatWarnings ? "PASS" : "FAIL", "Warnings treated as errors (<TreatWarningsAsErrors>true</TreatWarningsAsErrors>)"),
+            new("AnalysisLevel", hasAnalysisLevel ? "PASS" : "WARN", "Roslyn AnalysisLevel configured"),
+            new("FerrousReferenced", hasFerrous ? "PASS" : "WARN", "Ferrous package referenced"),
+        };
+
         sb.AppendLine(CultureInfo.InvariantCulture, $"Ferrous Audit ({xmlFiles.Count} project/props files scanned):");
-        sb.AppendLine(CultureInfo.InvariantCulture, $"  [{(hasNullable ? "PASS" : "FAIL")}] Nullable reference types enabled (<Nullable>enable</Nullable>)");
-        sb.AppendLine(CultureInfo.InvariantCulture, $"  [{(hasTreatWarnings ? "PASS" : "FAIL")}] Warnings treated as errors (<TreatWarningsAsErrors>true</TreatWarningsAsErrors>)");
-        sb.AppendLine(CultureInfo.InvariantCulture, $"  [{(hasAnalysisLevel ? "PASS" : "WARN")}] Roslyn AnalysisLevel configured");
-        sb.AppendLine(CultureInfo.InvariantCulture, $"  [{(hasFerrous ? "PASS" : "WARN")}] Ferrous package referenced");
+        foreach (AuditCheck check in checks)
+        {
+            sb.AppendLine(CultureInfo.InvariantCulture, $"  [{check.Status}] {check.Message}");
+        }
 
         bool failed = !hasNullable || !hasTreatWarnings;
-        failed |= RunOptionalAudits(args, dir, xmlFiles, combined, sb);
+        var suppressions = new List<SuppressionFinding>();
+        failed |= RunOptionalAudits(args, dir, xmlFiles, combined, checks, suppressions, sb);
+
+        string? format = CliHelpers.GetOptionValue(args, "--format");
+        string output = format?.ToLowerInvariant() switch
+        {
+            "json" => SuppressionAuditor.FormatJson(xmlFiles.Count, !failed, checks, suppressions),
+            "sarif" => SuppressionAuditor.FormatSarif(checks, suppressions),
+            _ => sb.ToString().TrimEnd(),
+        };
 
         return failed
-            ? Result.Err<string, string>(sb.ToString().TrimEnd())
-            : Result.Ok<string, string>(sb.ToString().TrimEnd());
+            ? Result.Err<string, string>(output)
+            : Result.Ok<string, string>(output);
     }
 
     private static bool RunOptionalAudits(
@@ -51,9 +68,16 @@ internal static class AuditCommand
         string dir,
         List<string> xmlFiles,
         string combined,
+        List<AuditCheck> checks,
+        List<SuppressionFinding> suppressions,
         StringBuilder sb)
     {
         bool failed = false;
+
+        if (HasFlag(args, "--suppressions"))
+        {
+            failed |= AuditSuppressions(dir, checks, suppressions, sb);
+        }
 
         bool checkPackages = HasFlag(args, "--packages");
         string? allowLicensesRaw = CliHelpers.GetOptionValue(args, "--allow-licenses");
@@ -83,6 +107,33 @@ internal static class AuditCommand
         }
 
         return failed;
+    }
+
+    private static bool AuditSuppressions(
+        string dir,
+        List<AuditCheck> checks,
+        List<SuppressionFinding> suppressions,
+        StringBuilder sb)
+    {
+        List<SuppressionFinding> found = SuppressionAuditor.ScanDirectory(dir);
+        suppressions.AddRange(found);
+        if (found.Count == 0)
+        {
+            const string passMsg = "No unjustified FE* suppressions found";
+            checks.Add(new AuditCheck("Suppressions", "PASS", passMsg));
+            sb.AppendLine(CultureInfo.InvariantCulture, $"  [PASS] {passMsg}");
+            return false;
+        }
+
+        string failMsg = $"Found {found.Count} unjustified FE* suppression(s)";
+        checks.Add(new AuditCheck("Suppressions", "FAIL", failMsg));
+        sb.AppendLine(CultureInfo.InvariantCulture, $"  [FAIL] {failMsg}:");
+        foreach (SuppressionFinding f in found.Take(20))
+        {
+            sb.AppendLine(CultureInfo.InvariantCulture, $"    - {f.FilePath}:{f.Line}: {f.Kind} ({f.Snippet})");
+        }
+
+        return true;
     }
 
     private static bool HasFlag(string[] args, string flag)

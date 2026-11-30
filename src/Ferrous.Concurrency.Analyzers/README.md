@@ -1,6 +1,6 @@
 # Ferrous.Concurrency.Analyzers
 
-Roslyn concurrency analyzers enforcing Rust-style thread safety (`FE0500`–`FE0506`):
+Roslyn concurrency analyzers enforcing Rust-style thread safety (`FE0500`–`FE0508`):
 
 | ID | Default | Description |
 | :--- | :---: | :--- |
@@ -11,5 +11,7 @@ Roslyn concurrency analyzers enforcing Rust-style thread safety (`FE0500`–`FE0
 | **`FE0504`** | Warning | `using` / `await using` resource passed into an unawaited `Task`/`ValueTask` returned from a non-`async` method (Rust lifetime `E0597`). |
 | **`FE0505`** | Warning | Whole-compilation static lock-order inversion cycle (potential deadlock) across `lock`, `Mutex<T>`, `AsyncMutex<T>`, `RwLock<T>`, `AsyncRwLock<T>`, and `System.Threading.Lock`. |
 | **`FE0506`** | Warning | Awaited async call drops an in-scope `CancellationToken` parameter when the callee accepts one. |
+| **`FE0507`** | Warning | Unsafe `ValueTask`/`ValueTask<T>` double-`await`, field/property storage, or unguarded `.Result`/`.GetAwaiter().GetResult()`. |
+| **`FE0508`** | Warning | Infinite `while (true)` / `for (;;)` async loop that ignores an in-scope `CancellationToken`. |
 
 See the [ferrous.westness.cc](https://ferrous.westness.cc/) for full documentation.

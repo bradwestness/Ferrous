@@ -50,12 +50,15 @@ internal static class FerrousAnalyzerRegistry
             new ArrayPoolSafetyAnalyzer(),
             new ReadOnlyMemorySafetyAnalyzer(),
             new InlineArraySafetyAnalyzer(),
+            new UnmanagedMemorySafetyAnalyzer(),
             new ConcurrencyAnalyzer(),
             new LockAcrossAwaitAnalyzer(),
             new DetachedTaskAnalyzer(),
             new DisposedBeforeAwaitAnalyzer(),
             new LockOrderDeadlockAnalyzer(),
             new CancellationPropagationAnalyzer(),
+            new ValueTaskSafetyAnalyzer(),
+            new UncancellableAsyncLoopAnalyzer(),
         ];
     }
 }

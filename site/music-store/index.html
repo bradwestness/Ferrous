@@ -547,7 +547,7 @@ dotnet fe graph ./src/MusicStore.Domain/CheckoutProtocol.cs --format mermaid
 dotnet fe expand ./src/MusicStore.Domain/StoreError.cs
 
 # 4. Audit build hygiene, pinned packages, SPDX licenses, lockfiles, NativeAOT &amp; CVEs
-dotnet fe audit . --packages --allow-licenses MIT --lockfile --semver --aot --cve
+dotnet fe audit . --packages --allow-licenses MIT --lockfile --semver --aot --cve --suppressions
 
 # 5. Scan legacy C# for migration opportunities &amp; apply safe mechanical upgrades
 dotnet fe migrate ./src --report

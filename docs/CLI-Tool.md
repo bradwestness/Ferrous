@@ -18,7 +18,7 @@ dotnet tool install -g Ferrous.Tool
 
 2. **Enforce build, supply-chain & NativeAOT hygiene in CI:**
    ```bash
-   dotnet fe audit . --packages --allow-licenses MIT --lockfile --semver --aot --cve
+   dotnet fe audit . --packages --allow-licenses MIT --lockfile --semver --aot --cve --suppressions --format json
    ```
    Verifies `<Nullable>enable</Nullable>`, `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>`, `<AnalysisLevel>`, pinned package versions, SPDX license allowlists, `packages.lock.json`, `<EnablePackageValidation>true</EnablePackageValidation>`, NativeAOT/trimming readiness, and `dotnet list package --vulnerable --deprecated`.
 
@@ -62,7 +62,7 @@ dotnet tool install -g Ferrous.Tool
 | `dotnet fe expand <path> [--type <Name>]` | Expand `[DiscriminatedUnion]` and `[Newtype]` source-generator output (including generated `System.Text.Json` converters) to stdout. |
 | `dotnet fe graph <path> [--format mermaid\|text] [--write <file>]` | Render `[Typestate]` state diagrams (including `IsInitial` and `IsTerminal`), optionally write them into Markdown docs between markers, and detect unreachable or dead-end states. |
 | `dotnet fe init [dir] [--strict]` | Write `FE0001`–`FE0503` `.editorconfig` rules (`--strict` elevates warnings to `error`). |
-| `dotnet fe audit [dir] [--packages] [--allow-licenses <SPDX,...>] [--lockfile] [--semver] [--aot] [--cve]` | Audit `.csproj` / `Directory.Build.props` for Rust-strict build hygiene, pinned package versions, SPDX license allowlists, lockfiles, SemVer validation, NativeAOT readiness, and NuGet CVEs. |
+| `dotnet fe audit [dir] [--packages] [--allow-licenses <SPDX,...>] [--lockfile] [--semver] [--aot] [--cve] [--suppressions] [--format text\|json\|sarif]` | Audit `.csproj` / `Directory.Build.props` for Rust-strict build hygiene, pinned package versions, SPDX license allowlists, lockfiles, SemVer validation, NativeAOT readiness, NuGet CVEs, and unjustified `FE*` suppressions (with JSON and SARIF 2.1.0 output). |
 | `dotnet fe doctest [path] [--no-md]` | Extract, compile, and run `/// <example><code>` XML doc blocks and fenced ` ```csharp ` Markdown doc-tests (`no_run`, `ignore`, `compile_fail(FE...)`). |
 | `dotnet fe test [path] [--no-dotnet-test] [--no-doctest]` | Run `dotnet test` and `dotnet fe doctest` together in a single command. |
 | `dotnet fe doc [path] [--output <dir>] [--title <name>] [--logo <file>] [--watch] [--open]` | Generate a searchable static HTML API docs site with Roslyn syntax highlighting, full XML doc rendering, cross-page `<see cref>` links, `<inheritdoc />`, outline sidebar, theme switcher, Mermaid `[Typestate]` graphs, and `--watch` mode. |

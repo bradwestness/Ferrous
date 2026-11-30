@@ -47,3 +47,4 @@ FE0438 | Reliability | Warning | MemoryPoolSafetyAnalyzer
 FE0439 | Reliability | Warning | ArrayPoolSafetyAnalyzer
 FE0440 | Usage | Warning | ReadOnlyMemorySafetyAnalyzer
 FE0441 | Performance | Warning | InlineArraySafetyAnalyzer
+FE0442 | Reliability | Warning | UnmanagedMemorySafetyAnalyzer

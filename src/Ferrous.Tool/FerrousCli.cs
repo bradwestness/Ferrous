@@ -55,7 +55,15 @@ public static class FerrousCli
             },
             onErr: error =>
             {
-                stderr.WriteLine($"error: {error}");
+                if (error.TrimStart().StartsWith('{'))
+                {
+                    stdout.WriteLine(error);
+                }
+                else
+                {
+                    stderr.WriteLine($"error: {error}");
+                }
+
                 return 1;
             });
     }
@@ -70,6 +78,7 @@ public static class FerrousCli
         stdout.WriteLine("  dotnet fe init [dir] [--strict]                                             Configure .editorconfig for FE* diagnostics");
         stdout.WriteLine("  dotnet fe audit [dir] [--packages] [--allow-licenses <SPDX>]                Audit build hygiene, pinned packages, and SPDX licenses");
         stdout.WriteLine("                        [--lockfile] [--semver] [--aot] [--cve]               Check lockfile, SemVer validation, NativeAOT, and CVEs");
+        stdout.WriteLine("                        [--suppressions] [--format text|json|sarif]           Detect unjustified FE* suppressions; emit JSON or SARIF 2.1.0");
         stdout.WriteLine("  dotnet fe doctest [path] [--no-md]                                          Compile and run XML <example><code> & Markdown doc-tests");
         stdout.WriteLine("  dotnet fe test [path] [--no-dotnet-test] [--no-doctest]                     Run unit tests and executable doc-tests together");
         stdout.WriteLine("  dotnet fe doc [path] [--output <dir>] [--title <name>] [--logo <file>]      Build searchable static HTML API docs (--watch, --open)");

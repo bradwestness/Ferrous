@@ -12,3 +12,5 @@ FE0503 | Concurrency | Warning | DetachedTaskAnalyzer
 FE0504 | Concurrency | Warning | DisposedBeforeAwaitAnalyzer
 FE0505 | Concurrency | Warning | LockOrderDeadlockAnalyzer
 FE0506 | Concurrency | Warning | CancellationPropagationAnalyzer
+FE0507 | Concurrency | Warning | ValueTaskSafetyAnalyzer
+FE0508 | Concurrency | Warning | UncancellableAsyncLoopAnalyzer
