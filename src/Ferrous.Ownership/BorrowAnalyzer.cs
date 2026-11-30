@@ -351,19 +351,39 @@ public sealed class BorrowAnalyzer : DiagnosticAnalyzer
 
                 break;
 
-            case IInvocationOperation inv
-                when inv.Instance is IFieldReferenceOperation or IPropertyReferenceOperation
-                    && CollectionStoreMethods.Contains(inv.TargetMethod.Name):
+            case IInvocationOperation inv:
+                bool isCollectionStore = inv.Instance is IFieldReferenceOperation or IPropertyReferenceOperation
+                    && CollectionStoreMethods.Contains(inv.TargetMethod.Name);
                 foreach (IArgumentOperation arg in inv.Arguments)
                 {
-                    if (ResolveBorrowedParameter(arg.Value, borrowedParams, aliases) is { } colParam)
+                    if (ResolveBorrowedParameter(arg.Value, borrowedParams, aliases) is not { } passedParam)
+                    {
+                        continue;
+                    }
+
+                    if (isCollectionStore)
                     {
                         context.ReportDiagnostic(Diagnostic.Create(
                             BorrowEscapeRule,
                             arg.Value.Syntax.GetLocation(),
-                            colParam.Name,
+                            passedParam.Name,
                             owningMethod.Name,
                             "storing it in a collection"));
+                    }
+                    else if (arg.Parameter is not null
+                        && BorrowInterproceduralHelper.CalleeEscapesParameter(
+                            inv.TargetMethod,
+                            arg.Parameter.Ordinal,
+                            CollectionStoreMethods,
+                            context.Compilation,
+                            context.CancellationToken))
+                    {
+                        context.ReportDiagnostic(Diagnostic.Create(
+                            BorrowEscapeRule,
+                            arg.Value.Syntax.GetLocation(),
+                            passedParam.Name,
+                            owningMethod.Name,
+                            $"passing it to '{inv.TargetMethod.Name}()', which stores or captures it"));
                     }
                 }
 

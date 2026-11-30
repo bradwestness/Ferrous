@@ -48,3 +48,7 @@ FE0439 | Reliability | Warning | ArrayPoolSafetyAnalyzer
 FE0440 | Usage | Warning | ReadOnlyMemorySafetyAnalyzer
 FE0441 | Performance | Warning | InlineArraySafetyAnalyzer
 FE0442 | Reliability | Warning | UnmanagedMemorySafetyAnalyzer
+FE0443 | Reliability | Warning | FormatStringSafetyAnalyzer
+FE0444 | Globalization | Warning | CultureInvarianceAnalyzer
+FE0445 | Design | Warning | TimeDisciplineAnalyzer
+FE0446 | AOT | Warning | AotJsonSerializationAnalyzer

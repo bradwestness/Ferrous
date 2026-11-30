@@ -11,7 +11,7 @@ internal static class InitCommand
 
     private static readonly string[] ErrorRules =
     [
-        "FE0100", "FE0101",
+        "FE0100", "FE0101", "FE0102", "FE0103",
         "FE0200", "FE0201", "FE0202", "FE0203",
         "FE0300",
         "FE0404",
@@ -27,6 +27,7 @@ internal static class InitCommand
         "FE0410", "FE0411", "FE0412", "FE0413", "FE0414", "FE0415", "FE0416", "FE0417", "FE0418", "FE0419",
         "FE0420", "FE0421", "FE0422", "FE0423", "FE0424", "FE0425", "FE0426", "FE0427", "FE0428", "FE0429",
         "FE0430", "FE0431", "FE0432", "FE0433", "FE0434", "FE0436", "FE0437", "FE0438", "FE0439", "FE0440", "FE0441", "FE0442",
+        "FE0443", "FE0444", "FE0445", "FE0446",
         "FE0500", "FE0501", "FE0502", "FE0503", "FE0504", "FE0505", "FE0506", "FE0507", "FE0508",
     ];
 

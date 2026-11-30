@@ -6,7 +6,7 @@
 
 Welcome to the **Ferrous** documentation!
 
-`Ferrous` brings Rust's compile-time guarantees, zero-allocation primitives, and **61 self-explaining `rustc`-style diagnostics (`FE0001`–`FE0508`)** to .NET (`net10.0` and `net11.0`, with `.NET 11` C# 15 `[Union]` / `closed` light-up and `runtime-async=on`).
+`Ferrous` brings Rust's compile-time guarantees, zero-allocation primitives, and **67 self-explaining `rustc`-style diagnostics (`FE0001`–`FE0508`)** to .NET (`net10.0` and `net11.0`, with `.NET 11` C# 15 `[Union]` / `closed` light-up and `runtime-async=on`).
 
 Built for strict `TreatWarningsAsErrors` CLI and **agentic coding loops**, Ferrous turns `dotnet build` into a deterministic guardrail that catches subtle memory, concurrency, lifetime, and panic bugs—and tells humans and AI coding agents *how* to fix them in one pass (with `dotnet fe audit --suppressions` preventing silent `#pragma` workarounds).
 
@@ -17,11 +17,11 @@ Built for strict `TreatWarningsAsErrors` CLI and **agentic coding loops**, Ferro
 - [[Scope Guards|Scope-Guards]] — Zero-allocation `ref struct` RAII defer/rollback guards
 - [[Results & Options|Results-and-Options]] — Allocation-free `Result<T, TError>`, `Option<T>`, `ContextError`/`.WithContext(...)`, `CheckedMath`, `NonZero<T>`, `NonEmptyString`, `NonEmptyList<T>`, and `.Get(...)`
 - [[Concurrency & Analyzers|Concurrency-Analyzers]] — Data-owning `Mutex<T>`, `AsyncMutex<T>`, `RwLock<T>`, `AsyncRwLock<T>`, `OnceLock<T>`, `LazyLock<T>`, `TypedChannel`, `TaskScope` + `FE0500`–`FE0508` (including static deadlock cycle & `ValueTask` UB detection)
-- [[Discriminated Unions|Discriminated-Unions]] — Zero-boxing `[DiscriminatedUnion]` (`.NET 11` `[Union]` light-up, `[ErrorMessage]`, JSON), validated `[Newtype]` structs, and `[Instrument]` Activity spans
+- [[Discriminated Unions|Discriminated-Unions]] — Zero-boxing `[DiscriminatedUnion]` (`.NET 11` `[Union]` light-up, `[ErrorMessage]`, JSON), validated `[Newtype]` structs, `[TypedBuilder]` typestate builders (`FE0102`), `[TryFromEnum]` (`FE0103`), and `[Instrument]` Activity spans
 - [[MustUse Analyzer|MustUse-Analyzer]] — `FE0001` `[MustUse]` enforcement
-- [[Ownership Analyzer|Ownership-Analyzer]] — `FE0200`–`FE0204` CFG-based move semantics, inter-procedural forwarding, borrowing exclusivity/escape, & live-span/enumerator collection mutation checks
+- [[Ownership Analyzer|Ownership-Analyzer]] — `FE0200`–`FE0204` CFG-based move semantics, inter-procedural forwarding, cross-method borrowing exclusivity/escape, & live-span/enumerator collection mutation checks
 - [[Typestate Protocol|Typestate-Protocol]] — `FE0300`–`FE0303` linear state machines & terminal-state leak checks
-- [[Pedantic Analyzers|Pedantic-Analyzers]] — `FE0400`–`FE0442` Clippy-style lints, `Span`/`Memory`/`ArrayPool`/`NativeMemory`/`GCHandle`/`[InlineArray]` safety, division-by-zero, mutable hash keys, & recursion + `<FerrousPedantic>true</FerrousPedantic>`
+- [[Pedantic Analyzers|Pedantic-Analyzers]] — `FE0400`–`FE0446` Clippy-style lints, `Span`/`Memory`/`ArrayPool`/`NativeMemory`/`GCHandle`/`[InlineArray]` safety, format-string arity, culture invariance, `TimeProvider` discipline, NativeAOT JSON, & cross-method handoff + `<FerrousPedantic>true</FerrousPedantic>`
 - [[Testing & Docs|Testing-and-Docs]] — `Ferrous.Testing` (`CompileAssert`, `PropAssert`/`Gen<T>`, `AllocAssert`, `AssertOk`/`AssertErr`), `dotnet fe doctest`, `dotnet fe doc`, and `dotnet new ferrous`
 - [[Web & Data (ASP.NET Core / EF Core / HTTP)|Web-and-Data]] — `Ferrous.AspNetCore` Minimal API `ProblemDetails` & OpenAPI, `Ferrous.EntityFrameworkCore` value converters & `Result` queries, and `Ferrous.Http` outbound `HttpClient`
 - [[CLI Tool|CLI-Tool]] — `dotnet fe` (`expand`, `graph`, `init`, `audit`, `doctest`, `test`, `doc`, `migrate`, `bench`) & IDE migration refactorings

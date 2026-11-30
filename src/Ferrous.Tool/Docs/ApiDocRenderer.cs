@@ -85,29 +85,38 @@ internal static partial class ApiDocRenderer
 
     private static string BuildSearchJson(ApiDocModel model)
     {
-        var entries = new List<object>();
-        foreach (ApiTypeDoc type in model.Types)
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream))
         {
-            entries.Add(new
+            writer.WriteStartArray();
+            foreach (ApiTypeDoc type in model.Types)
             {
-                name = type.FullName,
-                kind = type.Kind,
-                summary = type.Summary,
-                url = type.FileName,
-            });
-            foreach (ApiMemberDoc member in type.Members)
-            {
-                entries.Add(new
+                WriteSearchEntry(writer, type.FullName, type.Kind, type.Summary, type.FileName);
+                foreach (ApiMemberDoc member in type.Members)
                 {
-                    name = $"{type.Name}.{member.Name}",
-                    kind = member.Kind,
-                    summary = member.Summary,
-                    url = $"{type.FileName}#{Uri.EscapeDataString(member.Name)}",
-                });
+                    WriteSearchEntry(
+                        writer,
+                        $"{type.Name}.{member.Name}",
+                        member.Kind,
+                        member.Summary,
+                        $"{type.FileName}#{Uri.EscapeDataString(member.Name)}");
+                }
             }
+
+            writer.WriteEndArray();
         }
 
-        return JsonSerializer.Serialize(entries);
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    private static void WriteSearchEntry(Utf8JsonWriter writer, string name, string kind, string summary, string url)
+    {
+        writer.WriteStartObject();
+        writer.WriteString("name", name);
+        writer.WriteString("kind", kind);
+        writer.WriteString("summary", summary);
+        writer.WriteString("url", url);
+        writer.WriteEndObject();
     }
 
     private static string RenderIndexHtml(ApiDocModel model, string? logoFileName, string stylesFileName, string scriptFileName)

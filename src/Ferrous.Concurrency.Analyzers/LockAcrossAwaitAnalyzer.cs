@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
@@ -27,7 +28,8 @@ public sealed class LockAcrossAwaitAnalyzer : DiagnosticAnalyzer
         category: "Concurrency",
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        helpLinkUri: HelpUri);
+        helpLinkUri: HelpUri,
+        customTags: [WellKnownDiagnosticTags.CompilationEnd]);
 
     /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
@@ -39,41 +41,67 @@ public sealed class LockAcrossAwaitAnalyzer : DiagnosticAnalyzer
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
 
-        context.RegisterOperationBlockAction(AnalyzeOperationBlock);
+        context.RegisterCompilationStartAction(static compilationContext =>
+        {
+            var effectMap = new ConcurrentDictionary<IMethodSymbol, MethodLockEffect>(SymbolEqualityComparer.Default);
+            var asyncBlocks = new ConcurrentBag<(IMethodSymbol Method, ControlFlowGraph Cfg)>();
+
+            compilationContext.RegisterOperationBlockAction(blockContext =>
+            {
+                if (blockContext.OwningSymbol is not IMethodSymbol method)
+                {
+                    return;
+                }
+
+                IMethodSymbol origMethod = method.OriginalDefinition;
+                foreach (IOperation root in blockContext.OperationBlocks)
+                {
+                    MethodLockEffect effect = ComputeMethodLockEffect(root);
+                    if (!effect.IsEmpty)
+                    {
+                        effectMap[origMethod] = effect;
+                    }
+
+                    if (!method.IsAsync)
+                    {
+                        continue;
+                    }
+
+                    IOperation top = root;
+                    while (top.Parent is not null)
+                    {
+                        top = top.Parent;
+                    }
+
+                    ControlFlowGraph? cfg = top switch
+                    {
+                        IMethodBodyOperation methodBody => ControlFlowGraph.Create(methodBody, blockContext.CancellationToken),
+                        IBlockOperation blockOp => ControlFlowGraph.Create(blockOp, blockContext.CancellationToken),
+                        _ => null,
+                    };
+
+                    if (cfg is not null)
+                    {
+                        asyncBlocks.Add((origMethod, cfg));
+                    }
+                }
+            });
+
+            compilationContext.RegisterCompilationEndAction(endContext =>
+            {
+                foreach ((IMethodSymbol method, ControlFlowGraph cfg) in asyncBlocks)
+                {
+                    AnalyzeCfg(cfg, method, endContext, effectMap);
+                }
+            });
+        });
     }
 
-    private static void AnalyzeOperationBlock(OperationBlockAnalysisContext context)
-    {
-        if (context.OwningSymbol is not IMethodSymbol { IsAsync: true })
-        {
-            return;
-        }
-
-        foreach (IOperation root in context.OperationBlocks)
-        {
-            IOperation top = root;
-            while (top.Parent is not null)
-            {
-                top = top.Parent;
-            }
-
-            ControlFlowGraph? cfg = top switch
-            {
-                IMethodBodyOperation methodBody => ControlFlowGraph.Create(methodBody, context.CancellationToken),
-                IBlockOperation blockOp => ControlFlowGraph.Create(blockOp, context.CancellationToken),
-                _ => null,
-            };
-
-            if (cfg is null)
-            {
-                continue;
-            }
-
-            AnalyzeCfg(cfg, context);
-        }
-    }
-
-    private static void AnalyzeCfg(ControlFlowGraph cfg, OperationBlockAnalysisContext context)
+    private static void AnalyzeCfg(
+        ControlFlowGraph cfg,
+        IMethodSymbol owningMethod,
+        CompilationAnalysisContext context,
+        ConcurrentDictionary<IMethodSymbol, MethodLockEffect> effectMap)
     {
         int blockCount = cfg.Blocks.Length;
         var inStates = new Dictionary<ISymbol, Location>[blockCount];
@@ -124,12 +152,12 @@ public sealed class LockAcrossAwaitAnalyzer : DiagnosticAnalyzer
 
                 foreach (IOperation op in block.Operations)
                 {
-                    ProcessOperation(op, state, report: false, context, reported: null);
+                    ProcessOperation(op, state, report: false, owningMethod, context, reported: null, effectMap);
                 }
 
                 if (block.BranchValue is not null)
                 {
-                    ProcessOperation(block.BranchValue, state, report: false, context, reported: null);
+                    ProcessOperation(block.BranchValue, state, report: false, owningMethod, context, reported: null, effectMap);
                 }
 
                 if (!DictionaryKeysEqual(state, outStates[i]))
@@ -147,12 +175,12 @@ public sealed class LockAcrossAwaitAnalyzer : DiagnosticAnalyzer
             var state = new Dictionary<ISymbol, Location>(inStates[i], SymbolEqualityComparer.Default);
             foreach (IOperation op in block.Operations)
             {
-                ProcessOperation(op, state, report: true, context, reported);
+                ProcessOperation(op, state, report: true, owningMethod, context, reported, effectMap);
             }
 
             if (block.BranchValue is not null)
             {
-                ProcessOperation(block.BranchValue, state, report: true, context, reported);
+                ProcessOperation(block.BranchValue, state, report: true, owningMethod, context, reported, effectMap);
             }
         }
     }
@@ -161,8 +189,10 @@ public sealed class LockAcrossAwaitAnalyzer : DiagnosticAnalyzer
         IOperation operation,
         Dictionary<ISymbol, Location> heldLocks,
         bool report,
-        OperationBlockAnalysisContext context,
-        HashSet<(Location, ISymbol)>? reported)
+        IMethodSymbol owningMethod,
+        CompilationAnalysisContext context,
+        HashSet<(Location, ISymbol)>? reported,
+        ConcurrentDictionary<IMethodSymbol, MethodLockEffect> effectMap)
     {
         if (operation is IAwaitOperation awaitOp)
         {
@@ -196,6 +226,10 @@ public sealed class LockAcrossAwaitAnalyzer : DiagnosticAnalyzer
             {
                 heldLocks[acquiringSym] = awaitOp.Syntax.GetLocation();
             }
+            else if (Unwrap(awaitOp.Operation) is IInvocationOperation awaitedInv)
+            {
+                ApplyHelperEffect(awaitedInv, heldLocks, owningMethod, effectMap);
+            }
 
             return;
         }
@@ -213,12 +247,89 @@ public sealed class LockAcrossAwaitAnalyzer : DiagnosticAnalyzer
                 heldLocks.Remove(rel);
                 return;
             }
+
+            ApplyHelperEffect(inv, heldLocks, owningMethod, effectMap);
         }
 
         foreach (IOperation child in operation.ChildOperations)
         {
-            ProcessOperation(child, heldLocks, report, context, reported);
+            ProcessOperation(child, heldLocks, report, owningMethod, context, reported, effectMap);
         }
+    }
+
+    private static void ApplyHelperEffect(
+        IInvocationOperation inv,
+        Dictionary<ISymbol, Location> heldLocks,
+        IMethodSymbol owningMethod,
+        ConcurrentDictionary<IMethodSymbol, MethodLockEffect> effectMap)
+    {
+        IMethodSymbol callee = inv.TargetMethod.OriginalDefinition;
+        if (callee.Name == "ConfigureAwait" && inv.Instance is not null && Unwrap(inv.Instance) is IInvocationOperation innerInv)
+        {
+            callee = innerInv.TargetMethod.OriginalDefinition;
+        }
+
+        if (SymbolEqualityComparer.Default.Equals(callee, owningMethod)
+            || !effectMap.TryGetValue(callee, out MethodLockEffect? effect))
+        {
+            return;
+        }
+
+        foreach (ISymbol rel in effect.Released)
+        {
+            heldLocks.Remove(rel);
+        }
+
+        foreach (ISymbol acq in effect.Acquired)
+        {
+            heldLocks[acq] = inv.Syntax.GetLocation();
+        }
+    }
+
+    private static MethodLockEffect ComputeMethodLockEffect(IOperation bodyOp)
+    {
+        var acquired = new List<ISymbol>();
+        var released = new List<ISymbol>();
+        foreach (IOperation op in bodyOp.DescendantsAndSelf())
+        {
+            if (op is IInvocationOperation inv)
+            {
+                if (TryGetAcquireSymbol(inv) is { } acq)
+                {
+                    if (!acquired.Contains(acq, SymbolEqualityComparer.Default))
+                    {
+                        acquired.Add(acq);
+                    }
+                }
+                else if (TryGetReleaseSymbol(inv) is { } rel)
+                {
+                    int idx = acquired.FindIndex(s => SymbolEqualityComparer.Default.Equals(s, rel));
+                    if (idx >= 0)
+                    {
+                        acquired.RemoveAt(idx);
+                    }
+                    else if (!released.Contains(rel, SymbolEqualityComparer.Default))
+                    {
+                        released.Add(rel);
+                    }
+                }
+            }
+        }
+
+        return acquired.Count == 0 && released.Count == 0
+            ? MethodLockEffect.Empty
+            : new MethodLockEffect(acquired.ToImmutableArray(), released.ToImmutableArray());
+    }
+
+    private sealed class MethodLockEffect(ImmutableArray<ISymbol> acquired, ImmutableArray<ISymbol> released)
+    {
+        public static readonly MethodLockEffect Empty = new([], []);
+
+        public ImmutableArray<ISymbol> Acquired { get; } = acquired;
+
+        public ImmutableArray<ISymbol> Released { get; } = released;
+
+        public bool IsEmpty => Acquired.IsEmpty && Released.IsEmpty;
     }
 
     private static ISymbol? TryGetAcquireSymbol(IOperation operation)

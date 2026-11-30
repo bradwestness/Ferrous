@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Ferrous.Pedantic.Checkers;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.FlowAnalysis;
@@ -180,12 +181,12 @@ public sealed class ResourceLeakAnalyzer : DiagnosticAnalyzer
 
                 foreach (IOperation op in block.Operations)
                 {
-                    ProcessOperation(op, state, usingLocals, declLocations, iDisposable, iAsyncDisposable, scopeGuard, scopeGuardT, consumingAttr);
+                    ProcessOperation(op, state, usingLocals, declLocations, iDisposable, iAsyncDisposable, scopeGuard, scopeGuardT, consumingAttr, context);
                 }
 
                 if (block.BranchValue is not null)
                 {
-                    ProcessOperation(block.BranchValue, state, usingLocals, declLocations, iDisposable, iAsyncDisposable, scopeGuard, scopeGuardT, consumingAttr);
+                    ProcessOperation(block.BranchValue, state, usingLocals, declLocations, iDisposable, iAsyncDisposable, scopeGuard, scopeGuardT, consumingAttr, context);
                     if (block.FallThroughSuccessor?.Semantics == ControlFlowBranchSemantics.Return
                         && ExtractLocal(block.BranchValue) is { } retLocal)
                     {
@@ -242,12 +243,13 @@ public sealed class ResourceLeakAnalyzer : DiagnosticAnalyzer
         INamedTypeSymbol? iAsyncDisposable,
         INamedTypeSymbol? scopeGuard,
         INamedTypeSymbol? scopeGuardT,
-        INamedTypeSymbol? consumingAttr)
+        INamedTypeSymbol? consumingAttr,
+        OperationBlockAnalysisContext context)
     {
         switch (operation)
         {
             case ISimpleAssignmentOperation assign:
-                ProcessOperation(assign.Value, live, usingLocals, declLocations, iDisposable, iAsyncDisposable, scopeGuard, scopeGuardT, consumingAttr);
+                ProcessOperation(assign.Value, live, usingLocals, declLocations, iDisposable, iAsyncDisposable, scopeGuard, scopeGuardT, consumingAttr, context);
 
                 // Transferring to a field, property, or another variable hands off ownership.
                 if (ExtractLocal(assign.Value) is { } transferred)
@@ -266,28 +268,7 @@ public sealed class ResourceLeakAnalyzer : DiagnosticAnalyzer
                 return;
 
             case IInvocationOperation invocation:
-                if (invocation.Instance is not null)
-                {
-                    ProcessOperation(invocation.Instance, live, usingLocals, declLocations, iDisposable, iAsyncDisposable, scopeGuard, scopeGuardT, consumingAttr);
-                    if (invocation.TargetMethod.Name is "Dispose" or "DisposeAsync" or "Close"
-                        && ExtractLocal(invocation.Instance) is { } disposedLocal)
-                    {
-                        live.Remove(disposedLocal);
-                    }
-                }
-
-                foreach (IArgumentOperation arg in invocation.Arguments)
-                {
-                    ProcessOperation(arg.Value, live, usingLocals, declLocations, iDisposable, iAsyncDisposable, scopeGuard, scopeGuardT, consumingAttr);
-                    if (consumingAttr is not null
-                        && arg.Parameter is not null
-                        && HasAttribute(arg.Parameter, consumingAttr)
-                        && ExtractLocal(arg.Value) is { } consumedArg)
-                    {
-                        live.Remove(consumedArg);
-                    }
-                }
-
+                ProcessInvocation(invocation, live, usingLocals, declLocations, iDisposable, iAsyncDisposable, scopeGuard, scopeGuardT, consumingAttr, context);
                 return;
 
             case IObjectCreationOperation creation:
@@ -296,7 +277,7 @@ public sealed class ResourceLeakAnalyzer : DiagnosticAnalyzer
                     a.Parameter?.Name == "leaveOpen" && a.Value.ConstantValue is { HasValue: true, Value: true });
                 foreach (IArgumentOperation arg in creation.Arguments)
                 {
-                    ProcessOperation(arg.Value, live, usingLocals, declLocations, iDisposable, iAsyncDisposable, scopeGuard, scopeGuardT, consumingAttr);
+                    ProcessOperation(arg.Value, live, usingLocals, declLocations, iDisposable, iAsyncDisposable, scopeGuard, scopeGuardT, consumingAttr, context);
                     if (!leavesOpen && ExtractLocal(arg.Value) is { } wrappedLocal)
                     {
                         live.Remove(wrappedLocal);
@@ -306,7 +287,7 @@ public sealed class ResourceLeakAnalyzer : DiagnosticAnalyzer
                 return;
 
             case IReturnOperation ret when ret.ReturnedValue is not null:
-                ProcessOperation(ret.ReturnedValue, live, usingLocals, declLocations, iDisposable, iAsyncDisposable, scopeGuard, scopeGuardT, consumingAttr);
+                ProcessOperation(ret.ReturnedValue, live, usingLocals, declLocations, iDisposable, iAsyncDisposable, scopeGuard, scopeGuardT, consumingAttr, context);
                 if (ExtractLocal(ret.ReturnedValue) is { } retLocal)
                 {
                     live.Remove(retLocal);
@@ -317,7 +298,49 @@ public sealed class ResourceLeakAnalyzer : DiagnosticAnalyzer
 
         foreach (IOperation child in operation.ChildOperations)
         {
-            ProcessOperation(child, live, usingLocals, declLocations, iDisposable, iAsyncDisposable, scopeGuard, scopeGuardT, consumingAttr);
+            ProcessOperation(child, live, usingLocals, declLocations, iDisposable, iAsyncDisposable, scopeGuard, scopeGuardT, consumingAttr, context);
+        }
+    }
+
+    private static void ProcessInvocation(
+        IInvocationOperation invocation,
+        HashSet<ILocalSymbol> live,
+        HashSet<ILocalSymbol> usingLocals,
+        Dictionary<ILocalSymbol, Location> declLocations,
+        INamedTypeSymbol? iDisposable,
+        INamedTypeSymbol? iAsyncDisposable,
+        INamedTypeSymbol? scopeGuard,
+        INamedTypeSymbol? scopeGuardT,
+        INamedTypeSymbol? consumingAttr,
+        OperationBlockAnalysisContext context)
+    {
+        if (invocation.Instance is not null)
+        {
+            ProcessOperation(invocation.Instance, live, usingLocals, declLocations, iDisposable, iAsyncDisposable, scopeGuard, scopeGuardT, consumingAttr, context);
+            if (invocation.TargetMethod.Name is "Dispose" or "DisposeAsync" or "Close"
+                && ExtractLocal(invocation.Instance) is { } disposedLocal)
+            {
+                live.Remove(disposedLocal);
+            }
+        }
+
+        foreach (IArgumentOperation arg in invocation.Arguments)
+        {
+            ProcessOperation(arg.Value, live, usingLocals, declLocations, iDisposable, iAsyncDisposable, scopeGuard, scopeGuardT, consumingAttr, context);
+            if (arg.Parameter is not null && ExtractLocal(arg.Value) is { } passedLocal)
+            {
+                bool consumedByAttr = consumingAttr is not null && HasAttribute(arg.Parameter, consumingAttr);
+                if (consumedByAttr
+                    || (live.Contains(passedLocal)
+                        && InterproceduralHelper.CalleeDisposesParameter(
+                            invocation.TargetMethod,
+                            arg.Parameter.Ordinal,
+                            context.Compilation,
+                            context.CancellationToken)))
+                {
+                    live.Remove(passedLocal);
+                }
+            }
         }
     }
 

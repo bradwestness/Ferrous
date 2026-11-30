@@ -10,13 +10,13 @@
 
 **Rust-grade compile-time safety, zero-allocation primitives, and Clippy-style diagnostics for .NET — built for strict builds and AI coding agents.**
 
-`Ferrous` brings Rust's engineering guarantees to C#—data-owning `Mutex<T>` / `AsyncMutex<T>`, zero-allocation `ScopeGuard` / `Result<T, TError>` / `Option<T>`, zero-boxing `[DiscriminatedUnion]` and `[Newtype]` source generators, CFG-based ownership / borrowing / typestate / resource-leak verification, and **61 `rustc`-style diagnostics (`FE0001`–`FE0508`)** with the `dotnet fe` CLI.
+`Ferrous` brings Rust's engineering guarantees to C#—data-owning `Mutex<T>` / `AsyncMutex<T>`, zero-allocation `ScopeGuard` / `Result<T, TError>` / `Option<T>`, zero-boxing `[DiscriminatedUnion]`, `[Newtype]`, `[TypedBuilder]`, and `[TryFromEnum]` source generators, cross-method CFG-based ownership / borrowing / typestate / resource-leak verification, and **67 `rustc`-style diagnostics (`FE0001`–`FE0508`)** with the `dotnet fe` CLI.
 
 ### Why Ferrous for Agentic Coding?
 
-AI coding agents write C# fast—and subtle .NET footguns slip past a default `dotnet build` (swallowed exceptions, `ValueTask` double-awaits, leaked `IDisposable`/`ArrayPool`/`NativeMemory` handles, `DbContext`/`List<T>` captured in `Task.Run`, lock-order deadlocks, dropped `CancellationToken`s). With `<FerrousPedantic>true</FerrousPedantic>` and `TreatWarningsAsErrors=true`, **the compiler becomes a deterministic, zero-hallucination guardrail**:
+AI coding agents write C# fast—and subtle .NET footguns slip past a default `dotnet build` (swallowed exceptions, `ValueTask` double-awaits, leaked `IDisposable`/`ArrayPool`/`NativeMemory` handles, `DbContext`/`List<T>` captured in `Task.Run`, cross-method lock-order deadlocks, reflection-based JSON in NativeAOT, format-string mismatches, dropped `CancellationToken`s). With `<FerrousPedantic>true</FerrousPedantic>` and `TreatWarningsAsErrors=true`, **the compiler becomes a deterministic, zero-hallucination guardrail**:
 
-- **Catch subtle bugs on `dotnet build`:** 61 Roslyn rules reject memory, concurrency, lifetime, and panic hazards before tests even run.
+- **Catch subtle bugs on `dotnet build`:** 67 Roslyn rules reject memory, concurrency, lifetime, format/time/AOT, and panic hazards before tests even run.
 - **One-turn self-correction:** Every `FE*` diagnostic follows `rustc`'s `problem (note: ...) ; help: ...` format with secondary causal locations, telling humans and agents *exactly* how to fix the root cause.
 - **Anti-suppression CI gates:** `dotnet fe audit . --suppressions --format json|sarif` flags unjustified `#pragma warning disable FE*` and `[SuppressMessage]` shortcuts so automated loops can't silence rules just to turn the build green.
 
@@ -39,16 +39,16 @@ Or pick individual packages a la carte:
 | Package | Category | Description |
 | :--- | :---: | :--- |
 | **`Ferrous`** | Metapackage | Pulls in all runtime libraries, source generators, and Roslyn analyzers |
-| **`Ferrous.Core`** | Contracts | Shared attributes (`[MustUse]`, `[DiscriminatedUnion]`, `[Newtype]`, `[Consuming]`, `[ConsumesSelf]`, `[Borrow]`, `[BorrowMut]`, `[Typestate]`, `[ThreadConfined]`, `[NoDefault]`, `[NoAlloc]`, `[Checked]`, `[Closed]`, `[Immutable]`) |
+| **`Ferrous.Core`** | Contracts | Shared attributes (`[MustUse]`, `[DiscriminatedUnion]`, `[Newtype]`, `[TypedBuilder]`, `[TryFromEnum]`, `[Consuming]`, `[ConsumesSelf]`, `[Borrow]`, `[BorrowMut]`, `[Typestate]`, `[ThreadConfined]`, `[NoDefault]`, `[NoAlloc]`, `[Checked]`, `[Closed]`, `[Immutable]`) |
 | **`Ferrous.Guard`** | Runtime | Zero-allocation `ref struct` scope guards (`ScopeGuard.Defer(...)`) |
 | **`Ferrous.Results`** | Runtime | Allocation-free `readonly struct` `Result<T, TError>`, `Option<T>`, `CheckedMath`, `NonZero<T>`, `NonEmptyString`, `NonEmptyList<T>`, and safe `.Get(...)` |
 | **`Ferrous.Concurrency`** | Runtime | Data-owning `Mutex<T>`, `AsyncMutex<T>`, `RwLock<T>`, `AsyncRwLock<T>`, `OnceLock<T>`, `LazyLock<T>`, `TypedChannel`, and structured concurrency `TaskScope` (`.NET 11` `runtime-async=on`) |
-| **`Ferrous.Unions`** | Generator | `IIncrementalGenerator` for zero-boxing `[DiscriminatedUnion]` (`.NET 11` `[Union]` light-up, `[ErrorMessage]`, JSON converters) and validated `[Newtype]` structs |
+| **`Ferrous.Unions`** | Generator | `IIncrementalGenerator` for zero-boxing `[DiscriminatedUnion]` (`.NET 11` `[Union]` light-up, `[ErrorMessage]`, JSON converters), validated `[Newtype]` structs, `[TypedBuilder]` typestate builders (`FE0102`), and `[TryFromEnum]` (`FE0103`) |
 | **`Ferrous.Annotations`** | Analyzer | Roslyn analyzer (`FE0001`) enforcing `[MustUse]` on methods, constructors, types, and awaited tasks |
-| **`Ferrous.Ownership`** | Analyzer | CFG-based Roslyn analyzers (`FE0200`–`FE0204`) enforcing move semantics, borrowing exclusivity/escape, and live-span/enumerator collection mutation checks |
+| **`Ferrous.Ownership`** | Analyzer | CFG-based Roslyn analyzers (`FE0200`–`FE0204`) enforcing move semantics, cross-method borrowing exclusivity/escape, and live-span/enumerator collection mutation checks |
 | **`Ferrous.States`** | Analyzer | Typestate protocol verifier (`FE0300`–`FE0303`) for linear state machines (`[Typestate]`) |
 | **`Ferrous.CodeFixes`** | Code Fixes | Roslyn IDE quick-fixes for 25 rules (`FE0001`–`FE0503`) + 5 on-demand `Ctrl+.` migration refactorings (`throw` → `Result`, `T?` → `Option`, primitive → `[Newtype]`, `record` → `[DiscriminatedUnion]`, `lock` → `Mutex<T>`) |
-| **`Ferrous.Pedantic`** | Analyzer | Clippy-style pedantic lints (`FE0400`–`FE0442`, including `IMemoryOwner`/`ArrayPool`/`NativeMemory`/`GCHandle`/`MemoryMarshal`/`[InlineArray]`/`stackalloc` memory safety, division-by-zero, mutable hash keys, & recursion) + `<FerrousPedantic>true</FerrousPedantic>` |
+| **`Ferrous.Pedantic`** | Analyzer | Clippy-style pedantic lints (`FE0400`–`FE0446`, including `IMemoryOwner`/`ArrayPool`/`NativeMemory`/`GCHandle`/`[InlineArray]`/`stackalloc` memory safety, format-string arity, culture invariance, `TimeProvider` discipline, NativeAOT JSON, & cross-method handoff) + `<FerrousPedantic>true</FerrousPedantic>` |
 | **`Ferrous.Concurrency.Analyzers`** | Analyzer | Thread-safety analyzers (`FE0500` `!Send`/mutable-capture races, `FE0501` mutable static state, `FE0502` lock-across-`await`, `FE0503` detached `Task.Run`, `FE0504` disposed-before-await, `FE0505` lock-order deadlock cycles, `FE0506` `CancellationToken` propagation, `FE0507` `ValueTask` UB, `FE0508` uncancellable async loops) |
 | **`Ferrous.AspNetCore`** | Web (Opt-In) | Minimal API `Result`/`Option` → `IResult` / RFC 7807 `ProblemDetails`, `.WithFerrousResults()`, and `.AddFerrousOpenApi()` (zero reflection, NativeAOT-ready) |
 | **`Ferrous.EntityFrameworkCore`** | Data (Opt-In) | EF Core `ValueConverter`s for `NonEmptyString`, `NonZero<T>`, and `[Newtype]` (`UseFerrousConventions()` / `UseFerrousNewtypes()`) + `FirstOrErrAsync` / `SingleOrErrAsync` |

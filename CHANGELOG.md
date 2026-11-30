@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-11-30
+
+### Added
+- **Compile-Time Format, Culture, Time & NativeAOT Safety (`Ferrous.Pedantic`):**
+  - `FormatStringSafetyAnalyzer` (`FE0443`): compile-time placeholder/argument arity, skipped-hole, and brace checks on `string.Format` and `ILogger.Log*` templates (Rust `format!`).
+  - `CultureInvarianceAnalyzer` (`FE0444`): flags culture-dependent `Parse`, `TryParse`, and `ToString` calls on numeric and date/time types missing an explicit `IFormatProvider` (`CultureInfo.InvariantCulture`).
+  - `TimeDisciplineAnalyzer` (`FE0445`): flags ambient wall-clock reads (`DateTime.Now`, `DateTime.Today`, `DateTime.UtcNow`, `DateTimeOffset.Now`, `DateTimeOffset.UtcNow`) in favor of injected `TimeProvider` (Rust `chrono`/`jiff`).
+  - `AotJsonSerializationAnalyzer` (`FE0446`): flags reflection-based `JsonSerializer.Serialize*`/`Deserialize*` calls lacking a source-generated `JsonTypeInfo<T>` or `JsonSerializerContext` (Rust `serde`).
+- **Rust-Style Derive Generators (`Ferrous.Core` + `Ferrous.Unions`):**
+  - `[TypedBuilder]` + `TypedBuilderGenerator` (`FE0102`): zero-allocation `readonly struct` typestate builder chain enforcing that all required constructor parameters or `required` properties are set before `Build()` becomes callable (Rust `bon`/`typed-builder`).
+  - `[TryFromEnum]` + `EnumTryFromGenerator` (`FE0103`): zero-allocation `IsDefined` and `TryFrom` (`bool` + `Result<TEnum, TUnderlying>`) companion generator for `FE0429`.
+- **Cross-Method Interprocedural Flow Analysis:**
+  - Extended `FE0505` (`LockOrderDeadlockAnalyzer`) to detect transitive lock-order deadlock cycles across same-compilation helper calls.
+  - Extended `FE0502` (`LockAcrossAwaitAnalyzer`) to track lock acquisitions and releases performed by same-compilation helpers across `await` points.
+  - Extended `FE0439` (`ArrayPoolSafetyAnalyzer`) and `FE0419` (`ResourceLeakAnalyzer`) to recognize cross-method `ArrayPool<T>.Return` and `IDisposable.Dispose` ownership handoffs (preventing false leaks while catching post-handoff use-after-return and double-return).
+  - Extended `FE0418` (`ImmutabilityAnalyzer`) and `FE0203` (`BorrowAnalyzer`) to enforce deep immutability and lexical borrow non-escape into unannotated same-compilation callees.
+- Synced `FE0102`, `FE0103`, and `FE0443`–`FE0446` into `Ferrous.Pedantic.globalconfig`, `FerrousAnalyzerRegistry`, and `dotnet fe init` (67 total `rustc`-style diagnostics).
+
+### Changed
+- `Ferrous.Tool`: migrated `ApiDocRenderer` search index serialization from reflection-based `JsonSerializer.Serialize` to zero-reflection `Utf8JsonWriter` (caught by dogfooding `FE0446`).
+
 ## [2.8.1] - 2026-11-30
 
 ### Changed

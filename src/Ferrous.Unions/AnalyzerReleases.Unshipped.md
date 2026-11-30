@@ -7,3 +7,5 @@ Rule ID | Category | Severity | Notes
 --------|----------|----------|-------
 FE0100 | Usage | Error | DiscriminatedUnionGenerator
 FE0101 | Usage | Error | NewtypeGenerator
+FE0102 | Usage | Error | TypedBuilderGenerator
+FE0103 | Usage | Error | EnumTryFromGenerator

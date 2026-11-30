@@ -45,20 +45,22 @@ public sealed class LockOrderDeadlockAnalyzer : DiagnosticAnalyzer
 
         context.RegisterCompilationStartAction(static compilationContext =>
         {
-            var edges = new ConcurrentBag<LockEdge>();
+            var state = new GraphState(compilationContext.Compilation.Assembly);
 
             compilationContext.RegisterOperationBlockAction(blockContext =>
             {
+                IMethodSymbol? owningMethod = blockContext.OwningSymbol is IMethodSymbol m ? m.OriginalDefinition : null;
                 string methodName = blockContext.OwningSymbol.Name;
                 foreach (IOperation block in blockContext.OperationBlocks)
                 {
-                    CollectEdges(block, [], methodName, edges);
+                    CollectEdges(block, [], owningMethod, methodName, state);
                 }
             });
 
             compilationContext.RegisterCompilationEndAction(endContext =>
             {
-                ReportCycles(endContext, edges);
+                ExpandInterproceduralEdges(state);
+                ReportCycles(endContext, state.Edges);
             });
         });
     }
@@ -66,17 +68,18 @@ public sealed class LockOrderDeadlockAnalyzer : DiagnosticAnalyzer
     private static void CollectEdges(
         IOperation operation,
         List<ISymbol> heldLocks,
+        IMethodSymbol? owningMethod,
         string methodName,
-        ConcurrentBag<LockEdge> edges)
+        GraphState state)
     {
         switch (operation)
         {
             case ILockOperation lockOp:
                 if (ExtractLockSymbol(lockOp.LockedValue) is { } lockTarget)
                 {
-                    RecordEdges(heldLocks, lockTarget, lockOp.LockedValue.Syntax.GetLocation(), methodName, edges);
+                    RecordAcquisition(owningMethod, heldLocks, lockTarget, lockOp.LockedValue.Syntax.GetLocation(), methodName, state);
                     heldLocks.Add(lockTarget);
-                    CollectEdges(lockOp.Body, heldLocks, methodName, edges);
+                    CollectEdges(lockOp.Body, heldLocks, owningMethod, methodName, state);
                     heldLocks.RemoveAt(heldLocks.Count - 1);
                     return;
                 }
@@ -86,9 +89,9 @@ public sealed class LockOrderDeadlockAnalyzer : DiagnosticAnalyzer
             case IUsingOperation usingOp:
                 if (ExtractUsingLockTarget(usingOp.Resources) is { } usingLock)
                 {
-                    RecordEdges(heldLocks, usingLock, usingOp.Resources!.Syntax.GetLocation(), methodName, edges);
+                    RecordAcquisition(owningMethod, heldLocks, usingLock, usingOp.Resources!.Syntax.GetLocation(), methodName, state);
                     heldLocks.Add(usingLock);
-                    CollectEdges(usingOp.Body, heldLocks, methodName, edges);
+                    CollectEdges(usingOp.Body, heldLocks, owningMethod, methodName, state);
                     heldLocks.RemoveAt(heldLocks.Count - 1);
                     return;
                 }
@@ -102,13 +105,13 @@ public sealed class LockOrderDeadlockAnalyzer : DiagnosticAnalyzer
                     if (stmt is IUsingDeclarationOperation usingDecl
                         && ExtractUsingLockTarget(usingDecl.DeclarationGroup) is { } declLock)
                     {
-                        RecordEdges(heldLocks, declLock, usingDecl.Syntax.GetLocation(), methodName, edges);
+                        RecordAcquisition(owningMethod, heldLocks, declLock, usingDecl.Syntax.GetLocation(), methodName, state);
                         heldLocks.Add(declLock);
                         pushedCount++;
                         continue;
                     }
 
-                    CollectEdges(stmt, heldLocks, methodName, edges);
+                    CollectEdges(stmt, heldLocks, owningMethod, methodName, state);
                 }
 
                 if (pushedCount > 0)
@@ -118,11 +121,28 @@ public sealed class LockOrderDeadlockAnalyzer : DiagnosticAnalyzer
 
                 return;
 
+            case IInvocationOperation inv:
+                IMethodSymbol callee = inv.TargetMethod.OriginalDefinition;
+                if (SymbolEqualityComparer.Default.Equals(callee.ContainingAssembly, state.CurrentAssembly))
+                {
+                    if (owningMethod is not null && !SymbolEqualityComparer.Default.Equals(owningMethod, callee))
+                    {
+                        state.CallGraph.Add((owningMethod, callee));
+                    }
+
+                    foreach (ISymbol outer in heldLocks)
+                    {
+                        state.HeldCallSites.Add((outer, callee, inv.Syntax.GetLocation(), methodName));
+                    }
+                }
+
+                break;
+
             case IAnonymousFunctionOperation or ILocalFunctionOperation:
                 // Nested closures execute independently; start a fresh lock stack.
                 foreach (IOperation child in operation.ChildOperations)
                 {
-                    CollectEdges(child, [], methodName, edges);
+                    CollectEdges(child, [], owningMethod: null, methodName, state);
                 }
 
                 return;
@@ -130,22 +150,87 @@ public sealed class LockOrderDeadlockAnalyzer : DiagnosticAnalyzer
 
         foreach (IOperation child in operation.ChildOperations)
         {
-            CollectEdges(child, heldLocks, methodName, edges);
+            CollectEdges(child, heldLocks, owningMethod, methodName, state);
         }
     }
 
-    private static void RecordEdges(
+    private static void RecordAcquisition(
+        IMethodSymbol? owningMethod,
         List<ISymbol> heldLocks,
         ISymbol acquired,
         Location location,
         string methodName,
-        ConcurrentBag<LockEdge> edges)
+        GraphState state)
     {
+        if (owningMethod is not null)
+        {
+            state.MethodLocks.Add((owningMethod, acquired));
+        }
+
         foreach (ISymbol outer in heldLocks)
         {
             if (!SymbolEqualityComparer.Default.Equals(outer, acquired))
             {
-                edges.Add(new LockEdge(outer, acquired, location, methodName));
+                state.Edges.Add(new LockEdge(outer, acquired, location, methodName));
+            }
+        }
+    }
+
+    private static void ExpandInterproceduralEdges(GraphState state)
+    {
+        var acquiredByMethod = new Dictionary<IMethodSymbol, HashSet<ISymbol>>(SymbolEqualityComparer.Default);
+        foreach ((IMethodSymbol caller, ISymbol lockSym) in state.MethodLocks)
+        {
+            if (!acquiredByMethod.TryGetValue(caller, out HashSet<ISymbol>? set))
+            {
+                set = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+                acquiredByMethod[caller] = set;
+            }
+
+            set.Add(lockSym);
+        }
+
+        var calls = state.CallGraph.ToArray();
+        bool changed = true;
+        while (changed)
+        {
+            changed = false;
+            foreach ((IMethodSymbol caller, IMethodSymbol callee) in calls)
+            {
+                if (!acquiredByMethod.TryGetValue(callee, out HashSet<ISymbol>? calleeLocks))
+                {
+                    continue;
+                }
+
+                if (!acquiredByMethod.TryGetValue(caller, out HashSet<ISymbol>? callerLocks))
+                {
+                    callerLocks = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+                    acquiredByMethod[caller] = callerLocks;
+                }
+
+                foreach (ISymbol lockSym in calleeLocks)
+                {
+                    if (callerLocks.Add(lockSym))
+                    {
+                        changed = true;
+                    }
+                }
+            }
+        }
+
+        foreach ((ISymbol heldLock, IMethodSymbol callee, Location location, string callerName) in state.HeldCallSites)
+        {
+            if (!acquiredByMethod.TryGetValue(callee, out HashSet<ISymbol>? calleeLocks))
+            {
+                continue;
+            }
+
+            foreach (ISymbol targetLock in calleeLocks)
+            {
+                if (!SymbolEqualityComparer.Default.Equals(heldLock, targetLock))
+                {
+                    state.Edges.Add(new LockEdge(heldLock, targetLock, location, callerName));
+                }
             }
         }
     }
@@ -312,5 +397,18 @@ public sealed class LockOrderDeadlockAnalyzer : DiagnosticAnalyzer
         public Location Location { get; } = location;
 
         public string MethodName { get; } = methodName;
+    }
+
+    private sealed class GraphState(IAssemblySymbol currentAssembly)
+    {
+        public IAssemblySymbol CurrentAssembly { get; } = currentAssembly;
+
+        public ConcurrentBag<LockEdge> Edges { get; } = [];
+
+        public ConcurrentBag<(IMethodSymbol Caller, ISymbol Lock)> MethodLocks { get; } = [];
+
+        public ConcurrentBag<(IMethodSymbol Caller, IMethodSymbol Callee)> CallGraph { get; } = [];
+
+        public ConcurrentBag<(ISymbol HeldLock, IMethodSymbol Callee, Location Location, string CallerName)> HeldCallSites { get; } = [];
     }
 }

@@ -1,6 +1,6 @@
 # Pedantic Analyzers (`Ferrous.Pedantic`)
 
-`Ferrous.Pedantic` brings Rust `clippy::pedantic` discipline to .NET (`FE0400`–`FE0427`) plus a one-line `<FerrousPedantic>true</FerrousPedantic>` MSBuild preset that elevates all `FE*` warnings (`FE0001`, `FE0200`–`FE0203`, `FE0300`–`FE0303`, `FE0400`–`FE0427`, `FE0500`–`FE0503`) to build errors. Test projects (`<IsTestProject>true</IsTestProject>`) automatically relax `FE0401`, `FE0406`, `FE0424`, and `FE0426` (opt out with `<FerrousRelaxInTests>false</FerrousRelaxInTests>`).
+`Ferrous.Pedantic` brings Rust `clippy::pedantic` discipline to .NET (`FE0400`–`FE0446`) plus a one-line `<FerrousPedantic>true</FerrousPedantic>` MSBuild preset that elevates all `FE*` warnings (`FE0001`, `FE0200`–`FE0204`, `FE0300`–`FE0303`, `FE0400`–`FE0446`, `FE0500`–`FE0508`) to build errors. Test projects (`<IsTestProject>true</IsTestProject>`) automatically relax `FE0401`, `FE0406`, `FE0424`, and `FE0426` (opt out with `<FerrousRelaxInTests>false</FerrousRelaxInTests>`).
 
 ---
 
@@ -70,6 +70,10 @@ In C#, every `struct` implicitly has a zero-initialized `default` value—even w
 | **`FE0440`** | Warning | `&[T]` immutability | `MemoryMarshal.AsMemory(ReadOnlyMemory<T>)` or `MemoryMarshal.GetReference(ReadOnlySpan<T>)` → `CreateSpan`/`Unsafe.AsRef` breaking read-only immutability. |
 | **`FE0441`** | Warning | Inline buffer copy guard | Passing a C# 12+ `[InlineArray(N)]` struct (`N >= 4`) by value instead of `ref`/`in`/`Span<T>`. |
 | **`FE0442`** | Warning | Unmanaged memory RAII | Leak, double-free, or use-after-free on `NativeMemory.Alloc*`, `Marshal.AllocHGlobal`/`AllocCoTaskMem`, or `GCHandle.Alloc`. |
+| **`FE0443`** | Warning | Rust `format!` arity | Compile-time placeholder/argument arity, skipped-hole, and brace checks on `string.Format` and `ILogger.Log*` templates. |
+| **`FE0444`** | Warning | Deterministic formatting | Culture-dependent `Parse`, `TryParse`, and `ToString` on numeric and date/time types without an explicit `IFormatProvider` (`CultureInfo.InvariantCulture`). |
+| **`FE0445`** | Warning | Rust `chrono`/`jiff` clock | Ambient wall-clock reads (`DateTime.Now`, `DateTime.Today`, `DateTime.UtcNow`, `DateTimeOffset.Now`, `DateTimeOffset.UtcNow`) instead of injected `TimeProvider`. |
+| **`FE0446`** | Warning | Rust `serde` AOT | Reflection-based `JsonSerializer.Serialize*`/`Deserialize*` calls omitting a source-generated `JsonTypeInfo<T>` or `JsonSerializerContext`. |
 
 ### IDE Quick-Fixes (`Ferrous.CodeFixes`)
 

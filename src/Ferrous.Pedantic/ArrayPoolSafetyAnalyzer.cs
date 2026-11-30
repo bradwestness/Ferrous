@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Ferrous.Pedantic.Checkers;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.FlowAnalysis;
@@ -338,6 +339,32 @@ public sealed class ArrayPoolSafetyAnalyzer : DiagnosticAnalyzer
         foreach (IOperation child in inv.ChildOperations)
         {
             SimulateOperation(child, state, arrayPoolType, report, context, reported);
+        }
+
+        // Cross-method ArrayPool<T>.Return handoff: if a same-compilation helper returns the parameter,
+        // mark the caller's buffer as returned (preventing false leaks and catching post-call UAF/double-return).
+        foreach (IArgumentOperation arg in inv.Arguments)
+        {
+            if (arg.Parameter is not null
+                && Unwrap(arg.Value) is ILocalReferenceOperation passedBuf
+                && state.TryGetValue(passedBuf.Local, out BufferState passedState)
+                && InterproceduralHelper.CalleeReturnsPooledArray(inv.TargetMethod, arg.Parameter.Ordinal, arrayPoolType, context.Compilation, context.CancellationToken))
+            {
+                if (passedState.Status == BufferStatus.Returned && report && reported is not null && reported.Add(inv.Syntax.GetLocation()))
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(
+                        ArrayPoolRule,
+                        inv.Syntax.GetLocation(),
+                        additionalLocations: passedState.ReturnLocation is not null ? [passedState.ReturnLocation] : [],
+                        passedBuf.Local.Name,
+                        $"is returned to ArrayPool<T> more than once via '{inv.TargetMethod.Name}()' (double-return)",
+                        $"ensure '{passedBuf.Local.Name}' is returned only once"));
+                }
+                else
+                {
+                    MarkReturned(passedBuf.Local, inv.Syntax.GetLocation(), state);
+                }
+            }
         }
     }
 

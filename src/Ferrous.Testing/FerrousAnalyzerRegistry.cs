@@ -19,6 +19,8 @@ internal static class FerrousAnalyzerRegistry
             new DiscriminatedUnionGenerator(),
             new NewtypeGenerator(),
             new InstrumentGenerator(),
+            new TypedBuilderGenerator(),
+            new EnumTryFromGenerator(),
         ];
     }
 
@@ -51,6 +53,10 @@ internal static class FerrousAnalyzerRegistry
             new ReadOnlyMemorySafetyAnalyzer(),
             new InlineArraySafetyAnalyzer(),
             new UnmanagedMemorySafetyAnalyzer(),
+            new FormatStringSafetyAnalyzer(),
+            new CultureInvarianceAnalyzer(),
+            new TimeDisciplineAnalyzer(),
+            new AotJsonSerializationAnalyzer(),
             new ConcurrencyAnalyzer(),
             new LockAcrossAwaitAnalyzer(),
             new DetachedTaskAnalyzer(),

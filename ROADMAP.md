@@ -2,31 +2,19 @@
 
 **North Star:** Bring full Rust-grade compile-time safety, zero-allocation primitives, and self-explaining `rustc`-style diagnostics to .NET—**polyfilling on `.NET 10` and lighting up natively on `.NET 11+` / C# 15+** (`[Union]`, `closed` / `IsClosedTypeAttribute`, `runtime-async=on`). Built for strict `TreatWarningsAsErrors` CLI and **agentic coding loops**, where the compiler catches bugs and tells the author (human or AI) exactly how to fix them in one pass.
 
-`Ferrous` uses a forward-looking **Now / Next / Later** roadmap ordered by **value vs. effort**. For everything already shipped (through `v2.8.0` and the [Ferrous Music Store Case Study](https://ferrous.westness.cc/music-store/)), see [CHANGELOG.md](CHANGELOG.md).
+`Ferrous` uses a forward-looking **Now / Later** roadmap ordered by **value vs. effort**. For everything already shipped (through `v3.0.0` and the [Ferrous Music Store Case Study](https://ferrous.westness.cc/music-store/)), see [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
-## Now (Cross-Method Analysis, Compile-Time Format/AOT/Time & Real-World Hardening)
+## Now (Ongoing Ecosystem, Real-World Hardening & Native C# / .NET Evolution)
 
-- **Real-World Precision, Build Speed & Coverage Hardening:**
-  - Stress-test all 61+ analyzers against `FerrousMusicStore` and real-world .NET codebases to eliminate false positives (which derail agentic loops).
-  - Benchmark `dotnet build` analyzer overhead so strict compilation stays fast.
-  - Maintain ≥ 90% line coverage across every analyzer package with exact-span (`CompileAssert.VerifySpans`) tests.
-- **Cross-Method Interprocedural Flow Analysis:**
-  - Extend `FE0502` (lock-across-`await`) and `FE0505` (lock-order deadlock cycles) across same-compilation helper calls.
-  - Track cross-method `ArrayPool<T>` / `IDisposable` ownership handoff and `[Immutable]` / `[Borrow]` enforcement into unannotated same-compilation callees.
-- **Compile-Time Format, Time & NativeAOT Safety:**
-  - `string.Format` / `ILogger` placeholder-argument arity and hole checks (Rust `format!`).
-  - Culture-dependent `Parse`/`ToString` checks on numeric/date types without `CultureInfo.InvariantCulture`.
-  - Typed time discipline (`DateTime.Now` vs. `TimeProvider` / `DateTimeOffset.UtcNow`, inspired by Rust's `chrono`/`jiff`).
-  - Flag reflection-based `JsonSerializer.Serialize`/`Deserialize` calls lacking `JsonTypeInfo<T>` in NativeAOT projects (Rust `serde`).
-- **Rust-Style Derive Generators:**
-  - `[TypedBuilder]` source generator for compile-time typestate builders (like Rust's `bon` / `typed-builder`).
-  - Zero-allocation `TryFrom` enum generator returning `Result<TEnum, TUnderlying>` as an idiomatic companion to `FE0429`.
+- **Real-World Precision & Coverage Hardening:**
+  - Continue stress-testing all 67 analyzers against `FerrousMusicStore` and external production .NET codebases to eliminate edge-case false positives in agentic coding loops.
+  - Maintain ≥ 90% line coverage across every package with exact-span (`CompileAssert.VerifySpans`) tests.
 - **Next-Gen C# / .NET Native Light-Up (Strategic / Ongoing):**
   - Track evolving `.NET 12` / C# 16+ `csharplang` proposals—non-defaultable value types (`#146` ↔ `[NoDefault]`), roles & extension members (`#5485`/`#5496` ↔ `[Newtype]`), inline struct union refinements, and memory/`unsafe` safety models—so `Ferrous` continues polyfilling on LTS releases and lighting up natively on newer SDKs.
-- **Community & Ecosystem Feedback (including IDE Quick-Fixes):**
-  - Expand `Ferrous.AspNetCore`, `Ferrous.EntityFrameworkCore`, `Ferrous.Http`, `Ferrous.CodeFixes` (e.g., quick-fixes for v2.5–v2.7 rules), and `dotnet fe` based on real-world production usage and community requests.
+- **Community & Ecosystem Feedback:**
+  - Expand `Ferrous.AspNetCore`, `Ferrous.EntityFrameworkCore`, `Ferrous.Http`, `Ferrous.CodeFixes` (e.g., quick-fixes for v2.6–v3.0 rules), and `dotnet fe` based on real-world production usage and community requests.
 
 ## Later (Hard Language / CLR Wall — Tracking Future C# & Runtime Evolution)
 

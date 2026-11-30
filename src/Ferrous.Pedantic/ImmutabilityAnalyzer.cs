@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Ferrous.Pedantic.Checkers;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Operations;
@@ -197,14 +198,29 @@ public sealed class ImmutabilityAnalyzer : DiagnosticAnalyzer
 
             bool isMutableBorrow = param.RefKind is RefKind.Ref or RefKind.Out
                 || (borrowMutAttr is not null && HasAttribute(param, borrowMutAttr));
-            if (isMutableBorrow
-                && FindImmutableRoot(arg.Value, immutableAttr, aliases, out _) is { } argRoot)
+            if (FindImmutableRoot(arg.Value, immutableAttr, aliases, out _) is { } argRoot)
             {
-                context.ReportDiagnostic(Diagnostic.Create(
-                    ImmutableMutationRule,
-                    arg.Syntax.GetLocation(),
-                    argRoot.Name,
-                    $"passing by {(param.RefKind != RefKind.None ? param.RefKind.ToString().ToLowerInvariant() : "[BorrowMut]")} to '{invocation.TargetMethod.Name}()'"));
+                if (isMutableBorrow)
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(
+                        ImmutableMutationRule,
+                        arg.Syntax.GetLocation(),
+                        argRoot.Name,
+                        $"passing by {(param.RefKind != RefKind.None ? param.RefKind.ToString().ToLowerInvariant() : "[BorrowMut]")} to '{invocation.TargetMethod.Name}()'"));
+                }
+                else if (InterproceduralHelper.CalleeMutatesParameter(
+                    invocation.TargetMethod,
+                    param.Ordinal,
+                    MutatingMethodNames,
+                    context.Compilation,
+                    context.CancellationToken))
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(
+                        ImmutableMutationRule,
+                        arg.Syntax.GetLocation(),
+                        argRoot.Name,
+                        $"passing to mutating helper '{invocation.TargetMethod.Name}()'"));
+                }
             }
         }
     }
