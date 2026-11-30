@@ -14,7 +14,7 @@ dotnet tool install -g Ferrous.Tool
    ```bash
    dotnet fe init --strict
    ```
-   Generates `.editorconfig` entries for all `FE0001`–`FE0502` rules (elevating warnings to `error` when `--strict` is passed) and is idempotent on re-runs.
+   Generates `.editorconfig` entries for all `FE0001`–`FE0508` rules (elevating warnings to `error` when `--strict` is passed) and creates/updates `Directory.Build.props` with `<Nullable>enable</Nullable>`, `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>`, `<AnalysisLevel>latest-recommended</AnalysisLevel>`, and `<FerrousPedantic>true</FerrousPedantic>` (also available without `--strict` via `--props`). Idempotent on re-runs.
 
 2. **Enforce build, supply-chain & NativeAOT hygiene in CI:**
    ```bash
@@ -61,7 +61,7 @@ dotnet tool install -g Ferrous.Tool
 | :--- | :--- |
 | `dotnet fe expand <path> [--type <Name>]` | Expand `[DiscriminatedUnion]` and `[Newtype]` source-generator output (including generated `System.Text.Json` converters) to stdout. |
 | `dotnet fe graph <path> [--format mermaid\|text] [--write <file>]` | Render `[Typestate]` state diagrams (including `IsInitial` and `IsTerminal`), optionally write them into Markdown docs between markers, and detect unreachable or dead-end states. |
-| `dotnet fe init [dir] [--strict]` | Write `FE0001`–`FE0503` `.editorconfig` rules (`--strict` elevates warnings to `error`). |
+| `dotnet fe init [dir] [--strict] [--props]` | Write `FE0001`–`FE0508` `.editorconfig` rules (`--strict` elevates warnings to `error` and also configures `Directory.Build.props` with `TreatWarningsAsErrors=true`, `Nullable=enable`, `AnalysisLevel=latest-recommended`, and `FerrousPedantic=true`; `--props` configures `Directory.Build.props` without strict `.editorconfig` severities). |
 | `dotnet fe audit [dir] [--packages] [--allow-licenses <SPDX,...>] [--lockfile] [--semver] [--aot] [--cve] [--suppressions] [--format text\|json\|sarif]` | Audit `.csproj` / `Directory.Build.props` for Rust-strict build hygiene, pinned package versions, SPDX license allowlists, lockfiles, SemVer validation, NativeAOT readiness, NuGet CVEs, and unjustified `FE*` suppressions (with JSON and SARIF 2.1.0 output). |
 | `dotnet fe doctest [path] [--no-md]` | Extract, compile, and run `/// <example><code>` XML doc blocks and fenced ` ```csharp ` Markdown doc-tests (`no_run`, `ignore`, `compile_fail(FE...)`). |
 | `dotnet fe test [path] [--no-dotnet-test] [--no-doctest]` | Run `dotnet test` and `dotnet fe doctest` together in a single command. |

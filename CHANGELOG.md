@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- `Ferrous.Tool` (`dotnet fe init`): `--strict` (and new `--props` flag) now also creates or safely updates `Directory.Build.props` with `<Nullable>enable</Nullable>`, `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>`, `<AnalysisLevel>latest-recommended</AnalysisLevel>`, and (under `--strict`) `<FerrousPedantic>true</FerrousPedantic>` so `dotnet fe init --strict` followed by `dotnet fe audit . --suppressions` passes in one step.
+
 ## [2.8.0] - 2026-11-30
 
 ### Added

@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Text;
+using System.Xml.Linq;
 using Ferrous.Results;
 
 namespace Ferrous.Tool.Commands;
@@ -31,6 +33,7 @@ internal static class InitCommand
     public static Result<string, string> Run(string[] args)
     {
         bool strict = args.Any(static a => a.Equals("--strict", StringComparison.OrdinalIgnoreCase));
+        bool writeProps = strict || args.Any(static a => a.Equals("--props", StringComparison.OrdinalIgnoreCase));
         string dir = args.FirstOrDefault(static a => !a.StartsWith('-')) ?? Directory.GetCurrentDirectory();
 
         if (!Directory.Exists(dir))
@@ -40,39 +43,106 @@ internal static class InitCommand
 
         string editorConfigPath = Path.Combine(dir, ".editorconfig");
         string existing = File.Exists(editorConfigPath) ? File.ReadAllText(editorConfigPath) : string.Empty;
+        var summary = new StringBuilder();
 
         if (existing.Contains(EditorConfigMarker, StringComparison.Ordinal))
         {
-            return Result.Ok<string, string>($".editorconfig at '{editorConfigPath}' already contains Ferrous diagnostic settings.");
+            summary.AppendLine(CultureInfo.InvariantCulture, $".editorconfig at '{editorConfigPath}' already contains Ferrous diagnostic settings.");
         }
-
-        string warnSeverity = strict ? "error" : "warning";
-        var block = new StringBuilder();
-        if (string.IsNullOrEmpty(existing))
+        else
         {
-            block.AppendLine("root = true");
-            block.AppendLine();
+            string warnSeverity = strict ? "error" : "warning";
+            var block = new StringBuilder();
+            if (string.IsNullOrEmpty(existing))
+            {
+                block.AppendLine("root = true");
+                block.AppendLine();
+            }
+            else if (!existing.EndsWith('\n'))
+            {
+                block.AppendLine();
+            }
+
+            block.AppendLine("[*.cs]");
+            block.AppendLine(EditorConfigMarker);
+            foreach (string id in ErrorRules)
+            {
+                block.Append("dotnet_diagnostic.").Append(id).AppendLine(".severity = error");
+            }
+
+            foreach (string id in WarningRules)
+            {
+                block.Append("dotnet_diagnostic.").Append(id).Append(".severity = ").AppendLine(warnSeverity);
+            }
+
+            File.AppendAllText(editorConfigPath, block.ToString());
+            string mode = strict ? "strict (warnings as errors)" : "default";
+            summary.AppendLine(CultureInfo.InvariantCulture, $"Configured Ferrous ({mode}) in '{editorConfigPath}'.");
         }
-        else if (!existing.EndsWith('\n'))
+
+        if (writeProps)
         {
-            block.AppendLine();
+            string propsPath = Path.Combine(dir, "Directory.Build.props");
+            EnsureStrictBuildProps(propsPath, strict);
+            summary.AppendLine(CultureInfo.InvariantCulture, $"Configured strict MSBuild properties in '{propsPath}'.");
         }
 
-        block.AppendLine("[*.cs]");
-        block.AppendLine(EditorConfigMarker);
-        foreach (string id in ErrorRules)
+        summary.Append("Next: dotnet add package Ferrous");
+        return Result.Ok<string, string>(summary.ToString());
+    }
+
+    private static void EnsureStrictBuildProps(string propsPath, bool strict)
+    {
+        if (!File.Exists(propsPath))
         {
-            block.Append("dotnet_diagnostic.").Append(id).AppendLine(".severity = error");
+            var sb = new StringBuilder();
+            sb.AppendLine("<Project>");
+            sb.AppendLine("  <PropertyGroup>");
+            sb.AppendLine("    <Nullable>enable</Nullable>");
+            sb.AppendLine("    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>");
+            sb.AppendLine("    <AnalysisLevel>latest-recommended</AnalysisLevel>");
+            if (strict)
+            {
+                sb.AppendLine("    <FerrousPedantic>true</FerrousPedantic>");
+            }
+
+            sb.AppendLine("  </PropertyGroup>");
+            sb.AppendLine("</Project>");
+            File.WriteAllText(propsPath, sb.ToString());
+            return;
         }
 
-        foreach (string id in WarningRules)
+        XDocument doc = XDocument.Load(propsPath);
+        XElement root = doc.Root ?? new XElement("Project");
+        if (doc.Root is null)
         {
-            block.Append("dotnet_diagnostic.").Append(id).Append(".severity = ").AppendLine(warnSeverity);
+            doc.Add(root);
         }
 
-        File.AppendAllText(editorConfigPath, block.ToString());
+        XElement? propGroup = root.Elements("PropertyGroup")
+            .FirstOrDefault(static pg => pg.Attribute("Condition") is null);
+        if (propGroup is null)
+        {
+            propGroup = new XElement("PropertyGroup");
+            root.AddFirst(propGroup);
+        }
 
-        string mode = strict ? "strict (warnings as errors)" : "default";
-        return Result.Ok<string, string>($"Configured Ferrous ({mode}) in '{editorConfigPath}'.\nNext: dotnet add package Ferrous");
+        EnsureProperty(propGroup, "Nullable", "enable");
+        EnsureProperty(propGroup, "TreatWarningsAsErrors", "true");
+        EnsureProperty(propGroup, "AnalysisLevel", "latest-recommended");
+        if (strict)
+        {
+            EnsureProperty(propGroup, "FerrousPedantic", "true");
+        }
+
+        doc.Save(propsPath);
+    }
+
+    private static void EnsureProperty(XElement propGroup, string name, string value)
+    {
+        if (propGroup.Element(name) is null)
+        {
+            propGroup.Add(new XElement(name, value));
+        }
     }
 }

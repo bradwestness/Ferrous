@@ -60,6 +60,40 @@ public sealed class AuditSuppressionAndFormatTests
         }
     }
 
+    [Fact]
+    public void InitStrict_ConfiguresDirectoryBuildProps_AndPassesAudit()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), "ferrous-init-strict-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            File.WriteAllText(Path.Combine(tempDir, "App.csproj"), """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+                  <ItemGroup><PackageReference Include="Ferrous" Version="2.8.0" /></ItemGroup>
+                </Project>
+                """);
+
+            (int initCode, string initOut) = RunCli(["init", tempDir, "--strict"]);
+            Assert.Equal(0, initCode);
+            Assert.Contains("Directory.Build.props", initOut, StringComparison.Ordinal);
+
+            string propsText = File.ReadAllText(Path.Combine(tempDir, "Directory.Build.props"));
+            Assert.Contains("<TreatWarningsAsErrors>true</TreatWarningsAsErrors>", propsText, StringComparison.Ordinal);
+            Assert.Contains("<Nullable>enable</Nullable>", propsText, StringComparison.Ordinal);
+            Assert.Contains("<FerrousPedantic>true</FerrousPedantic>", propsText, StringComparison.Ordinal);
+
+            (int auditCode, string auditOut) = RunCli(["audit", tempDir, "--suppressions"]);
+            Assert.Equal(0, auditCode);
+            Assert.Contains("[PASS] Warnings treated as errors", auditOut, StringComparison.Ordinal);
+            Assert.Contains("[PASS] No unjustified FE* suppressions found", auditOut, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
     private static (int ExitCode, string Output) RunCli(string[] args)
     {
         using var stdout = new StringWriter();
