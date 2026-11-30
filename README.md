@@ -151,6 +151,55 @@ _ = new Published();
 
 Every `FE*` diagnostic follows a `rustc`-inspired format—concise problem summary, causal move-site location (wired into IDE `AdditionalLocations` so you can jump straight to where a value was moved), an actionable `help:` hint, and a clickable `helpLinkUri` pointing directly to the Wiki guide.
 
+### Rust-Grade Testing (`Ferrous.Testing`)
+
+```csharp
+using Ferrous.Results;
+using Ferrous.Testing;
+
+// Framework-agnostic assertions (xUnit, NUnit, MSTest, TUnit)
+int port = ParsePort("8080").AssertOk();
+
+// Zero-allocation unit-test companion to [NoAlloc]
+AllocAssert.Zero(static () => Result.Ok<int, string>(41).Map(static x => x + 1));
+
+// trybuild-style compile-fail verification for [Typestate], [Consuming], [BorrowMut], etc.
+CompileAssert.Fails("""
+    using Ferrous;
+    public static class Demo
+    {
+        public static void Take([Consuming] string s) { }
+        public static void Run() { var b = "hi"; Take(b); _ = b.Length; }
+    }
+    """, "FE0200");
+```
+
+### CLI Tooling, Doc-Tests & Static API Docs (`dotnet fe` + `dotnet new ferrous`)
+
+```bash
+# Scaffold a new Rust-strict .NET app (CPM, lockfile, NativeAOT, <FerrousPedantic>true</FerrousPedantic>)
+dotnet new install Ferrous.Templates
+dotnet new ferrous -n MyApp
+
+# Install the CLI tool
+dotnet tool install -g Ferrous.Tool
+
+# Build a zero-config, searchable static HTML API docs site with Roslyn syntax highlighting,
+# full XML docs (exceptions, params, returns, examples), theme toggle, and Mermaid [Typestate] graphs
+dotnet fe doc ./src --output ./docs-site --title "My API Reference" --logo ./assets/icon.png
+
+# Run executable XML <example><code> & Markdown doc-tests (or both unit + doc tests together)
+dotnet fe doctest ./src
+dotnet fe test .
+
+# Inspect generated [DiscriminatedUnion]/[Newtype] code, visualize [Typestate] graphs, and audit hygiene
+dotnet fe expand ./src --type Shape
+dotnet fe graph ./src --format mermaid --write README.md
+dotnet fe audit . --packages --allow-licenses MIT --lockfile --semver --aot --cve
+```
+
+Live example: Ferrous dogfoods `dotnet fe doc` to publish its own [API Reference](https://brad.westness.cc/Ferrous/).
+
 ## Target Frameworks
 
 - Runtime packages target `net10.0` and `net11.0` (NativeAOT-compatible and trimmable).

@@ -63,6 +63,26 @@ Result<Endpoint, string> endpoint =
     select new Endpoint(host, port);
 ```
 
+### Refined Value Types, `CheckedMath`, & Bounds-Safe `.Get(...)`
+
+```csharp
+using Ferrous.Results;
+
+// Overflow-safe generic math returning Option<T> or clamping
+Option<int> sum = CheckedMath.CheckedAdd(int.MaxValue, 1); // None
+int clamped = CheckedMath.SaturatingAdd(int.MaxValue, 1);  // int.MaxValue
+
+// Refined non-empty / non-zero value types
+Option<NonZero<int>> divisor = NonZero<int>.TryCreate(5);
+Option<NonEmptyString> name = NonEmptyString.TryCreate("Ferrous");
+Option<NonEmptyList<int>> items = NonEmptyList<int>.TryCreate([1, 2, 3]);
+
+// Bounds-safe indexing returning Option<T> instead of throwing
+int[] arr = [10, 20, 30];
+Option<int> second = arr.Get(1);   // Some(20)
+Option<int> missing = arr.Get(99); // None
+```
+
 ---
 
 ## Benefits Over Vanilla .NET

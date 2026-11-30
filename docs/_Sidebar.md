@@ -2,6 +2,7 @@
 
 - [[Home]]
 - [[Getting Started|Getting-Started]]
+- [Live API Reference](https://brad.westness.cc/Ferrous/)
 
 ### Runtime Primitives
 
@@ -19,9 +20,10 @@
 - [[Ownership Analyzer|Ownership-Analyzer]]
 - [[Typestate Protocol|Typestate-Protocol]]
 
-### Pedantic Lints & Tooling
+### Pedantic Lints, Testing & Tooling
 
 - [[Pedantic Analyzers|Pedantic-Analyzers]]
+- [[Testing & Docs|Testing-and-Docs]]
 - [[CLI Tool|CLI-Tool]]
 
 ### Project

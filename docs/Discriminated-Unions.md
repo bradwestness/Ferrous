@@ -66,6 +66,48 @@ public abstract partial record Expr
 }
 ```
 
+### `thiserror`-Style Error Unions (`[ErrorMessage]`, Implicit `From`, & NativeAOT JSON)
+
+```csharp
+[DiscriminatedUnion(GenerateJsonConverter = true)]
+public readonly partial struct ApiError
+{
+    [ErrorMessage("Resource '{id}' was not found.")]
+    public static partial ApiError NotFound(int id);
+
+    [ErrorMessage("Upstream timeout: {reason}")]
+    public static partial ApiError Timeout(string reason);
+}
+
+// Implicit conversion for unique single-parameter payload variants + FormatError()
+ApiError err = 404; // -> ApiError.NotFound(404)
+string msg = err.FormatError(); // "Resource '404' was not found."
+```
+
+### Strongly Typed `[Newtype]` Wrappers (`FE0101`)
+
+Generate zero-overhead `readonly partial struct` wrappers implementing `IEquatable<T>`, `IComparable<T>`, `IParsable<T>`, `ISpanFormattable`, `[NoDefault]`, NativeAOT-safe JSON converters, and optional smart-constructor `TryCreate(...)` validation:
+
+```csharp
+[Newtype(typeof(string))]
+public readonly partial struct Email
+{
+    private static bool TryValidate(string value, out string error)
+    {
+        if (string.IsNullOrWhiteSpace(value) || !value.Contains('@'))
+        {
+            error = "Invalid email address.";
+            return false;
+        }
+
+        error = string.Empty;
+        return true;
+    }
+}
+
+Result<Email, string> parsed = Email.TryCreate("ada@example.com");
+```
+
 ---
 
 ## Benefits Over Vanilla .NET

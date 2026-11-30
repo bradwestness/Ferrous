@@ -14,21 +14,40 @@ dotnet tool install -g Ferrous.Tool
    ```bash
    dotnet fe init --strict
    ```
-   Generates `.editorconfig` entries for all `FE0001`–`FE0501` rules (elevating warnings to `error` when `--strict` is passed) and is idempotent on re-runs.
+   Generates `.editorconfig` entries for all `FE0001`–`FE0502` rules (elevating warnings to `error` when `--strict` is passed) and is idempotent on re-runs.
 
-2. **Enforce build hygiene in CI:**
+2. **Enforce build, supply-chain & NativeAOT hygiene in CI:**
    ```bash
-   dotnet fe audit .
+   dotnet fe audit . --packages --allow-licenses MIT --lockfile --semver --aot --cve
    ```
-   Verifies every `.csproj` / `Directory.Build.props` has `<Nullable>enable</Nullable>`, `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>`, `<AnalysisLevel>`, and a `Ferrous` reference—exiting non-zero if any project drifts.
+   Verifies `<Nullable>enable</Nullable>`, `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>`, `<AnalysisLevel>`, pinned package versions, SPDX license allowlists, `packages.lock.json`, `<EnablePackageValidation>true</EnablePackageValidation>`, NativeAOT/trimming readiness, and `dotnet list package --vulnerable --deprecated`.
 
-3. **Generate & verify typestate diagrams:**
+3. **Build a zero-config, searchable API docs site (like `cargo doc`):**
    ```bash
-   dotnet fe graph src/
+   dotnet fe doc ./src --output ./docs-site --title "My API Reference" --logo ./assets/icon.png --open
    ```
-   Scans `[Typestate]` (`IsInitial`, `IsTerminal`) and `[ConsumesSelf]` declarations, emits a Mermaid `stateDiagram-v2` (including `[*] --> Initial` and `Terminal --> [*]`), and warns about unreachable non-initial states *and* non-terminal dead-end states.
+   Generates a static HTML site directly from Roslyn syntax trees and `///` XML doc comments—no DocFX config needed. Includes:
+   - Roslyn-powered zero-JS C# syntax highlighting (`SyntaxFactory.ParseTokens`)
+   - Full XML doc rendering (`<summary>`, `<remarks>`, `<typeparam>`, `<param>`, `<returns>`, `<exception>`, `<value>`, `<example><code>`)
+   - Ferrous attribute badges, `[DiscriminatedUnion]` variant tables, `[Newtype]` wrapper cards, and embedded Mermaid `[Typestate]` graphs
+   - Collapsible left-hand namespace/type outline sidebar, mobile slide-over drawer, client-side instant search (`/`), system-aware light/dark theme toggle, and content-fingerprinted CSS/JS filenames
 
-4. **Inspect generated union code (like `cargo expand`):**
+   See Ferrous's own dogfooded site at [https://brad.westness.cc/Ferrous/](https://brad.westness.cc/Ferrous/).
+
+4. **Run executable doc-tests & unit tests together (like `cargo test`):**
+   ```bash
+   dotnet fe doctest ./src
+   dotnet fe test .
+   ```
+   Extracts, compiles, and runs `/// <example><code>` XML doc blocks and fenced ` ```csharp ` Markdown blocks (supporting `no_run`, `ignore`, `compile_fail`, and `compile_fail(FE0200)`).
+
+5. **Generate & verify typestate diagrams:**
+   ```bash
+   dotnet fe graph src/ --format mermaid --write README.md
+   ```
+   Scans `[Typestate]` (`IsInitial`, `IsTerminal`) and `[ConsumesSelf]` declarations, emits a Mermaid `stateDiagram-v2`, optionally updates Markdown files in-place, and warns about unreachable or non-terminal dead-end states.
+
+6. **Inspect generated union & newtype code (like `cargo expand`):**
    ```bash
    dotnet fe expand src/PaymentEvent.cs --type PaymentEvent
    ```
@@ -43,4 +62,7 @@ dotnet tool install -g Ferrous.Tool
 | `dotnet fe expand <path> [--type <Name>]` | Expand `[DiscriminatedUnion]` and `[Newtype]` source-generator output (including generated `System.Text.Json` converters) to stdout. |
 | `dotnet fe graph <path> [--format mermaid\|text] [--write <file>]` | Render `[Typestate]` state diagrams (including `IsInitial` and `IsTerminal`), optionally write them into Markdown docs between markers, and detect unreachable or dead-end states. |
 | `dotnet fe init [dir] [--strict]` | Write `FE0001`–`FE0502` `.editorconfig` rules (`--strict` elevates warnings to `error`). |
-| `dotnet fe audit [dir] [--packages] [--allow-licenses <SPDX,...>]` | Audit `.csproj` / `Directory.Build.props` for Rust-strict build hygiene, pinned package versions, and SPDX license allowlists. |
+| `dotnet fe audit [dir] [--packages] [--allow-licenses <SPDX,...>] [--lockfile] [--semver] [--aot] [--cve]` | Audit `.csproj` / `Directory.Build.props` for Rust-strict build hygiene, pinned packages, SPDX licenses, lockfiles, SemVer validation, NativeAOT readiness, and NuGet CVEs. |
+| `dotnet fe doctest [path] [--no-md]` | Extract, compile, and run `/// <example><code>` XML doc blocks and fenced ` ```csharp ` Markdown doc-tests (`no_run`, `ignore`, `compile_fail(FE...)`). |
+| `dotnet fe test [path] [--no-dotnet-test] [--no-doctest]` | Run `dotnet test` and `dotnet fe doctest` together in a single command. |
+| `dotnet fe doc [path] [--output <dir>] [--title <name>] [--logo <file>] [--open]` | Generate a searchable static HTML API docs site with Roslyn syntax highlighting, full XML doc rendering, outline sidebar, theme switcher, and Mermaid `[Typestate]` graphs. |
