@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-11-30
+
+### Added
+- `Ferrous.Core`: added `[Newtype(typeof(T))]` and `[Immutable]` attributes, plus `GenerateJsonConverter` option on `[DiscriminatedUnion]`.
+- `Ferrous.Unions`:
+  - Added `NewtypeGenerator` (`FE0101`) emitting zero-overhead `[Newtype]` `readonly partial struct` wrappers with `IEquatable<T>`, `IComparable<T>` (plus `<`/`<=`/`>`/`>=`), `IParsable<T>`, `ISpanFormattable`, `[NoDefault]`, and NativeAOT-safe `System.Text.Json` converters.
+  - Added optional NativeAOT-safe discriminator-tagged `System.Text.Json` converter generation (`[DiscriminatedUnion(GenerateJsonConverter = true)]`) for both struct and `abstract partial record` unions.
+- `Ferrous.Pedantic`:
+  - Added `ImmutabilityAnalyzer` (`FE0418`) enforcing deep immutability on `[Immutable]` parameters, fields, and properties.
+  - Added `ResourceLeakAnalyzer` (`FE0419`) CFG-based leak detection for un-disposed `ScopeGuard` and locally created `IDisposable` handles on exit and early-return paths.
+- `Ferrous.Tool`: upgraded `dotnet fe expand` to include `[Newtype]` + JSON converters, added `dotnet fe graph --write <file>` to update embedded Mermaid blocks in Markdown, added `dotnet fe audit --packages [--allow-licenses ...]` for pinned version & SPDX license checks, and synced `FE0418`/`FE0419` into `dotnet fe init` and `Ferrous.Pedantic.globalconfig`.
+
 ## [1.4.0] - 2026-11-30
 
 ### Added

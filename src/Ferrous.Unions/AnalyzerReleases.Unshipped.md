@@ -6,3 +6,4 @@
 Rule ID | Category | Severity | Notes
 --------|----------|----------|-------
 FE0100 | Usage | Error | DiscriminatedUnionGenerator
+FE0101 | Usage | Error | NewtypeGenerator

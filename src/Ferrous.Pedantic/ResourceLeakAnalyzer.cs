@@ -1,0 +1,400 @@
+using System.Collections.Immutable;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Diagnostics;
+using Microsoft.CodeAnalysis.FlowAnalysis;
+using Microsoft.CodeAnalysis.Operations;
+
+namespace Ferrous.Pedantic;
+
+/// <summary>
+/// CFG-based Roslyn analyzer (<c>FE0419</c>) detecting un-disposed <c>ScopeGuard</c> or
+/// locally created <c>IDisposable</c> handles that leak on normal exit or early-return paths.
+/// </summary>
+[DiagnosticAnalyzer(LanguageNames.CSharp)]
+public sealed class ResourceLeakAnalyzer : DiagnosticAnalyzer
+{
+    /// <summary>Diagnostic ID for a locally created <c>ScopeGuard</c> or <c>IDisposable</c> that leaks on exit or early return.</summary>
+    public const string ResourceLeakDiagnosticId = "FE0419";
+
+    private const string HelpLinkUri = "https://github.com/bradwestness/Ferrous/wiki/Pedantic-Analyzers";
+
+    private static readonly DiagnosticDescriptor ResourceLeakRule = new(
+        id: ResourceLeakDiagnosticId,
+        title: "Resource may leak without being disposed",
+        messageFormat: "disposable local '{0}' of type '{1}' may leave scope without being disposed; help: declare it with 'using var' or ensure 'Dispose()' runs on all exit paths",
+        category: "Reliability",
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        helpLinkUri: HelpLinkUri);
+
+    /// <inheritdoc />
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [ResourceLeakRule];
+
+    /// <inheritdoc />
+    public override void Initialize(AnalysisContext context)
+    {
+        if (context is null)
+        {
+            throw new ArgumentNullException(nameof(context));
+        }
+
+        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
+        context.EnableConcurrentExecution();
+
+        context.RegisterCompilationStartAction(static compilationContext =>
+        {
+            Compilation compilation = compilationContext.Compilation;
+            INamedTypeSymbol? iDisposable = compilation.GetTypeByMetadataName("System.IDisposable");
+            INamedTypeSymbol? scopeGuard = compilation.GetTypeByMetadataName("Ferrous.Guard.ScopeGuard");
+            INamedTypeSymbol? scopeGuardT = compilation.GetTypeByMetadataName("Ferrous.Guard.ScopeGuard`1");
+            INamedTypeSymbol? consumingAttr = compilation.GetTypeByMetadataName("Ferrous.ConsumingAttribute");
+
+            if (iDisposable is null && scopeGuard is null)
+            {
+                return;
+            }
+
+            compilationContext.RegisterOperationBlockAction(
+                blockContext => AnalyzeOperationBlock(blockContext, iDisposable, scopeGuard, scopeGuardT, consumingAttr));
+        });
+    }
+
+    private static void AnalyzeOperationBlock(
+        OperationBlockAnalysisContext context,
+        INamedTypeSymbol? iDisposable,
+        INamedTypeSymbol? scopeGuard,
+        INamedTypeSymbol? scopeGuardT,
+        INamedTypeSymbol? consumingAttr)
+    {
+        foreach (IOperation root in context.OperationBlocks)
+        {
+            IOperation top = root;
+            while (top.Parent is not null)
+            {
+                top = top.Parent;
+            }
+
+            var usingLocals = new HashSet<ILocalSymbol>(SymbolEqualityComparer.Default);
+            CollectUsingLocals(top, usingLocals);
+
+            ControlFlowGraph? cfg = top switch
+            {
+                IMethodBodyOperation methodBody => ControlFlowGraph.Create(methodBody, context.CancellationToken),
+                IConstructorBodyOperation ctorBody => ControlFlowGraph.Create(ctorBody, context.CancellationToken),
+                IBlockOperation blockOp => ControlFlowGraph.Create(blockOp, context.CancellationToken),
+                _ => null,
+            };
+
+            if (cfg is null)
+            {
+                continue;
+            }
+
+            AnalyzeCfg(cfg, usingLocals, context, iDisposable, scopeGuard, scopeGuardT, consumingAttr);
+        }
+    }
+
+    private static void CollectUsingLocals(IOperation op, HashSet<ILocalSymbol> usingLocals)
+    {
+        if (op is IUsingDeclarationOperation usingDecl)
+        {
+            foreach (IVariableDeclaratorOperation decl in usingDecl.DeclarationGroup.Declarations.SelectMany(static d => d.Declarators))
+            {
+                usingLocals.Add(decl.Symbol);
+            }
+        }
+        else if (op is IUsingOperation usingOp)
+        {
+            if (usingOp.Resources is IVariableDeclarationGroupOperation group)
+            {
+                foreach (IVariableDeclaratorOperation decl in group.Declarations.SelectMany(static d => d.Declarators))
+                {
+                    usingLocals.Add(decl.Symbol);
+                }
+            }
+            else if (usingOp.Resources is not null && ExtractLocal(usingOp.Resources) is { } usedLocal)
+            {
+                usingLocals.Add(usedLocal);
+            }
+        }
+
+        foreach (IOperation child in op.ChildOperations)
+        {
+            CollectUsingLocals(child, usingLocals);
+        }
+    }
+
+    private static void AnalyzeCfg(
+        ControlFlowGraph cfg,
+        HashSet<ILocalSymbol> usingLocals,
+        OperationBlockAnalysisContext context,
+        INamedTypeSymbol? iDisposable,
+        INamedTypeSymbol? scopeGuard,
+        INamedTypeSymbol? scopeGuardT,
+        INamedTypeSymbol? consumingAttr)
+    {
+        int blockCount = cfg.Blocks.Length;
+        var inStates = new HashSet<ILocalSymbol>[blockCount];
+        var outStates = new HashSet<ILocalSymbol>[blockCount];
+        var predecessors = new List<int>[blockCount];
+        var declLocations = new Dictionary<ILocalSymbol, Location>(SymbolEqualityComparer.Default);
+
+        for (int i = 0; i < blockCount; i++)
+        {
+            inStates[i] = new HashSet<ILocalSymbol>(SymbolEqualityComparer.Default);
+            outStates[i] = new HashSet<ILocalSymbol>(SymbolEqualityComparer.Default);
+            predecessors[i] = [];
+        }
+
+        for (int i = 0; i < blockCount; i++)
+        {
+            BasicBlock block = cfg.Blocks[i];
+            if (block.FallThroughSuccessor?.Destination is { } fall)
+            {
+                predecessors[fall.Ordinal].Add(i);
+            }
+
+            if (block.ConditionalSuccessor?.Destination is { } cond)
+            {
+                predecessors[cond.Ordinal].Add(i);
+            }
+        }
+
+        bool changed = true;
+        while (changed)
+        {
+            changed = false;
+            for (int i = 0; i < blockCount; i++)
+            {
+                BasicBlock block = cfg.Blocks[i];
+                var state = new HashSet<ILocalSymbol>(SymbolEqualityComparer.Default);
+                foreach (int pred in predecessors[i])
+                {
+                    state.UnionWith(outStates[pred]);
+                }
+
+                inStates[i] = new HashSet<ILocalSymbol>(state, SymbolEqualityComparer.Default);
+
+                foreach (IOperation op in block.Operations)
+                {
+                    ProcessOperation(op, state, usingLocals, declLocations, iDisposable, scopeGuard, scopeGuardT, consumingAttr);
+                }
+
+                if (block.BranchValue is not null)
+                {
+                    ProcessOperation(block.BranchValue, state, usingLocals, declLocations, iDisposable, scopeGuard, scopeGuardT, consumingAttr);
+                    if (block.FallThroughSuccessor?.Semantics == ControlFlowBranchSemantics.Return
+                        && ExtractLocal(block.BranchValue) is { } retLocal)
+                    {
+                        state.Remove(retLocal);
+                    }
+                }
+
+                if (!state.SetEquals(outStates[i]))
+                {
+                    outStates[i] = state;
+                    changed = true;
+                }
+            }
+        }
+
+        var reported = new HashSet<ILocalSymbol>(SymbolEqualityComparer.Default);
+        for (int i = 0; i < blockCount; i++)
+        {
+            BasicBlock block = cfg.Blocks[i];
+            bool isExit = block.Kind == BasicBlockKind.Exit
+                || block.FallThroughSuccessor?.Semantics == ControlFlowBranchSemantics.Return;
+            if (!isExit)
+            {
+                continue;
+            }
+
+            HashSet<ILocalSymbol> liveAtExit = block.Kind == BasicBlockKind.Exit ? inStates[i] : outStates[i];
+            foreach (ILocalSymbol leaked in liveAtExit)
+            {
+                if (!reported.Add(leaked))
+                {
+                    continue;
+                }
+
+                Location loc = declLocations.TryGetValue(leaked, out Location? l)
+                    ? l
+                    : (leaked.Locations.Length > 0 ? leaked.Locations[0] : Location.None);
+
+                context.ReportDiagnostic(Diagnostic.Create(
+                    ResourceLeakRule,
+                    loc,
+                    leaked.Name,
+                    leaked.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)));
+            }
+        }
+    }
+
+    private static void ProcessOperation(
+        IOperation operation,
+        HashSet<ILocalSymbol> live,
+        HashSet<ILocalSymbol> usingLocals,
+        Dictionary<ILocalSymbol, Location> declLocations,
+        INamedTypeSymbol? iDisposable,
+        INamedTypeSymbol? scopeGuard,
+        INamedTypeSymbol? scopeGuardT,
+        INamedTypeSymbol? consumingAttr)
+    {
+        switch (operation)
+        {
+            case ISimpleAssignmentOperation assign:
+                ProcessOperation(assign.Value, live, usingLocals, declLocations, iDisposable, scopeGuard, scopeGuardT, consumingAttr);
+
+                // Transferring to a field, property, or another variable hands off ownership.
+                if (ExtractLocal(assign.Value) is { } transferred)
+                {
+                    live.Remove(transferred);
+                }
+
+                if (assign.Target is ILocalReferenceOperation targetLocal
+                    && !usingLocals.Contains(targetLocal.Local)
+                    && IsTrackedCreation(assign.Value, targetLocal.Local.Type, iDisposable, scopeGuard, scopeGuardT))
+                {
+                    live.Add(targetLocal.Local);
+                    declLocations[targetLocal.Local] = targetLocal.Syntax.GetLocation();
+                }
+
+                return;
+
+            case IInvocationOperation invocation:
+                if (invocation.Instance is not null)
+                {
+                    ProcessOperation(invocation.Instance, live, usingLocals, declLocations, iDisposable, scopeGuard, scopeGuardT, consumingAttr);
+                    if (invocation.TargetMethod.Name is "Dispose" or "DisposeAsync" or "Close"
+                        && ExtractLocal(invocation.Instance) is { } disposedLocal)
+                    {
+                        live.Remove(disposedLocal);
+                    }
+                }
+
+                foreach (IArgumentOperation arg in invocation.Arguments)
+                {
+                    ProcessOperation(arg.Value, live, usingLocals, declLocations, iDisposable, scopeGuard, scopeGuardT, consumingAttr);
+                    if (consumingAttr is not null
+                        && arg.Parameter is not null
+                        && HasAttribute(arg.Parameter, consumingAttr)
+                        && ExtractLocal(arg.Value) is { } consumedArg)
+                    {
+                        live.Remove(consumedArg);
+                    }
+                }
+
+                return;
+
+            case IObjectCreationOperation creation:
+                // If passed into a wrapper (e.g., new StreamReader(stream)) without leaveOpen: true, treat as ownership transfer
+                bool leavesOpen = creation.Arguments.Any(static a =>
+                    a.Parameter?.Name == "leaveOpen" && a.Value.ConstantValue is { HasValue: true, Value: true });
+                foreach (IArgumentOperation arg in creation.Arguments)
+                {
+                    ProcessOperation(arg.Value, live, usingLocals, declLocations, iDisposable, scopeGuard, scopeGuardT, consumingAttr);
+                    if (!leavesOpen && ExtractLocal(arg.Value) is { } wrappedLocal)
+                    {
+                        live.Remove(wrappedLocal);
+                    }
+                }
+
+                return;
+
+            case IReturnOperation ret when ret.ReturnedValue is not null:
+                ProcessOperation(ret.ReturnedValue, live, usingLocals, declLocations, iDisposable, scopeGuard, scopeGuardT, consumingAttr);
+                if (ExtractLocal(ret.ReturnedValue) is { } retLocal)
+                {
+                    live.Remove(retLocal);
+                }
+
+                return;
+        }
+
+        foreach (IOperation child in operation.ChildOperations)
+        {
+            ProcessOperation(child, live, usingLocals, declLocations, iDisposable, scopeGuard, scopeGuardT, consumingAttr);
+        }
+    }
+
+    private static bool IsTrackedCreation(
+        IOperation value,
+        ITypeSymbol localType,
+        INamedTypeSymbol? iDisposable,
+        INamedTypeSymbol? scopeGuard,
+        INamedTypeSymbol? scopeGuardT)
+    {
+        IOperation unwrapped = Unwrap(value);
+
+        // Always track ScopeGuard / ScopeGuard<T> created via ScopeGuard.Defer(...) or new
+        if (localType is INamedTypeSymbol named)
+        {
+            if ((scopeGuard is not null && SymbolEqualityComparer.Default.Equals(named, scopeGuard))
+                || (scopeGuardT is not null && SymbolEqualityComparer.Default.Equals(named.OriginalDefinition, scopeGuardT)))
+            {
+                return true;
+            }
+        }
+
+        // Track locally constructed IDisposable instances (new Foo()) excluding Task/ValueTask
+        if (unwrapped is IObjectCreationOperation && iDisposable is not null && Implements(localType, iDisposable))
+        {
+            string fullName = localType.OriginalDefinition.ToDisplayString();
+            if (fullName is "System.Threading.Tasks.Task" or "System.Threading.Tasks.Task<TResult>")
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool Implements(ITypeSymbol type, INamedTypeSymbol iface)
+    {
+        if (SymbolEqualityComparer.Default.Equals(type, iface))
+        {
+            return true;
+        }
+
+        foreach (INamedTypeSymbol implemented in type.AllInterfaces)
+        {
+            if (SymbolEqualityComparer.Default.Equals(implemented, iface))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static ILocalSymbol? ExtractLocal(IOperation operation)
+    {
+        return Unwrap(operation) is ILocalReferenceOperation localRef ? localRef.Local : null;
+    }
+
+    private static IOperation Unwrap(IOperation operation)
+    {
+        IOperation current = operation;
+        while (current is IConversionOperation conv)
+        {
+            current = conv.Operand;
+        }
+
+        return current;
+    }
+
+    private static bool HasAttribute(ISymbol symbol, INamedTypeSymbol attributeSymbol)
+    {
+        foreach (AttributeData attr in symbol.GetAttributes())
+        {
+            if (SymbolEqualityComparer.Default.Equals(attr.AttributeClass, attributeSymbol))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}

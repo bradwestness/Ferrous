@@ -52,3 +52,13 @@ public sealed class CheckedAttribute : Attribute
 public sealed class ClosedAttribute : Attribute
 {
 }
+
+/// <summary>
+/// Marks a parameter, field, or property as deeply immutable (approximating Rust's <c>&amp;T</c>).
+/// Property/field setters and mutating collection calls on the annotated symbol or its nested members
+/// are flagged by <c>Ferrous.Pedantic</c> (<c>FE0418</c>).
+/// </summary>
+[AttributeUsage(AttributeTargets.Parameter | AttributeTargets.Field | AttributeTargets.Property, Inherited = false)]
+public sealed class ImmutableAttribute : Attribute
+{
+}

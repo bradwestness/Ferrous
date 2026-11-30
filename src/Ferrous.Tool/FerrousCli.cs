@@ -1,6 +1,8 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
+using System.Xml.Linq;
 using Ferrous.Results;
 using Ferrous.Unions;
 using Microsoft.CodeAnalysis;
@@ -99,6 +101,7 @@ public static class FerrousCli
                 .Where(static a => !a.IsDynamic && !string.IsNullOrEmpty(a.Location))
                 .Select(static a => MetadataReference.CreateFromFile(a.Location)),
             MetadataReference.CreateFromFile(typeof(DiscriminatedUnionAttribute).Assembly.Location),
+            MetadataReference.CreateFromFile(typeof(JsonSerializer).Assembly.Location),
         ];
 
         CSharpCompilation compilation = CSharpCompilation.Create(
@@ -107,7 +110,9 @@ public static class FerrousCli
             references: references,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(new DiscriminatedUnionGenerator());
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(
+            new DiscriminatedUnionGenerator(),
+            new NewtypeGenerator());
         driver = driver.RunGenerators(compilation);
         GeneratorDriverRunResult runResult = driver.GetRunResult();
 
@@ -151,6 +156,7 @@ public static class FerrousCli
 
         string path = args[0];
         string format = (GetOptionValue(args, "--format") ?? "mermaid").ToLowerInvariant();
+        string? writePath = GetOptionValue(args, "--write");
         if (format is not ("mermaid" or "text"))
         {
             return Result.Err<string, string>($"Unsupported format '{format}'. Expected 'mermaid' or 'text'.");
@@ -243,6 +249,13 @@ public static class FerrousCli
             }
         }
 
+        string diagramOnly = sb.ToString().TrimEnd();
+
+        if (writePath is not null && format == "mermaid")
+        {
+            WriteEmbeddedMermaidGraph(writePath, diagramOnly);
+        }
+
         if (unreachable.Count > 0)
         {
             sb.AppendLine();
@@ -318,6 +331,8 @@ public static class FerrousCli
         block.Append("dotnet_diagnostic.FE0415.severity = ").AppendLine(warnSeverity);
         block.Append("dotnet_diagnostic.FE0416.severity = ").AppendLine(warnSeverity);
         block.Append("dotnet_diagnostic.FE0417.severity = ").AppendLine(warnSeverity);
+        block.Append("dotnet_diagnostic.FE0418.severity = ").AppendLine(warnSeverity);
+        block.Append("dotnet_diagnostic.FE0419.severity = ").AppendLine(warnSeverity);
         block.Append("dotnet_diagnostic.FE0500.severity = ").AppendLine(warnSeverity);
         block.Append("dotnet_diagnostic.FE0501.severity = ").AppendLine(warnSeverity);
         block.Append("dotnet_diagnostic.FE0502.severity = ").AppendLine(warnSeverity);
@@ -359,12 +374,120 @@ public static class FerrousCli
         sb.AppendLine(CultureInfo.InvariantCulture, $"  [{(hasAnalysisLevel ? "PASS" : "WARN")}] Roslyn AnalysisLevel configured");
         sb.AppendLine(CultureInfo.InvariantCulture, $"  [{(hasFerrous ? "PASS" : "WARN")}] Ferrous package referenced");
 
-        if (!hasNullable || !hasTreatWarnings)
+        bool checkPackages = args.Any(static a => a.Equals("--packages", StringComparison.OrdinalIgnoreCase));
+        string? allowLicensesRaw = GetOptionValue(args, "--allow-licenses");
+        bool packageAuditFailed = false;
+
+        if (checkPackages || allowLicensesRaw is not null)
+        {
+            HashSet<string>? allowedLicenses = allowLicensesRaw is not null
+                ? new HashSet<string>(
+                    allowLicensesRaw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+                    StringComparer.OrdinalIgnoreCase)
+                : null;
+
+            List<string> packageFiles = [.. xmlFiles
+                .Concat(Directory.EnumerateFiles(dir, "Directory.Packages.props", SearchOption.AllDirectories)
+                    .Where(static p => !p.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal) &&
+                                       !p.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal)))];
+
+            int pkgCount = 0;
+            var floating = new List<string>();
+            var disallowedLicenses = new List<string>();
+
+            foreach (string file in packageFiles)
+            {
+                XDocument doc = XDocument.Load(file);
+                foreach (XElement elem in doc.Descendants())
+                {
+                    if (elem.Name.LocalName is "PackageReference" or "PackageVersion")
+                    {
+                        string? pkgId = elem.Attribute("Include")?.Value;
+                        string? pkgVer = elem.Attribute("Version")?.Value;
+                        if (string.IsNullOrEmpty(pkgId))
+                        {
+                            continue;
+                        }
+
+                        pkgCount++;
+                        if (pkgVer is not null && pkgVer.Contains('*', StringComparison.Ordinal))
+                        {
+                            floating.Add($"{pkgId} ({pkgVer})");
+                        }
+                    }
+                    else if (allowedLicenses is not null && elem.Name.LocalName == "PackageLicenseExpression")
+                    {
+                        string lic = elem.Value.Trim();
+                        if (!string.IsNullOrEmpty(lic) && !allowedLicenses.Contains(lic))
+                        {
+                            disallowedLicenses.Add($"{Path.GetFileName(file)}: {lic}");
+                        }
+                    }
+                }
+            }
+
+            sb.AppendLine(CultureInfo.InvariantCulture, $"  [PASS] Packages audited ({pkgCount} package references scanned)");
+            if (floating.Count > 0)
+            {
+                packageAuditFailed = true;
+                sb.AppendLine(CultureInfo.InvariantCulture, $"  [FAIL] Floating package versions found: {string.Join(", ", floating)}");
+            }
+            else
+            {
+                sb.AppendLine("  [PASS] All package versions are pinned (no '*' floating versions)");
+            }
+
+            if (allowedLicenses is not null)
+            {
+                if (disallowedLicenses.Count > 0)
+                {
+                    packageAuditFailed = true;
+                    sb.AppendLine(CultureInfo.InvariantCulture, $"  [FAIL] Disallowed SPDX license(s): {string.Join(", ", disallowedLicenses)}");
+                }
+                else
+                {
+                    sb.AppendLine("  [PASS] SPDX license allowlist satisfied");
+                }
+            }
+        }
+
+        if (!hasNullable || !hasTreatWarnings || packageAuditFailed)
         {
             return Result.Err<string, string>(sb.ToString().TrimEnd());
         }
 
         return Result.Ok<string, string>(sb.ToString().TrimEnd());
+    }
+
+    private static void WriteEmbeddedMermaidGraph(string filePath, string mermaidDiagram)
+    {
+        const string startMarker = "<!-- ferrous:graph:start -->";
+        const string endMarker = "<!-- ferrous:graph:end -->";
+        string block = $"{startMarker}\n```mermaid\n{mermaidDiagram}\n```\n{endMarker}";
+
+        if (!File.Exists(filePath))
+        {
+            File.WriteAllText(filePath, block + "\n");
+            return;
+        }
+
+        string existing = File.ReadAllText(filePath);
+        int startIdx = existing.IndexOf(startMarker, StringComparison.Ordinal);
+        int endIdx = existing.IndexOf(endMarker, StringComparison.Ordinal);
+
+        if (startIdx >= 0 && endIdx > startIdx)
+        {
+            string updated = string.Concat(
+                existing.AsSpan(0, startIdx),
+                block,
+                existing.AsSpan(endIdx + endMarker.Length));
+            File.WriteAllText(filePath, updated);
+        }
+        else
+        {
+            string separator = existing.EndsWith('\n') ? "\n" : "\n\n";
+            File.WriteAllText(filePath, existing + separator + block + "\n");
+        }
     }
 
     private static Result<List<string>, string> CollectCSharpFiles(string path)

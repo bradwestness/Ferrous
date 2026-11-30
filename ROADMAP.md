@@ -1,26 +1,10 @@
 # Ferrous Roadmap
 
-`Ferrous` uses a forward-looking **Now / Next / Later** roadmap. For everything already shipped (through `v1.4.0`), see [CHANGELOG.md](CHANGELOG.md).
+`Ferrous` uses a forward-looking **Now / Next / Later** roadmap. For everything already shipped (through `v1.5.0`), see [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
-## Now (1.5 — Newtypes, Serialization, Resource Safety & Deep Immutability)
-
-- **Zero-Overhead `[Newtype]` Source Generator:**
-  - Incremental generator for `[Newtype]` `readonly partial struct` wrappers (e.g., `UserId(Guid)`, `OrderId(Guid)`) emitting `IEquatable<T>`, `IComparable<T>`, `IParsable<T>`, `ISpanFormattable`, `[NoDefault]`, and NativeAOT-safe `System.Text.Json` converters.
-- **`System.Text.Json` Support for `[DiscriminatedUnion]`:**
-  - Optional source-generated NativeAOT-safe `JsonConverter<T>` emission for `[DiscriminatedUnion]` structs and `abstract partial record` unions (externally tagged or discriminator-tagged).
-- **Drop-Order / Resource Leak Analyzer:**
-  - Pair `Ferrous.Guard` and `IDisposable` with CFG liveness to catch un-disposed `ScopeGuard` or linear handles on early-return paths (handling ownership transfer and `leaveOpen` patterns cleanly).
-- **Deep Immutability Enforcement (`[Immutable]`):**
-  - Roslyn analyzer enforcing deep immutability on `[Immutable]` parameters and fields—flagging property setters and mutating calls (e.g., `.Add()`, `.Clear()`) to approximate Rust's `&T` vs `&mut T`.
-- **Deeper `dotnet fe` CLI & Pedantic Sync for `1.5`:**
-  - `dotnet fe expand`: expand `[Newtype]` generated structs and source-generated `System.Text.Json` converters alongside `[DiscriminatedUnion]` output.
-  - `dotnet fe audit --packages`: integrate vulnerable/deprecated transitive NuGet checks and optional SPDX license allowlists (`cargo deny`-style).
-  - `dotnet fe graph --write`: update embedded Mermaid state diagrams in Markdown docs or XML comments directly.
-  - Sync all new `1.5` diagnostic IDs into `Ferrous.Pedantic.globalconfig` and `dotnet fe init`.
-
-## Later (2.0+ — Deeper Static Analysis & Refined Types)
+## Now (2.0 — Deeper Static Analysis & Refined Types)
 
 - **Cross-Method / Inter-Procedural Summaries:**
   - Propagate ownership, borrow, `[NoThrow]`, and `[NoAlloc]` contracts across internal helper methods and `try`/`finally` boundaries with minimal annotations.

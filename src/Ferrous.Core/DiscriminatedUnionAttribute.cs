@@ -13,4 +13,10 @@ public sealed class DiscriminatedUnionAttribute : Attribute
     /// Defaults to <see langword="true"/>.
     /// </summary>
     public bool EmitNativeUnionProtocol { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets whether to emit a NativeAOT-safe <c>System.Text.Json.Serialization.JsonConverter&lt;T&gt;</c>
+    /// for this discriminated union. Defaults to <see langword="false"/>.
+    /// </summary>
+    public bool GenerateJsonConverter { get; set; }
 }

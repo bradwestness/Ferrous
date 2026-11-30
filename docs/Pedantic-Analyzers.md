@@ -45,6 +45,8 @@ In C#, every `struct` implicitly has a zero-initialized `default` value—even w
 | **`FE0415`** | Warning | `clippy::cast_possible_truncation` | Unchecked lossy or sign-changing explicit numeric casts (`(int)longVal`, `(uint)intVal`, `(int)doubleVal`). |
 | **`FE0416`** | Warning | `clippy::float_cmp` | Direct `==`/`!=` on `float`/`double` and floating-point `Dictionary` / `HashSet` keys. |
 | **`FE0417`** | Warning | `clippy::undocumented_unsafe_blocks` | `unsafe` blocks or `Unsafe.*` / `MemoryMarshal.*` / `Marshal.*` calls missing a `// SAFETY:` comment, or overbroad `unsafe` modifiers on types/methods. |
+| **`FE0418`** | Warning | `&T` deep immutability | Property/field/indexer setters or mutating collection calls on `[Immutable]` parameters, fields, or properties (and nested members). |
+| **`FE0419`** | Warning | RAII drop-order leak guard | Locally created `ScopeGuard` or `IDisposable` handles that may exit scope or early-return without being disposed (handles `using`, `return`, `[Consuming]`, and `leaveOpen`). |
 
 ---
 

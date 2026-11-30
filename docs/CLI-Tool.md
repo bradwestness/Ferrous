@@ -40,7 +40,7 @@ dotnet tool install -g Ferrous.Tool
 
 | Command | Description |
 | :--- | :--- |
-| `dotnet fe expand <path> [--type <Name>]` | Expand `[DiscriminatedUnion]` source-generator output to stdout. |
-| `dotnet fe graph <path> [--format mermaid\|text]` | Render `[Typestate]` state diagrams (including `IsInitial` and `IsTerminal`) and detect unreachable or dead-end states. |
-| `dotnet fe init [dir] [--strict]` | Write `FE0001`–`FE0501` `.editorconfig` rules (`--strict` elevates warnings to `error`). |
-| `dotnet fe audit [dir]` | Audit `.csproj` / `Directory.Build.props` for Rust-strict build hygiene. |
+| `dotnet fe expand <path> [--type <Name>]` | Expand `[DiscriminatedUnion]` and `[Newtype]` source-generator output (including generated `System.Text.Json` converters) to stdout. |
+| `dotnet fe graph <path> [--format mermaid\|text] [--write <file>]` | Render `[Typestate]` state diagrams (including `IsInitial` and `IsTerminal`), optionally write them into Markdown docs between markers, and detect unreachable or dead-end states. |
+| `dotnet fe init [dir] [--strict]` | Write `FE0001`–`FE0502` `.editorconfig` rules (`--strict` elevates warnings to `error`). |
+| `dotnet fe audit [dir] [--packages] [--allow-licenses <SPDX,...>]` | Audit `.csproj` / `Directory.Build.props` for Rust-strict build hygiene, pinned package versions, and SPDX license allowlists. |

@@ -120,6 +120,8 @@ public sealed class FerrousCliTests : IDisposable
         Assert.Contains("dotnet_diagnostic.FE0404.severity = error", editorConfig, StringComparison.Ordinal);
         Assert.Contains("dotnet_diagnostic.FE0409.severity = error", editorConfig, StringComparison.Ordinal);
         Assert.Contains("dotnet_diagnostic.FE0417.severity = error", editorConfig, StringComparison.Ordinal);
+        Assert.Contains("dotnet_diagnostic.FE0418.severity = error", editorConfig, StringComparison.Ordinal);
+        Assert.Contains("dotnet_diagnostic.FE0419.severity = error", editorConfig, StringComparison.Ordinal);
         Assert.Contains("dotnet_diagnostic.FE0500.severity = error", editorConfig, StringComparison.Ordinal);
         Assert.Contains("dotnet_diagnostic.FE0501.severity = error", editorConfig, StringComparison.Ordinal);
         Assert.Contains("dotnet_diagnostic.FE0502.severity = error", editorConfig, StringComparison.Ordinal);
@@ -166,6 +168,91 @@ public sealed class FerrousCliTests : IDisposable
         Assert.Equal(0, FerrousCli.Run(["audit", _tempDir], passOut, passErr));
         Assert.Contains("[PASS] Nullable", passOut.ToString(), StringComparison.Ordinal);
         Assert.Contains("[PASS] Ferrous", passOut.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ExpandNewtype_GraphWrite_AndAuditPackages_WorkEndToEnd()
+    {
+        // 1. Expand [Newtype] + JSON converter
+        string newtypeFile = Path.Combine(_tempDir, "Ids.cs");
+        File.WriteAllText(newtypeFile, """
+            using System;
+            using Ferrous;
+
+            [Newtype(typeof(Guid))]
+            public readonly partial struct OrderId;
+            """);
+
+        using var expandOut = new StringWriter();
+        using var expandErr = new StringWriter();
+        Assert.Equal(0, FerrousCli.Run(["expand", newtypeFile, "--type", "OrderId"], expandOut, expandErr));
+        Assert.Contains("OrderIdJsonConverter", expandOut.ToString(), StringComparison.Ordinal);
+
+        // 2. Graph --write updates embedded Mermaid markers
+        string stateFile = Path.Combine(_tempDir, "Flow.cs");
+        File.WriteAllText(stateFile, """
+            using Ferrous;
+
+            [Typestate(IsInitial = true)]
+            public sealed class Open
+            {
+                [ConsumesSelf]
+                public Closed Close() => new Closed();
+            }
+
+            [Typestate(IsTerminal = true)]
+            public sealed class Closed { }
+            """);
+
+        string docFile = Path.Combine(_tempDir, "FLOW.md");
+        File.WriteAllText(docFile, "# Flow\n\n<!-- ferrous:graph:start -->\nold\n<!-- ferrous:graph:end -->\n");
+        using var graphOut = new StringWriter();
+        using var graphErr = new StringWriter();
+        Assert.Equal(0, FerrousCli.Run(["graph", stateFile, "--write", docFile], graphOut, graphErr));
+        string updatedDoc = File.ReadAllText(docFile);
+        Assert.Contains("Open --> Closed : Close()", updatedDoc, StringComparison.Ordinal);
+        Assert.Contains("Closed --> [*]", updatedDoc, StringComparison.Ordinal);
+
+        // 3. Audit --packages --allow-licenses
+        string csproj = Path.Combine(_tempDir, "Pkg.csproj");
+        File.WriteAllText(csproj, """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFramework>net10.0</TargetFramework>
+                <Nullable>enable</Nullable>
+                <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+                <PackageLicenseExpression>MIT</PackageLicenseExpression>
+              </PropertyGroup>
+              <ItemGroup>
+                <PackageReference Include="Ferrous" Version="1.4.0" />
+              </ItemGroup>
+            </Project>
+            """);
+
+        using var pkgPassOut = new StringWriter();
+        using var pkgPassErr = new StringWriter();
+        Assert.Equal(0, FerrousCli.Run(["audit", _tempDir, "--packages", "--allow-licenses", "MIT,Apache-2.0"], pkgPassOut, pkgPassErr));
+        Assert.Contains("SPDX license allowlist satisfied", pkgPassOut.ToString(), StringComparison.Ordinal);
+
+        File.WriteAllText(csproj, """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFramework>net10.0</TargetFramework>
+                <Nullable>enable</Nullable>
+                <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+                <PackageLicenseExpression>GPL-3.0-only</PackageLicenseExpression>
+              </PropertyGroup>
+              <ItemGroup>
+                <PackageReference Include="Ferrous" Version="1.*" />
+              </ItemGroup>
+            </Project>
+            """);
+
+        using var pkgFailOut = new StringWriter();
+        using var pkgFailErr = new StringWriter();
+        Assert.Equal(1, FerrousCli.Run(["audit", _tempDir, "--packages", "--allow-licenses", "MIT"], pkgFailOut, pkgFailErr));
+        Assert.Contains("Floating package versions", pkgFailErr.ToString(), StringComparison.Ordinal);
+        Assert.Contains("Disallowed SPDX license", pkgFailErr.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

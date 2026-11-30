@@ -23,3 +23,5 @@ FE0414 | Usage | Warning | PedanticSafetyAnalyzer
 FE0415 | Usage | Warning | PedanticSafetyAnalyzer
 FE0416 | Usage | Warning | PedanticSafetyAnalyzer
 FE0417 | Usage | Warning | PedanticSafetyAnalyzer
+FE0418 | Usage | Warning | ImmutabilityAnalyzer
+FE0419 | Reliability | Warning | ResourceLeakAnalyzer
