@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-11-30
+
+### Added
+- `Ferrous.Ownership`: added `CollectionMutationAnalyzer` (`FE0204`) flagging collection mutation while a `CollectionsMarshal.AsSpan` / `GetValueRefOrNullRef` borrow or `foreach` enumerator is live (Rust `E0502`).
+- `Ferrous.Pedantic`: added `UncheckedEnumCastAnalyzer` (`FE0429`) flagging unchecked non-constant integer-to-`enum` casts on non-`[Flags]` enums without an `Enum.IsDefined` guard (Rust `TryFrom` for enums).
+- `Ferrous.Concurrency.Analyzers`: added `DisposedBeforeAwaitAnalyzer` (`FE0504`) flagging `using` / `await using` resources passed into an unawaited `Task`/`ValueTask` returned from a non-`async` method (Rust lifetime `E0597`).
+- `Ferrous.CodeFixes`: added `ClippyAndConcurrencyCodeFixProvider` (`FE0425` strip needless `.ToList()`/`.ToArray()` and `.Count() > 0` → `.Any()`, `FE0427` rewrite guarded `.Unwrap()`/`.UnwrapErr()` to `TryGetOk`/`TryGetValue`/`TryGetErr`, `FE0503` rewrite detached `Task.Run(...)` → `<scope>.Spawn(...)`); upgraded `PedanticCodeFixProvider` so `FE0400` scaffolds `switch` statements, `[Closed]`/`closed` hierarchies, and `[DiscriminatedUnion]` types, and `FE0401` offers `Match(...)` and early-return `?`-style error propagation inside `Result`-returning methods.
+- Synced `FE0204`, `FE0429`, and `FE0504` into `Ferrous.Pedantic.globalconfig`, `CompileAssert`, and `dotnet fe init`.
+
+### Changed
+- `Ferrous.Concurrency.Analyzers`: hardened `FE0500` with mutable-capture data-race detection across thread boundaries (allowing `Interlocked`), bounded recursive `!Send` field propagation through user structs/classes, and `TaskFactory.StartNew` / `ChannelWriter<T>.WriteAsync`/`TryWrite` coverage; hardened `FE0501` to also flag mutable `static` auto-properties (`get; set;`) and mutable-collection `static` properties.
+- `Ferrous.Pedantic`: hardened `ResourceLeakAnalyzer` (`FE0419`) to also track `System.IAsyncDisposable` (`await using var`) leaks.
+
 ## [2.4.2] - 2026-11-30
 
 ### Changed

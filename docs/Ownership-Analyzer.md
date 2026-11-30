@@ -91,3 +91,4 @@ public sealed class Processor
 | **`FE0201`** | Error | Use of a possibly moved variable across conditional branches (`if`/`else`, `switch`) or loop iterations. |
 | **`FE0202`** | Error | Conflicting mutable borrow (aliasing-XOR-mutability) on `[Borrow]`, `[BorrowMut]`, or `ref`/`in`/`out` arguments in a single invocation. |
 | **`FE0203`** | Error | `[Borrow]` or `[BorrowMut]` parameter escapes its method via `return`, field/property assignment, or closure capture. |
+| **`FE0204`** | Warning | Collection mutated while a `CollectionsMarshal.AsSpan` / `GetValueRefOrNullRef` borrow or `foreach` enumerator is still live (Rust `E0502`). |

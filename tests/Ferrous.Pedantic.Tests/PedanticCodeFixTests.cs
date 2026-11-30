@@ -150,7 +150,8 @@ public sealed class PedanticCodeFixTests
             (action, _) => actions.Add(action),
             CancellationToken.None));
 
-        CodeAction fix = Assert.Single(actions);
+        Assert.NotEmpty(actions);
+        CodeAction fix = actions[0];
         ImmutableArray<CodeActionOperation> ops = await fix.GetOperationsAsync(CancellationToken.None);
         ApplyChangesOperation applyOp = Assert.IsType<ApplyChangesOperation>(Assert.Single(ops));
         Document updatedDoc = applyOp.ChangedSolution.GetDocument(docId)!;

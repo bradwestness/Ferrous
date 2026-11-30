@@ -34,3 +34,4 @@ FE0425 | Performance | Warning | ClippyParityAnalyzer
 FE0426 | Usage | Warning | ClippyParityAnalyzer
 FE0427 | Usage | Warning | ClippyParityAnalyzer
 FE0428 | Usage | Warning | MutableCollectionPropertyAnalyzer
+FE0429 | Usage | Warning | UncheckedEnumCastAnalyzer

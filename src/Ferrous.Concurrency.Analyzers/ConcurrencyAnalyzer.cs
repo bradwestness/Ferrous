@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
@@ -9,42 +10,29 @@ namespace Ferrous.Concurrency.Analyzers;
 /// <summary>
 /// Roslyn analyzer enforcing Rust-inspired concurrency safety:
 /// <list type="bullet">
-///   <item><description><c>FE0500</c>: Thread-confined (<c>!Send</c>) value captured across a thread boundary.</description></item>
-///   <item><description><c>FE0501</c>: Unsynchronized mutable static field (<c>static mut</c>).</description></item>
+///   <item><description><c>FE0500</c>: Thread-confined (<c>!Send</c>) value or unsynchronized mutable local captured across a thread boundary.</description></item>
+///   <item><description><c>FE0501</c>: Unsynchronized mutable static field or property (<c>static mut</c>).</description></item>
 /// </list>
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class ConcurrencyAnalyzer : DiagnosticAnalyzer
 {
-    private const string ThreadConfinedAttributeFullName = "Ferrous.ThreadConfinedAttribute";
     private const string HelpUri = "https://github.com/bradwestness/Ferrous/wiki/Concurrency-Analyzers";
 
-    private static readonly ImmutableHashSet<string> ThreadUnsafeTypes = ImmutableHashSet.Create(
-        "System.Collections.Generic.List`1",
-        "System.Collections.Generic.Dictionary`2",
-        "System.Collections.Generic.HashSet`1",
-        "System.Collections.Generic.Queue`1",
-        "System.Collections.Generic.Stack`1",
-        "System.Collections.Generic.LinkedList`1",
-        "System.Collections.Generic.SortedDictionary`2",
-        "System.Collections.Generic.SortedSet`1",
-        "System.Text.StringBuilder",
-        "Microsoft.EntityFrameworkCore.DbContext");
-
-    /// <summary>FE0500: Thread-confined value captured across a thread boundary.</summary>
+    /// <summary>FE0500: Thread-confined value or unsynchronized mutable local captured across a thread boundary.</summary>
     public static readonly DiagnosticDescriptor ThreadConfinedCaptureRule = new(
         id: "FE0500",
-        title: "Thread-confined value captured across thread boundary",
-        messageFormat: "cannot send thread-confined value '{0}' of type '{1}' across thread boundary '{2}'; help: wrap it in 'Mutex<T>' / 'AsyncMutex<T>', use a thread-safe collection, or copy immutable data before dispatching",
+        title: "Thread-confined or unsynchronized mutable value captured across thread boundary",
+        messageFormat: "cannot send thread-confined value '{0}' of type '{1}' across thread boundary '{2}'; help: wrap it in 'Mutex<T>' / 'AsyncMutex<T>', use a thread-safe collection or 'Interlocked', or copy immutable data before dispatching",
         category: "Concurrency",
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
         helpLinkUri: HelpUri);
 
-    /// <summary>FE0501: Unsynchronized mutable static field.</summary>
+    /// <summary>FE0501: Unsynchronized mutable static field or property.</summary>
     public static readonly DiagnosticDescriptor MutableStaticFieldRule = new(
         id: "FE0501",
-        title: "Mutable static field is not thread-safe",
+        title: "Mutable static field or property is not thread-safe",
         messageFormat: "mutable static field '{0}' of type '{1}' is not thread-safe; help: make it 'readonly' with an immutable type, wrap it in 'Mutex<T>' / 'Concurrent*', or mark it '[ThreadStatic]'",
         category: "Concurrency",
         defaultSeverity: DiagnosticSeverity.Warning,
@@ -61,12 +49,24 @@ public sealed class ConcurrencyAnalyzer : DiagnosticAnalyzer
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
 
-        context.RegisterOperationAction(AnalyzeInvocation, OperationKind.Invocation);
-        context.RegisterOperationAction(AnalyzeObjectCreation, OperationKind.ObjectCreation);
-        context.RegisterSymbolAction(AnalyzeField, SymbolKind.Field);
+        context.RegisterCompilationStartAction(static compilationContext =>
+        {
+            var cache = new ConcurrentDictionary<ITypeSymbol, bool>(SymbolEqualityComparer.Default);
+
+            compilationContext.RegisterOperationAction(
+                opContext => AnalyzeInvocation(opContext, cache),
+                OperationKind.Invocation);
+            compilationContext.RegisterOperationAction(
+                opContext => AnalyzeObjectCreation(opContext, cache),
+                OperationKind.ObjectCreation);
+            compilationContext.RegisterSymbolAction(AnalyzeField, SymbolKind.Field);
+            compilationContext.RegisterSymbolAction(AnalyzeProperty, SymbolKind.Property);
+        });
     }
 
-    private static void AnalyzeInvocation(OperationAnalysisContext context)
+    private static void AnalyzeInvocation(
+        OperationAnalysisContext context,
+        ConcurrentDictionary<ITypeSymbol, bool> cache)
     {
         var invocation = (IInvocationOperation)context.Operation;
         var method = invocation.TargetMethod;
@@ -76,13 +76,14 @@ public sealed class ConcurrencyAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        var checkStateArg = IsQueueUserWorkItem(method);
+        bool checkStateArg = IsQueueUserWorkItem(method);
+        bool checkChannelItemArg = IsChannelWrite(method);
         foreach (var arg in invocation.Arguments)
         {
             var value = UnwrapConversions(arg.Value);
             if (value is IAnonymousFunctionOperation lambda)
             {
-                CheckLambdaCaptures(context, lambda, boundaryName);
+                CheckLambdaCaptures(context, lambda, boundaryName, cache);
             }
             else if (value is IArrayCreationOperation { Initializer: not null } arrayCreation)
             {
@@ -90,18 +91,24 @@ public sealed class ConcurrencyAnalyzer : DiagnosticAnalyzer
                 {
                     if (UnwrapConversions(element) is IAnonymousFunctionOperation elementLambda)
                     {
-                        CheckLambdaCaptures(context, elementLambda, boundaryName);
+                        CheckLambdaCaptures(context, elementLambda, boundaryName, cache);
                     }
                 }
             }
             else if (checkStateArg && arg.Parameter?.Name == "state")
             {
-                CheckStateArgument(context, value, boundaryName);
+                CheckStateArgument(context, value, boundaryName, cache);
+            }
+            else if (checkChannelItemArg && arg.Parameter?.Name == "item")
+            {
+                CheckStateArgument(context, value, boundaryName, cache);
             }
         }
     }
 
-    private static void AnalyzeObjectCreation(OperationAnalysisContext context)
+    private static void AnalyzeObjectCreation(
+        OperationAnalysisContext context,
+        ConcurrentDictionary<ITypeSymbol, bool> cache)
     {
         var creation = (IObjectCreationOperation)context.Operation;
         if (creation.Type?.ToDisplayString() != "System.Threading.Thread")
@@ -114,7 +121,7 @@ public sealed class ConcurrencyAnalyzer : DiagnosticAnalyzer
             var value = UnwrapConversions(arg.Value);
             if (value is IAnonymousFunctionOperation lambda)
             {
-                CheckLambdaCaptures(context, lambda, "new Thread(...)");
+                CheckLambdaCaptures(context, lambda, "new Thread(...)", cache);
             }
         }
     }
@@ -127,12 +134,12 @@ public sealed class ConcurrencyAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        if (HasAttribute(field, "System.ThreadStaticAttribute"))
+        if (ConcurrencyTypeInspector.HasAttribute(field, "System.ThreadStaticAttribute"))
         {
             return;
         }
 
-        var isUnsafe = !field.IsReadOnly || IsMutableCollectionOrArray(field.Type);
+        bool isUnsafe = !field.IsReadOnly || ConcurrencyTypeInspector.IsMutableCollectionOrArray(field.Type);
         if (!isUnsafe)
         {
             return;
@@ -146,10 +153,39 @@ public sealed class ConcurrencyAnalyzer : DiagnosticAnalyzer
             field.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)));
     }
 
+    private static void AnalyzeProperty(SymbolAnalysisContext context)
+    {
+        var prop = (IPropertySymbol)context.Symbol;
+        if (!prop.IsStatic || prop.IsImplicitlyDeclared)
+        {
+            return;
+        }
+
+        if (ConcurrencyTypeInspector.HasAttribute(prop, "System.ThreadStaticAttribute"))
+        {
+            return;
+        }
+
+        bool isUnsafe = prop.SetMethod is not null
+            || ConcurrencyTypeInspector.IsMutableCollectionOrArray(prop.Type);
+        if (!isUnsafe)
+        {
+            return;
+        }
+
+        var location = prop.Locations.Length > 0 ? prop.Locations[0] : Location.None;
+        context.ReportDiagnostic(Diagnostic.Create(
+            MutableStaticFieldRule,
+            location,
+            prop.Name,
+            prop.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)));
+    }
+
     private static void CheckLambdaCaptures(
         OperationAnalysisContext context,
         IAnonymousFunctionOperation lambda,
-        string boundaryName)
+        string boundaryName,
+        ConcurrentDictionary<ITypeSymbol, bool> cache)
     {
         var semanticModel = lambda.SemanticModel;
         if (semanticModel is null)
@@ -163,6 +199,7 @@ public sealed class ConcurrencyAnalyzer : DiagnosticAnalyzer
             return;
         }
 
+        var writtenInside = new HashSet<ISymbol>(dataFlow.WrittenInside, SymbolEqualityComparer.Default);
         var reported = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
         foreach (var captured in dataFlow.CapturedInside)
         {
@@ -172,7 +209,17 @@ public sealed class ConcurrencyAnalyzer : DiagnosticAnalyzer
             }
 
             var capturedType = GetSymbolType(captured);
-            if (capturedType is not null && IsThreadConfined(capturedType))
+            if (capturedType is null)
+            {
+                continue;
+            }
+
+            bool isConfined = ConcurrencyTypeInspector.IsThreadConfined(capturedType, cache);
+            bool isUnsynchronizedMutation = !isConfined
+                && writtenInside.Contains(captured)
+                && HasUnsynchronizedWrite(lambda.Body, captured);
+
+            if (isConfined || isUnsynchronizedMutation)
             {
                 context.ReportDiagnostic(Diagnostic.Create(
                     ThreadConfinedCaptureRule,
@@ -184,13 +231,50 @@ public sealed class ConcurrencyAnalyzer : DiagnosticAnalyzer
         }
     }
 
+    private static bool HasUnsynchronizedWrite(IOperation body, ISymbol targetSymbol)
+    {
+        foreach (IOperation op in body.DescendantsAndSelf())
+        {
+            switch (op)
+            {
+                case IAssignmentOperation assign when ReferencesSymbol(assign.Target, targetSymbol):
+                    return true;
+                case IIncrementOrDecrementOperation incDec when ReferencesSymbol(incDec.Target, targetSymbol):
+                    return true;
+                case IArgumentOperation { Parameter.RefKind: RefKind.Ref or RefKind.Out } arg
+                    when ReferencesSymbol(arg.Value, targetSymbol) && !IsInterlockedCall(arg.Parent):
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsInterlockedCall(IOperation? parent)
+    {
+        return parent is IInvocationOperation inv
+            && inv.TargetMethod.ContainingType?.ToDisplayString() == "System.Threading.Interlocked";
+    }
+
+    private static bool ReferencesSymbol(IOperation operation, ISymbol target)
+    {
+        return operation switch
+        {
+            ILocalReferenceOperation local => SymbolEqualityComparer.Default.Equals(local.Local, target),
+            IParameterReferenceOperation param => SymbolEqualityComparer.Default.Equals(param.Parameter, target),
+            IFieldReferenceOperation field => SymbolEqualityComparer.Default.Equals(field.Field, target),
+            _ => false,
+        };
+    }
+
     private static void CheckStateArgument(
         OperationAnalysisContext context,
         IOperation value,
-        string boundaryName)
+        string boundaryName,
+        ConcurrentDictionary<ITypeSymbol, bool> cache)
     {
         var type = value.Type;
-        if (type is null || !IsThreadConfined(type))
+        if (type is null || !ConcurrencyTypeInspector.IsThreadConfined(type, cache))
         {
             return;
         }
@@ -213,16 +297,25 @@ public sealed class ConcurrencyAnalyzer : DiagnosticAnalyzer
 
     private static string? GetThreadBoundaryName(IMethodSymbol method)
     {
-        var typeName = method.ContainingType?.ToDisplayString();
-        return (typeName, method.Name) switch
+        var containingType = method.ContainingType;
+        if (containingType is null)
+        {
+            return null;
+        }
+
+        string metadataName = ConcurrencyTypeInspector.GetFullMetadataName(containingType.OriginalDefinition);
+        return (metadataName, method.Name) switch
         {
             ("System.Threading.Tasks.Task", "Run") => "Task.Run",
+            ("System.Threading.Tasks.TaskFactory", "StartNew") => "TaskFactory.StartNew",
             ("System.Threading.Tasks.Parallel", "For") => "Parallel.For",
             ("System.Threading.Tasks.Parallel", "ForEach") => "Parallel.ForEach",
             ("System.Threading.Tasks.Parallel", "ForEachAsync") => "Parallel.ForEachAsync",
             ("System.Threading.Tasks.Parallel", "Invoke") => "Parallel.Invoke",
             ("System.Threading.ThreadPool", "QueueUserWorkItem") => "ThreadPool.QueueUserWorkItem",
             ("System.Threading.ThreadPool", "UnsafeQueueUserWorkItem") => "ThreadPool.UnsafeQueueUserWorkItem",
+            ("System.Threading.Channels.ChannelWriter`1", "WriteAsync") => "ChannelWriter.WriteAsync",
+            ("System.Threading.Channels.ChannelWriter`1", "TryWrite") => "ChannelWriter.TryWrite",
             _ => null,
         };
     }
@@ -231,6 +324,13 @@ public sealed class ConcurrencyAnalyzer : DiagnosticAnalyzer
     {
         return method.ContainingType?.ToDisplayString() == "System.Threading.ThreadPool"
             && (method.Name == "QueueUserWorkItem" || method.Name == "UnsafeQueueUserWorkItem");
+    }
+
+    private static bool IsChannelWrite(IMethodSymbol method)
+    {
+        return method.ContainingType is INamedTypeSymbol named
+            && ConcurrencyTypeInspector.GetFullMetadataName(named.OriginalDefinition) == "System.Threading.Channels.ChannelWriter`1"
+            && (method.Name == "WriteAsync" || method.Name == "TryWrite");
     }
 
     private static IOperation UnwrapConversions(IOperation operation)
@@ -260,70 +360,4 @@ public sealed class ConcurrencyAnalyzer : DiagnosticAnalyzer
         IFieldSymbol field => field.Type,
         _ => null,
     };
-
-    private static bool IsThreadConfined(ITypeSymbol type)
-    {
-        for (var current = type; current is not null; current = current.BaseType)
-        {
-            if (HasAttribute(current, ThreadConfinedAttributeFullName))
-            {
-                return true;
-            }
-
-            if (IsKnownThreadUnsafeType(current))
-            {
-                return true;
-            }
-        }
-
-        foreach (var iface in type.AllInterfaces)
-        {
-            if (HasAttribute(iface, ThreadConfinedAttributeFullName))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static bool IsMutableCollectionOrArray(ITypeSymbol type)
-    {
-        return type is IArrayTypeSymbol || IsKnownThreadUnsafeType(type);
-    }
-
-    private static bool IsKnownThreadUnsafeType(ITypeSymbol type)
-    {
-        if (type is not INamedTypeSymbol named)
-        {
-            return false;
-        }
-
-        var metadataName = GetFullMetadataName(named.OriginalDefinition);
-        return ThreadUnsafeTypes.Contains(metadataName);
-    }
-
-    private static string GetFullMetadataName(INamedTypeSymbol symbol)
-    {
-        var ns = symbol.ContainingNamespace;
-        if (ns is null || ns.IsGlobalNamespace)
-        {
-            return symbol.MetadataName;
-        }
-
-        return ns.ToDisplayString() + "." + symbol.MetadataName;
-    }
-
-    private static bool HasAttribute(ISymbol symbol, string fullName)
-    {
-        foreach (var attr in symbol.GetAttributes())
-        {
-            if (attr.AttributeClass?.ToDisplayString() == fullName)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
 }

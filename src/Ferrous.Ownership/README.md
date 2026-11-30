@@ -4,6 +4,9 @@ Flow-sensitive Roslyn diagnostic analyzer built on Roslyn's `ControlFlowGraph` e
 
 - **`FE0200`** (Error): Definite use of a moved/consumed variable (`[Consuming]` parameter or `[ConsumesSelf]` receiver).
 - **`FE0201`** (Error): Use of a possibly moved variable across conditional branches (`if`/`else`, `switch`) or loop iterations.
+- **`FE0202`** (Error): Conflicting mutable borrow (aliasing-XOR-mutability) on `[Borrow]`, `[BorrowMut]`, or `ref`/`in`/`out` arguments.
+- **`FE0203`** (Error): `[Borrow]` or `[BorrowMut]` parameter escaping its lexical scope via return, field/property store, or closure capture.
+- **`FE0204`** (Warning): Mutating a collection while a `CollectionsMarshal.AsSpan` / `GetValueRefOrNullRef` borrow or `foreach` enumerator is live (Rust `E0502`).
 
 ## Installation
 

@@ -109,10 +109,11 @@ public sealed class UiDispatcher { }
 
 | ID | Default | Description |
 | :--- | :---: | :--- |
-| **`FE0500`** | Warning | Thread-confined (`[ThreadConfined]` / `!Send` or thread-unsafe collection/`DbContext`) captured across `Task.Run`, `Parallel.*`, `ThreadPool.QueueUserWorkItem`, or `new Thread(...)`. |
-| **`FE0501`** | Warning | Unsynchronized mutable `static` field (non-`readonly` `static` field or `static readonly` mutable collection/array without `[ThreadStatic]`). |
+| **`FE0500`** | Warning | Thread-confined (`[ThreadConfined]` / `!Send`, transitive `!Send` fields, or thread-unsafe collection/`DbContext`) or unsynchronized mutable local captured across `Task.Run`, `TaskFactory.StartNew`, `Parallel.*`, `ThreadPool.QueueUserWorkItem`, `ChannelWriter.WriteAsync`/`TryWrite`, or `new Thread(...)`. |
+| **`FE0501`** | Warning | Unsynchronized mutable `static` field or property (non-`readonly` `static` field, mutable `static` property, or `static readonly` mutable collection/array without `[ThreadStatic]`). |
 | **`FE0502`** | Warning | `SemaphoreSlim`, `ReaderWriterLockSlim`, or `Monitor` lock held across an `await` point (`clippy::await_holding_lock`). |
 | **`FE0503`** | Warning | Detached `Task.Run(...)` called inside a method with an active `TaskScope` in scope (suggests `scope.Spawn(...)`). |
+| **`FE0504`** | Warning | `using` / `await using` resource passed into an unawaited `Task`/`ValueTask` returned from a non-`async` method, disposing the resource before the task completes (Rust lifetime `E0597`). |
 
 ---
 

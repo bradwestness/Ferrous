@@ -26,6 +26,12 @@ public sealed class PedanticCodeFixProvider : CodeFixProvider
     /// <summary>Equivalence key for replacing Unwrap/Expect with UnwrapOr.</summary>
     public const string ReplaceUnwrapEquivalenceKey = "Ferrous.ReplaceUnwrapWithUnwrapOr";
 
+    /// <summary>Equivalence key for replacing Unwrap/Expect with Match(...).</summary>
+    public const string ReplaceUnwrapWithMatchEquivalenceKey = "Ferrous.ReplaceUnwrapWithMatch";
+
+    /// <summary>Equivalence key for propagating a Result error with an early return.</summary>
+    public const string PropagateResultErrorEquivalenceKey = "Ferrous.PropagateResultError";
+
     /// <summary>Equivalence key for converting capturing ScopeGuard.Defer to stateful static lambda.</summary>
     public const string StatefulDeferEquivalenceKey = "Ferrous.ConvertToStatefulDefer";
 
@@ -71,7 +77,16 @@ public sealed class PedanticCodeFixProvider : CodeFixProvider
                 context.RegisterCodeFix(
                     CodeAction.Create(
                         title: "Add missing switch arms",
-                        createChangedDocument: ct => AddMissingSwitchArmsAsync(context.Document, switchExpr, ct),
+                        createChangedDocument: ct => ExhaustiveSwitchCodeFixHelper.AddMissingSwitchExpressionArmsAsync(context.Document, switchExpr, ct),
+                        equivalenceKey: ExhaustiveSwitchEquivalenceKey),
+                    diagnostic);
+            }
+            else if (node.FirstAncestorOrSelf<SwitchStatementSyntax>() is { } switchStmt)
+            {
+                context.RegisterCodeFix(
+                    CodeAction.Create(
+                        title: "Add missing switch cases",
+                        createChangedDocument: ct => ExhaustiveSwitchCodeFixHelper.AddMissingSwitchStatementCasesAsync(context.Document, switchStmt, ct),
                         equivalenceKey: ExhaustiveSwitchEquivalenceKey),
                     diagnostic);
             }
@@ -87,6 +102,31 @@ public sealed class PedanticCodeFixProvider : CodeFixProvider
                         createChangedDocument: ct => ReplaceUnwrapAsync(context.Document, invocation, ct),
                         equivalenceKey: ReplaceUnwrapEquivalenceKey),
                     diagnostic);
+
+                context.RegisterCodeFix(
+                    CodeAction.Create(
+                        title: "Replace with 'Match(...)'",
+                        createChangedDocument: ct => UnwrapCodeFixHelper.ReplaceWithMatchAsync(context.Document, invocation, ct),
+                        equivalenceKey: ReplaceUnwrapWithMatchEquivalenceKey),
+                    diagnostic);
+
+                SemanticModel? semanticModel = await context.Document.GetSemanticModelAsync(context.CancellationToken).ConfigureAwait(false);
+                if (semanticModel is not null
+                    && UnwrapCodeFixHelper.CanPropagateInResultMethod(
+                        invocation,
+                        semanticModel,
+                        context.CancellationToken,
+                        out LocalDeclarationStatementSyntax? localDecl,
+                        out string? resultTypeName))
+                {
+                    context.RegisterCodeFix(
+                        CodeAction.Create(
+                            title: "Propagate error with early return",
+                            createChangedDocument: ct => UnwrapCodeFixHelper.PropagateErrorWithEarlyReturnAsync(
+                                context.Document, localDecl!, invocation, resultTypeName!, ct),
+                            equivalenceKey: PropagateResultErrorEquivalenceKey),
+                        diagnostic);
+                }
             }
         }
         else if (diagnostic.Id == PedanticAnalyzer.CapturingScopeGuardClosureDiagnosticId)
@@ -144,59 +184,6 @@ public sealed class PedanticCodeFixProvider : CodeFixProvider
                     diagnostic);
             }
         }
-    }
-
-    private static async Task<Document> AddMissingSwitchArmsAsync(
-        Document document,
-        SwitchExpressionSyntax switchExpr,
-        CancellationToken cancellationToken)
-    {
-        SyntaxNode? root = await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
-        SemanticModel? semanticModel = await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false);
-        if (root is null || semanticModel is null)
-        {
-            return document;
-        }
-
-        ITypeSymbol? targetType = semanticModel.GetTypeInfo(switchExpr.GoverningExpression, cancellationToken).Type;
-        if (targetType is not INamedTypeSymbol enumType || enumType.TypeKind != TypeKind.Enum)
-        {
-            return document;
-        }
-
-        var existingNames = new HashSet<string>(StringComparer.Ordinal);
-        foreach (SwitchExpressionArmSyntax arm in switchExpr.Arms)
-        {
-            if (arm.Pattern is ConstantPatternSyntax { Expression: MemberAccessExpressionSyntax memberAccess })
-            {
-                existingNames.Add(memberAccess.Name.Identifier.ValueText);
-            }
-        }
-
-        var newArms = new List<SwitchExpressionArmSyntax>(switchExpr.Arms);
-        foreach (ISymbol member in enumType.GetMembers())
-        {
-            if (member is IFieldSymbol field && field.HasConstantValue && !existingNames.Contains(field.Name))
-            {
-                MemberAccessExpressionSyntax patternExpr = SyntaxFactory.MemberAccessExpression(
-                    SyntaxKind.SimpleMemberAccessExpression,
-                    SyntaxFactory.IdentifierName(enumType.Name),
-                    SyntaxFactory.IdentifierName(field.Name));
-
-                ThrowExpressionSyntax throwExpr = SyntaxFactory.ThrowExpression(
-                    SyntaxFactory.ObjectCreationExpression(SyntaxFactory.ParseTypeName("System.NotImplementedException"))
-                        .WithArgumentList(SyntaxFactory.ArgumentList()));
-
-                SwitchExpressionArmSyntax arm = SyntaxFactory.SwitchExpressionArm(
-                    SyntaxFactory.ConstantPattern(patternExpr),
-                    throwExpr);
-
-                newArms.Add(arm);
-            }
-        }
-
-        SwitchExpressionSyntax updated = switchExpr.WithArms(SyntaxFactory.SeparatedList(newArms));
-        return document.WithSyntaxRoot(root.ReplaceNode(switchExpr, updated));
     }
 
     private static async Task<Document> ReplaceUnwrapAsync(

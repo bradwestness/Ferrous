@@ -220,6 +220,7 @@ public static class CompileAssert
             builder.Add(new MustUseAnalyzer());
             builder.Add(new OwnershipAnalyzer());
             builder.Add(new BorrowAnalyzer());
+            builder.Add(new CollectionMutationAnalyzer());
             builder.Add(new TypestateAnalyzer());
             builder.Add(new PedanticAnalyzer());
             builder.Add(new PedanticSafetyAnalyzer());
@@ -229,9 +230,11 @@ public static class CompileAssert
             builder.Add(new InterproceduralContractAnalyzer());
             builder.Add(new ClippyParityAnalyzer());
             builder.Add(new MutableCollectionPropertyAnalyzer());
+            builder.Add(new UncheckedEnumCastAnalyzer());
             builder.Add(new ConcurrencyAnalyzer());
             builder.Add(new LockAcrossAwaitAnalyzer());
             builder.Add(new DetachedTaskAnalyzer());
+            builder.Add(new DisposedBeforeAwaitAnalyzer());
         }
 
         builder.AddRange(options.AdditionalAnalyzers);

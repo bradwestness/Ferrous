@@ -15,12 +15,12 @@ Each guide walks through realistic usage examples and explains what Rust and Fer
 - [[Getting Started|Getting-Started]] — Install `Ferrous`, individual packages, `dotnet fe`, or scaffold with `dotnet new ferrous`
 - [[Scope Guards|Scope-Guards]] — Zero-allocation `ref struct` RAII defer/rollback guards
 - [[Results & Options|Results-and-Options]] — Allocation-free `Result<T, TError>`, `Option<T>`, `ContextError`/`.WithContext(...)`, `CheckedMath`, `NonZero<T>`, `NonEmptyString`, `NonEmptyList<T>`, and `.Get(...)`
-- [[Concurrency & Analyzers|Concurrency-Analyzers]] — Data-owning `Mutex<T>`, `AsyncMutex<T>`, `RwLock<T>`, `AsyncRwLock<T>`, `OnceLock<T>`, `LazyLock<T>`, `TypedChannel`, `TaskScope` + `FE0500`–`FE0503`
+- [[Concurrency & Analyzers|Concurrency-Analyzers]] — Data-owning `Mutex<T>`, `AsyncMutex<T>`, `RwLock<T>`, `AsyncRwLock<T>`, `OnceLock<T>`, `LazyLock<T>`, `TypedChannel`, `TaskScope` + `FE0500`–`FE0504`
 - [[Discriminated Unions|Discriminated-Unions]] — Zero-boxing `[DiscriminatedUnion]` (`.NET 11` `[Union]` light-up, `[ErrorMessage]`, JSON), validated `[Newtype]` structs, and `[Instrument]` Activity spans
 - [[MustUse Analyzer|MustUse-Analyzer]] — `FE0001` `[MustUse]` enforcement
-- [[Ownership Analyzer|Ownership-Analyzer]] — `FE0200`–`FE0203` CFG-based move semantics, inter-procedural forwarding, & borrowing exclusivity/escape
+- [[Ownership Analyzer|Ownership-Analyzer]] — `FE0200`–`FE0204` CFG-based move semantics, inter-procedural forwarding, borrowing exclusivity/escape, & live-span/enumerator collection mutation checks
 - [[Typestate Protocol|Typestate-Protocol]] — `FE0300`–`FE0303` linear state machines & terminal-state leak checks
-- [[Pedantic Analyzers|Pedantic-Analyzers]] — `FE0400`–`FE0428` Clippy-style lints, bounds-aware indexing, inter-procedural summaries & immutable DTO checks + `<FerrousPedantic>true</FerrousPedantic>`
+- [[Pedantic Analyzers|Pedantic-Analyzers]] — `FE0400`–`FE0429` Clippy-style lints, `IAsyncDisposable` leaks, unchecked enum casts, bounds-aware indexing, inter-procedural summaries & immutable DTO checks + `<FerrousPedantic>true</FerrousPedantic>`
 - [[Testing & Docs|Testing-and-Docs]] — `Ferrous.Testing` (`CompileAssert`, `PropAssert`/`Gen<T>`, `AllocAssert`, `AssertOk`/`AssertErr`), `dotnet fe doctest`, `dotnet fe doc`, and `dotnet new ferrous`
 - [[Web & Data (ASP.NET Core / EF Core / HTTP)|Web-and-Data]] — `Ferrous.AspNetCore` Minimal API `ProblemDetails` & OpenAPI, `Ferrous.EntityFrameworkCore` value converters & `Result` queries, and `Ferrous.Http` outbound `HttpClient`
 - [[CLI Tool|CLI-Tool]] — `dotnet fe` (`expand`, `graph`, `init`, `audit`, `doctest`, `test`, `doc`, `migrate`, `bench`) & IDE migration refactorings

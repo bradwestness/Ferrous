@@ -9,3 +9,4 @@ FE0200 | Usage | Error | OwnershipAnalyzer
 FE0201 | Usage | Error | OwnershipAnalyzer
 FE0202 | Usage | Error | BorrowAnalyzer
 FE0203 | Usage | Error | BorrowAnalyzer
+FE0204 | Usage | Warning | CollectionMutationAnalyzer
