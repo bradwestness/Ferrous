@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="https://raw.githubusercontent.com/bradwestness/Ferrous/main/assets/logo.png" alt="Ferrous Logo" width="128" height="128" />
+</p>
+
 # Ferrous
 
 [![CI](https://github.com/bradwestness/Ferrous/actions/workflows/ci.yml/badge.svg)](https://github.com/bradwestness/Ferrous/actions/workflows/ci.yml)

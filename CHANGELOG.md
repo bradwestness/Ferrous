@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.3] - 2026-11-30
+
+### Added
+- Added the Ferrous `Fe / 26` logo (`assets/logo.png`, `assets/icon.png`) to the README, Wiki, and all NuGet packages via `<PackageIcon>`.
+
 ## [1.3.2] - 2026-11-30
 
 ### Removed

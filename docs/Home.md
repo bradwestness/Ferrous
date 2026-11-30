@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="https://raw.githubusercontent.com/bradwestness/Ferrous/main/assets/logo.png" alt="Ferrous Logo" width="128" height="128" />
+</p>
+
 # Ferrous Wiki
 
 Welcome to the **Ferrous** documentation!

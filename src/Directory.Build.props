@@ -7,6 +7,7 @@
     <Version>1.0.0</Version>
     <Authors>Brad Westness</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageIcon>icon.png</PackageIcon>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageProjectUrl>https://github.com/bradwestness/Ferrous</PackageProjectUrl>
     <RepositoryUrl>https://github.com/bradwestness/Ferrous</RepositoryUrl>
@@ -19,6 +20,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)..\assets\icon.png" Pack="true" PackagePath="\" Visible="false" />
     <None Include="README.md" Pack="true" PackagePath="\" Condition="Exists('README.md')" />
     <None Include="$(MSBuildThisFileDirectory)..\README.md" Pack="true" PackagePath="\" Condition="!Exists('README.md')" />
   </ItemGroup>
