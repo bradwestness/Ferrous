@@ -6,10 +6,12 @@
 
 ---
 
-## Now (2.1 — High-Value DX, Quick-Fixes & Rustdoc Parity)
+## Now (2.1 — High-Value DX, Clippy Lints, Quick-Fixes & Rustdoc Parity)
 
 - **Expanded `Ferrous.CodeFixes` (High Value / Low Effort):**
-  - One-click IDE fixes for `FE0420` (rewrite `arr[i]` → `arr.Get(i)`), `FE0414` (wrap arithmetic in `checked(...)`), `FE0417` (insert `// SAFETY:` comment stub), and `FE0501` (wrap mutable `static` in `Mutex<T>` / `OnceLock<T>`).
+  - One-click IDE fixes for `FE0407` (`async void` → `async Task`), `FE0409` (`.Result`/`.Wait()`/`GetResult()` → `await`, `Thread.Sleep` → `await Task.Delay`), `FE0414`/`FE0415` (wrap arithmetic/casts in `checked(...)`), `FE0417` (insert `// SAFETY:` comment stub), `FE0420` (`arr[i]` → `arr.Get(i)`), and `FE0501` (wrap mutable `static` in `Mutex<T>` / `OnceLock<T>`).
+- **Clippy-Parity Pedantic & Concurrency Lints (High Value / Low–Medium Effort):**
+  - `FE0423` (`clippy::large_enum_variant` — flag oversized inline `[DiscriminatedUnion]` structs), `FE0424` (`clippy::todo` — flag `NotImplementedException` in non-test builds), `FE0425` (`clippy::needless_collect` — flag unnecessary `.ToList()`/`.ToArray()` before `.Count`/`.Any()`/read-only `foreach`), `FE0426` (`clippy::print_stdout` — flag stray `Console.Write*` in class libraries), `FE0427` (`clippy::manual_map` / `unnecessary_unwrap` — suggest `.TryGetOk(...)` / `.Map(...)`), and `FE0503` (flag detached `Task.Run` when a `TaskScope` is in scope).
 - **`dotnet fe doc` Rustdoc Parity (High Value / Low–Medium Effort):**
   - Resolve `<see cref="..."/>` into clickable cross-page links, expand `<inheritdoc />` from base types and interfaces, and add a `--watch` local preview server.
 - **`anyhow`-Style Error Context & `[Instrument]` Spans (High Value / Medium Effort):**
