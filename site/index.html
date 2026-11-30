@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ferrous — Rust-Grade Compile-Time Safety for .NET</title>
+  <meta name="description" content="Rust-grade compile-time safety, zero-allocation primitives, discriminated unions, typestates, and Clippy-style diagnostics for .NET 10 &amp; .NET 11." />
+  <link rel="icon" href="assets/icon.png" type="image/png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="./">
+        <img src="assets/icon.png" alt="Ferrous" width="28" height="28" />
+        <span>Ferrous</span>
+      </a>
+      <nav class="nav">
+        <a href="api/">API Docs</a>
+        <a href="https://github.com/bradwestness/Ferrous/wiki">Wiki</a>
+        <a href="https://www.nuget.org/packages/Ferrous/">NuGet</a>
+        <a href="https://github.com/bradwestness/Ferrous">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container hero-inner">
+        <img class="hero-logo" src="assets/logo.png" alt="Ferrous Logo" width="112" height="112" />
+        <h1>Rust-grade compile-time safety for .NET</h1>
+        <p class="subtitle">
+          Zero-allocation <code>Result&lt;T, E&gt;</code> &amp; <code>Option&lt;T&gt;</code>, data-owning
+          <code>Mutex&lt;T&gt;</code> &amp; structured <code>TaskScope</code>, zero-boxing
+          <code>[DiscriminatedUnion]</code> &amp; <code>[Newtype]</code> generators, CFG ownership/typestate
+          analyzers, and Clippy-style diagnostics—polyfilling on <strong>.NET 10</strong> and lighting up
+          natively on <strong>.NET 11 / C# 15</strong>.
+        </p>
+
+        <div class="install-box">
+          <code>dotnet add package Ferrous</code>
+        </div>
+
+        <div class="cta-row">
+          <a class="btn btn-primary" href="api/">Browse API Reference &rarr;</a>
+          <a class="btn btn-secondary" href="https://github.com/bradwestness/Ferrous/wiki/Getting-Started">Get Started</a>
+          <a class="btn btn-secondary" href="https://github.com/bradwestness/Ferrous">View on GitHub</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <h2>Core Pillars</h2>
+        <div class="grid">
+          <article class="card">
+            <h3>Zero-Allocation Primitives</h3>
+            <p>
+              Stack-only <code>Result&lt;T, TError&gt;</code>, <code>Option&lt;T&gt;</code>,
+              <code>ContextError</code> chains, <code>ScopeGuard</code> RAII defer/rollback,
+              <code>NonZero&lt;T&gt;</code>, <code>NonEmptyString</code>, and checked math.
+            </p>
+          </article>
+
+          <article class="card">
+            <h3>Unions, Newtypes &amp; Tracing</h3>
+            <p>
+              Source-generated zero-boxing <code>[DiscriminatedUnion]</code> (with .NET 11 <code>[Union]</code>
+              light-up), validated <code>[Newtype]</code> wrappers, and <code>[Instrument]</code> Activity spans.
+            </p>
+          </article>
+
+          <article class="card">
+            <h3>Ownership &amp; Typestates</h3>
+            <p>
+              CFG-based Roslyn analyzers enforcing move semantics (<code>[Consuming]</code> / <code>[ConsumesSelf]</code>),
+              borrow exclusivity, linear <code>[Typestate]</code> protocols, and terminal-state leak checks.
+            </p>
+          </article>
+
+          <article class="card">
+            <h3>Fearless Concurrency</h3>
+            <p>
+              Data-owning <code>Mutex&lt;T&gt;</code>, <code>AsyncMutex&lt;T&gt;</code>, <code>RwLock&lt;T&gt;</code>,
+              <code>TypedChannel</code>, and structured <code>TaskScope</code>—backed by <code>FE0500</code>–<code>FE0503</code> analyzers.
+            </p>
+          </article>
+
+          <article class="card">
+            <h3>Web &amp; Data Integrations</h3>
+            <p>
+              Opt-in <code>Ferrous.AspNetCore</code> (RFC 7807 <code>ProblemDetails</code> &amp;
+              <code>.WithFerrousResults()</code>) and <code>Ferrous.EntityFrameworkCore</code> value converters &amp;
+              <code>FirstOrErrAsync</code> queries.
+            </p>
+          </article>
+
+          <article class="card">
+            <h3>Testing, Docs &amp; Migration</h3>
+            <p>
+              <code>CompileAssert</code> (<code>trybuild</code>), <code>PropAssert</code> shrinking property tests,
+              <code>AllocAssert.Zero</code>, <code>dotnet fe doc</code> static API docs, IDE <code>Ctrl+.</code>
+              refactorings, and <code>dotnet fe migrate</code>.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-alt">
+      <div class="container">
+        <h2>Explore</h2>
+        <div class="grid grid-3">
+          <a class="link-card" href="api/">
+            <h3>API Reference &rarr;</h3>
+            <p>Searchable, zero-config static HTML API docs generated by <code>dotnet fe doc</code> with Roslyn syntax highlighting and Mermaid typestate graphs.</p>
+          </a>
+          <a class="link-card" href="https://github.com/bradwestness/Ferrous/wiki">
+            <h3>Guides &amp; Wiki &rarr;</h3>
+            <p>Deep-dive documentation covering every runtime primitive, source generator, diagnostic rule (<code>FE0001</code>–<code>FE0503</code>), and CLI command.</p>
+          </a>
+          <a class="link-card" href="https://github.com/bradwestness/Ferrous/blob/main/ROADMAP.md">
+            <h3>Ferrous Music Store (Coming Next) &rarr;</h3>
+            <p>A chapter-by-chapter real-world case study porting MVC Music Store to Ferrous—with its own live API docs site hosted right here.</p>
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>MIT Licensed &middot; Built for .NET 10 &amp; .NET 11</span>
+      <span>
+        <a href="api/">API Docs</a> &middot;
+        <a href="https://github.com/bradwestness/Ferrous/blob/main/CHANGELOG.md">Changelog</a> &middot;
+        <a href="https://github.com/bradwestness/Ferrous">GitHub</a>
+      </span>
+    </div>
+  </footer>
+</body>
+</html>

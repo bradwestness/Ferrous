@@ -32,7 +32,7 @@ dotnet tool install -g Ferrous.Tool
    - Ferrous attribute badges, `[DiscriminatedUnion]` variant tables, `[Newtype]` wrapper cards, and embedded Mermaid `[Typestate]` graphs
    - Collapsible left-hand namespace/type outline sidebar, mobile slide-over drawer, client-side instant search (`/`), system-aware light/dark theme toggle, content-fingerprinted CSS/JS filenames, and `--watch` live-rebuild mode
 
-   See Ferrous's own dogfooded site at [https://brad.westness.cc/Ferrous/](https://brad.westness.cc/Ferrous/).
+   See Ferrous's own dogfooded site at [https://ferrous.westness.cc/api/](https://ferrous.westness.cc/api/).
 
 4. **Run executable doc-tests & unit tests together (like `cargo test`):**
    ```bash

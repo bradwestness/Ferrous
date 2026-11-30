@@ -1,10 +1,12 @@
-name: Publish API Docs
+name: Publish Site & API Docs
 
 on:
   push:
     branches: [main, master]
     paths:
       - 'src/**'
+      - 'site/**'
+      - 'assets/**'
       - '.github/workflows/publish-docs.yml'
   workflow_dispatch:
 
@@ -36,10 +38,14 @@ jobs:
       - name: Build Ferrous.Tool
         run: dotnet build src/Ferrous.Tool/Ferrous.Tool.csproj --configuration Release -f net10.0
 
-      - name: Generate API Docs via dotnet fe doc
+      - name: Assemble Site & Generate API Docs
         run: |
+          mkdir -p ./site-dist/assets
+          cp -r ./site/* ./site-dist/
+          cp ./assets/logo.png ./assets/icon.png ./site-dist/assets/
+          echo "ferrous.westness.cc" > ./site-dist/CNAME
           dotnet run --project src/Ferrous.Tool/Ferrous.Tool.csproj --configuration Release --no-build -f net10.0 -- \
-            doc ./src --output ./docs-site --title "Ferrous API Reference" --logo ./assets/icon.png
+            doc ./src --output ./site-dist/api --title "Ferrous API Reference" --logo ./assets/icon.png
 
       - name: Setup Pages
         uses: actions/configure-pages@v6
@@ -47,7 +53,7 @@ jobs:
       - name: Upload Pages Artifact
         uses: actions/upload-pages-artifact@v5
         with:
-          path: ./docs-site
+          path: ./site-dist
 
   deploy:
     environment:

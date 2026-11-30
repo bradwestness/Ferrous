@@ -2,7 +2,8 @@
 
 - [[Home]]
 - [[Getting Started|Getting-Started]]
-- [Live API Reference](https://brad.westness.cc/Ferrous/)
+- [Project Site](https://ferrous.westness.cc/)
+- [Live API Reference](https://ferrous.westness.cc/api/)
 
 ### Runtime Primitives
 

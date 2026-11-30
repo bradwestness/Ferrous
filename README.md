@@ -5,7 +5,7 @@
 # Ferrous
 
 [![CI](https://github.com/bradwestness/Ferrous/actions/workflows/ci.yml/badge.svg)](https://github.com/bradwestness/Ferrous/actions/workflows/ci.yml)
-[![API Docs](https://github.com/bradwestness/Ferrous/actions/workflows/publish-docs.yml/badge.svg)](https://brad.westness.cc/Ferrous/)
+[![Website & API Docs](https://github.com/bradwestness/Ferrous/actions/workflows/publish-docs.yml/badge.svg)](https://ferrous.westness.cc/)
 [![NuGet](https://img.shields.io/nuget/v/Ferrous.svg)](https://www.nuget.org/packages/Ferrous/)
 [![.NET 10 / 11](https://img.shields.io/badge/.NET-10.0%20%7C%2011.0-512BD4)](https://dotnet.microsoft.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/bradwestness/Ferrous/blob/main/LICENSE)
@@ -200,7 +200,7 @@ dotnet fe graph ./src --format mermaid --write README.md
 dotnet fe audit . --packages --allow-licenses MIT --lockfile --semver --aot --cve
 ```
 
-Live example: Ferrous dogfoods `dotnet fe doc` to publish its own [API Reference](https://brad.westness.cc/Ferrous/).
+Live example: Ferrous dogfoods `dotnet fe doc` to publish its own [API Reference](https://ferrous.westness.cc/api/) on [ferrous.westness.cc](https://ferrous.westness.cc/).
 
 ## Target Frameworks
 
@@ -215,4 +215,4 @@ dotnet build -c Release
 dotnet test -c Release
 ```
 
-See [ROADMAP.md](https://github.com/bradwestness/Ferrous/blob/main/ROADMAP.md) for what's next, [CHANGELOG.md](https://github.com/bradwestness/Ferrous/blob/main/CHANGELOG.md) for release notes, the [API Reference](https://brad.westness.cc/Ferrous/) (built with `dotnet fe doc`), and the [Wiki](https://github.com/bradwestness/Ferrous/wiki) for detailed guides.
+See [ferrous.westness.cc](https://ferrous.westness.cc/), [ROADMAP.md](https://github.com/bradwestness/Ferrous/blob/main/ROADMAP.md) for what's next, [CHANGELOG.md](https://github.com/bradwestness/Ferrous/blob/main/CHANGELOG.md) for release notes, the [API Reference](https://ferrous.westness.cc/api/) (built with `dotnet fe doc`), and the [Wiki](https://github.com/bradwestness/Ferrous/wiki) for detailed guides.
