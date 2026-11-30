@@ -19,6 +19,7 @@
     <Project Path="src/Ferrous.Tool/Ferrous.Tool.csproj" />
     <Project Path="src/Ferrous.AspNetCore/Ferrous.AspNetCore.csproj" />
     <Project Path="src/Ferrous.EntityFrameworkCore/Ferrous.EntityFrameworkCore.csproj" />
+    <Project Path="src/Ferrous.Http/Ferrous.Http.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Ferrous.Guard.Tests/Ferrous.Guard.Tests.csproj" />
@@ -33,5 +34,6 @@
     <Project Path="tests/Ferrous.Tool.Tests/Ferrous.Tool.Tests.csproj" />
     <Project Path="tests/Ferrous.AspNetCore.Tests/Ferrous.AspNetCore.Tests.csproj" />
     <Project Path="tests/Ferrous.EntityFrameworkCore.Tests/Ferrous.EntityFrameworkCore.Tests.csproj" />
+    <Project Path="tests/Ferrous.Http.Tests/Ferrous.Http.Tests.csproj" />
   </Folder>
 </Solution>

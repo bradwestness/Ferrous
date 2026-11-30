@@ -67,7 +67,8 @@ dotnet tool install -g Ferrous.Tool
 | `dotnet fe test [path] [--no-dotnet-test] [--no-doctest]` | Run `dotnet test` and `dotnet fe doctest` together in a single command. |
 | `dotnet fe doc [path] [--output <dir>] [--title <name>] [--logo <file>] [--watch] [--open]` | Generate a searchable static HTML API docs site with Roslyn syntax highlighting, full XML doc rendering, cross-page `<see cref>` links, `<inheritdoc />`, outline sidebar, theme switcher, Mermaid `[Typestate]` graphs, and `--watch` mode. |
 
-| `dotnet fe migrate [path] [--report \| --apply]` | Scan a C# codebase for progressive Ferrous migration opportunities (`async void`, nullable returns, throwing methods, raw `lock`, mutable `static`) and optionally apply safe mechanical upgrades. |
+| `dotnet fe migrate [path] [--report \| --apply]` | Scan a C# codebase for progressive Ferrous migration opportunities (`async void`, nullable returns, throwing methods, raw `lock`, mutable `static`, sync-over-async `.Result`) and optionally apply safe mechanical upgrades. |
+| `dotnet fe bench [path] [--filter <pattern>] [--dry-run]` | Locate and run BenchmarkDotNet suites in Release mode (`cargo bench`-style). |
 
 ### IDE Migration Refactorings (`Ferrous.CodeFixes`)
 

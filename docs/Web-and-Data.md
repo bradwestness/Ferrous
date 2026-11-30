@@ -95,3 +95,24 @@ Result<Album, string> album = await db.Albums.SingleOrErrAsync(
     multipleFoundError: () => "Multiple albums matched",
     ct);
 ```
+
+
+---
+
+## Exception-Free Outbound HTTP (`Ferrous.Http`)
+
+```bash
+dotnet add package Ferrous.Http
+```
+
+Wrap outbound `HttpClient` calls in `Task<Result<T, HttpError>>` (`[DiscriminatedUnion]` of `NetworkError`, `Timeout`, `HttpStatus`, `DeserializationError`), with NativeAOT-safe `JsonTypeInfo<T>` overloads:
+
+```csharp
+using Ferrous.Http;
+using Ferrous.Results;
+
+Result<Album, HttpError> album = await httpClient.GetResultAsync(
+    "/api/albums/1",
+    AppJsonContext.Default.Album,
+    ct);
+```

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-11-30
+
+### Added
+- `Ferrous.Results`: added sync and async railway combinators (`Ensure`, `Tap`, `TapErr`, `Zip`, `BindAsync`, `MapAsync`, `MapErrAsync`, `EnsureAsync`, `TapAsync`) plus async LINQ `Select`/`SelectMany` comprehension on `Task<Result<T, TError>>`.
+- `Ferrous.Http`: new zero-dependency, NativeAOT-compatible outbound HTTP package with zero-boxing `[DiscriminatedUnion]` `HttpError` (`NetworkError`, `Timeout`, `HttpStatus`, `DeserializationError`) and `GetResultAsync<T>`, `PostResultAsync<TReq, TRes>`, `PutResultAsync<TReq, TRes>`, `DeleteResultAsync`, and `GetStringResultAsync` (including `JsonTypeInfo<T>` AOT overloads).
+- `Ferrous.Pedantic`: added `MutableCollectionPropertyAnalyzer` (`FE0428`) flagging mutable collection properties (`List<T>`, `Dictionary<K, V>`, `HashSet<T>`, `T[]`, etc.) exposed on `record` or `[Immutable]` types; synced into `Ferrous.Pedantic.globalconfig`, `dotnet fe init`, and `CompileAssert`.
+- `Ferrous.Tool`: added `dotnet fe bench [path] [--filter <pattern>] [--dry-run]` for locating and running BenchmarkDotNet suites in Release mode.
+
 ## [2.3.1] - 2026-11-30
 
 ### Fixed

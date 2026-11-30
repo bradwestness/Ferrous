@@ -55,6 +55,7 @@ In C#, every `struct` implicitly has a zero-initialized `default` value—even w
 | **`FE0425`** | Warning | `clippy::needless_collect` | Needless `.ToList()`/`.ToArray()` before `.Count`/`.Length`/`.Any()`, or `.Count() > 0` instead of `.Any()`. |
 | **`FE0426`** | Warning | `clippy::print_stdout` | Stray `Console.Write*` calls inside class libraries (`OutputType == Library`; auto-relaxed in test projects). |
 | **`FE0427`** | Warning | `clippy::unnecessary_unwrap` | Calling `.Unwrap()` / `.UnwrapErr()` inside an `if (x.IsOk)` / `IsSome` / `IsErr` guard instead of `TryGetOk` / `TryGetValue` / `TryGetErr`. |
+| **`FE0428`** | Warning | Immutable DTO guard | Exposing mutable collection properties (`List<T>`, `Dictionary<K, V>`, `HashSet<T>`, `T[]`, etc.) on `record` or `[Immutable]` types (suggests `ImmutableArray<T>` / `IReadOnlyList<T>`). |
 
 ### IDE Quick-Fixes (`Ferrous.CodeFixes`)
 

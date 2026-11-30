@@ -95,6 +95,24 @@ Result<Config, ContextError> config = ReadFile("appsettings.json")
 // On Err: "bootstrapping node 'n1': loading application configuration: file not found"
 ```
 
+### Async Railway Combinators & LINQ Comprehension
+
+Chain multi-step sync and async `Result`/`Option` pipelines without nested `if`/`TryGetOk` boilerplate:
+
+```csharp
+Result<OrderSummary, StoreError> summary = await FindAlbumAsync(id)
+    .EnsureAsync(a => a.Stock >= qty, () => StoreError.OutOfStock(...))
+    .BindAsync(a => PlaceOrderAsync(a, qty))
+    .TapAsync(o => LogOrderAsync(o))
+    .MapAsync(o => new OrderSummary(o.Id, o.TotalAmount));
+
+// Or with async LINQ query comprehension:
+Result<int, string> total = await (
+    from a in FetchPriceAsync(id1)
+    from b in FetchPriceAsync(id2)
+    select a + b);
+```
+
 ---
 
 ## Benefits Over Vanilla .NET

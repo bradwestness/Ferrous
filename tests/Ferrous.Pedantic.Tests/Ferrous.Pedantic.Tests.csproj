@@ -19,6 +19,7 @@
     <ProjectReference Include="..\..\src\Ferrous.Core\Ferrous.Core.csproj" />
     <ProjectReference Include="..\..\src\Ferrous.Guard\Ferrous.Guard.csproj" />
     <ProjectReference Include="..\..\src\Ferrous.Pedantic\Ferrous.Pedantic.csproj" />
+    <ProjectReference Include="..\..\src\Ferrous.Concurrency.Analyzers\Ferrous.Concurrency.Analyzers.csproj" />
     <ProjectReference Include="..\..\src\Ferrous.Results\Ferrous.Results.csproj" />
     <ProjectReference Include="..\..\src\Ferrous.Testing\Ferrous.Testing.csproj" />
   </ItemGroup>

@@ -228,6 +228,7 @@ public static class CompileAssert
             builder.Add(new IndexingSafetyAnalyzer());
             builder.Add(new InterproceduralContractAnalyzer());
             builder.Add(new ClippyParityAnalyzer());
+            builder.Add(new MutableCollectionPropertyAnalyzer());
             builder.Add(new ConcurrencyAnalyzer());
             builder.Add(new LockAcrossAwaitAnalyzer());
             builder.Add(new DetachedTaskAnalyzer());

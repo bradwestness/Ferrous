@@ -40,12 +40,13 @@ Or pick individual packages a la carte:
 | **`Ferrous.Ownership`** | Analyzer | CFG-based Roslyn analyzers (`FE0200`–`FE0203`) enforcing move semantics and borrowing exclusivity/escape |
 | **`Ferrous.States`** | Analyzer | Typestate protocol verifier (`FE0300`–`FE0303`) for linear state machines (`[Typestate]`) |
 | **`Ferrous.CodeFixes`** | Code Fixes | Roslyn IDE quick-fixes for 15 rules (`FE0001`–`FE0501`) + on-demand `Ctrl+.` migration refactorings (`throw` → `Result`, `T?` → `Option`, primitive → `[Newtype]`) |
-| **`Ferrous.Pedantic`** | Analyzer | Clippy-style pedantic lints (`FE0400`–`FE0427`, including bounds-aware indexing, inter-procedural summaries & Clippy parity) + `<FerrousPedantic>true</FerrousPedantic>` |
+| **`Ferrous.Pedantic`** | Analyzer | Clippy-style pedantic lints (`FE0400`–`FE0428`, including bounds-aware indexing, inter-procedural summaries & immutable DTO checks) + `<FerrousPedantic>true</FerrousPedantic>` |
 | **`Ferrous.Concurrency.Analyzers`** | Analyzer | Thread-safety analyzers (`FE0500` `!Send`/`[ThreadConfined]`, `FE0501` mutable static state, `FE0502` lock-across-`await`, `FE0503` detached `Task.Run` in `TaskScope`) |
-| **`Ferrous.AspNetCore`** | Web (Opt-In) | Minimal API `Result`/`Option` → `IResult` / RFC 7807 `ProblemDetails` extensions and `.WithFerrousResults()` endpoint filter (zero reflection, NativeAOT-ready) |
-| **`Ferrous.EntityFrameworkCore`** | Data (Opt-In) | EF Core `ValueConverter`s for `NonEmptyString`, `NonZero<T>`, and `[Newtype]` (`UseFerrousConventions()`) + `FirstOrErrAsync` / `SingleOrErrAsync` query helpers |
-| **`Ferrous.Testing`** | Testing | `trybuild`-style `CompileAssert`, `proptest`-style `PropAssert.ForAll` + `Gen<T>` shrinking, `Result`/`Option` assertions, and `AllocAssert.Zero` |
-| **`Ferrous.Tool`** | CLI Tool | `dotnet fe` global/local tool (`expand`, `graph`, `init`, `audit`, `doctest`, `test`, `doc`, `migrate`) |
+| **`Ferrous.AspNetCore`** | Web (Opt-In) | Minimal API `Result`/`Option` → `IResult` / RFC 7807 `ProblemDetails`, `.WithFerrousResults()`, and `.AddFerrousOpenApi()` (zero reflection, NativeAOT-ready) |
+| **`Ferrous.EntityFrameworkCore`** | Data (Opt-In) | EF Core `ValueConverter`s for `NonEmptyString`, `NonZero<T>`, and `[Newtype]` (`UseFerrousConventions()` / `UseFerrousNewtypes()`) + `FirstOrErrAsync` / `SingleOrErrAsync` |
+| **`Ferrous.Http`** | HTTP (Opt-In) | Exception-free `HttpClient` extensions returning `Task<Result<T, HttpError>>` (`[DiscriminatedUnion]`) with NativeAOT `JsonTypeInfo<T>` overloads |
+| **`Ferrous.Testing`** | Testing | `trybuild`-style `CompileAssert`, `proptest`-style `PropAssert.ForAll` / `ForAllAsync` + `Gen<T>` shrinking, `Result`/`Option` assertions, and `AllocAssert.Zero` |
+| **`Ferrous.Tool`** | CLI Tool | `dotnet fe` global/local tool (`expand`, `graph`, `init`, `audit`, `doctest`, `test`, `doc`, `migrate`, `bench`) |
 | **`Ferrous.Templates`** | Template | `dotnet new ferrous` project template pre-wired with `<FerrousPedantic>true</FerrousPedantic>`, CPM, lockfiles, and NativeAOT |
 
 ## Quick Examples

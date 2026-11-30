@@ -64,6 +64,7 @@ jobs:
               "Ferrous.Tool": 90.0,
               "Ferrous.AspNetCore": 90.0,
               "Ferrous.EntityFrameworkCore": 90.0,
+              "Ferrous.Http": 90.0,
           }
           best = {}
           for f in glob.glob("./TestResults/coverage/**/coverage.cobertura.xml", recursive=True):
@@ -103,6 +104,7 @@ jobs:
           dotnet pack src/Ferrous.Tool/Ferrous.Tool.csproj --configuration Release --no-build --output ./artifacts
           dotnet pack src/Ferrous.AspNetCore/Ferrous.AspNetCore.csproj --configuration Release --no-build --output ./artifacts
           dotnet pack src/Ferrous.EntityFrameworkCore/Ferrous.EntityFrameworkCore.csproj --configuration Release --no-build --output ./artifacts
+          dotnet pack src/Ferrous.Http/Ferrous.Http.csproj --configuration Release --no-build --output ./artifacts
           dotnet pack src/Ferrous/Ferrous.csproj --configuration Release --no-build --output ./artifacts
           dotnet pack templates/Ferrous.Templates/Ferrous.Templates.csproj --configuration Release --output ./artifacts
 

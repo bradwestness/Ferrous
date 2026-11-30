@@ -554,7 +554,10 @@ dotnet fe migrate ./src --report
 dotnet fe migrate ./src --apply
 
 # 6. Run unit tests + executable XML/Markdown doc-tests together
-dotnet fe test</code></pre>
+dotnet fe test
+
+# 7. Run BenchmarkDotNet suites in Release mode (like cargo bench)
+dotnet fe bench --filter "*Result*"</code></pre>
         </div>
 
         <h3>IDE Quick-Fixes &amp; On-Demand Migration Refactorings</h3>
