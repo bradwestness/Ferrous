@@ -5,11 +5,16 @@ import subprocess
 import sys
 
 CHAPTER_TRANSITIONS = [
-    ("chapter-02", "chapter-01-vanilla", "chapter-02-newtypes"),
-    ("chapter-03", "chapter-02-newtypes", "chapter-03-results-unions"),
-    ("chapter-04", "chapter-03-results-unions", "chapter-04-typestate-checkout"),
-    ("chapter-05", "chapter-04-typestate-checkout", "chapter-05-concurrency-pedantic"),
-    ("chapter-06", "chapter-05-concurrency-pedantic", "chapter-06-web-data-testing"),
+    ("chapter-02", "chapter-01-vanilla", "chapter-02-ownership-borrowing"),
+    ("chapter-03", "chapter-02-ownership-borrowing", "chapter-03-structs-newtypes-builders"),
+    ("chapter-04", "chapter-03-structs-newtypes-builders", "chapter-04-enums-matching"),
+    ("chapter-05", "chapter-04-enums-matching", "chapter-05-collections-errors"),
+    ("chapter-06", "chapter-05-collections-errors", "chapter-06-lifetimes-raii"),
+    ("chapter-07", "chapter-06-lifetimes-raii", "chapter-07-zero-alloc-testing"),
+    ("chapter-08", "chapter-07-zero-alloc-testing", "chapter-08-fearless-concurrency"),
+    ("chapter-09", "chapter-08-fearless-concurrency", "chapter-09-async-safety"),
+    ("chapter-10", "chapter-09-async-safety", "chapter-10-typestate-checkout"),
+    ("chapter-11", "chapter-10-typestate-checkout", "chapter-11-web-pedantic-audit"),
 ]
 
 

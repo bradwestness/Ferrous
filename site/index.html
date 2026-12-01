@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Ferrous — Rust-Grade Compile-Time Safety for .NET</title>
-  <meta name="description" content="Rust-grade compile-time safety, zero-allocation primitives, and 70 rustc-style Roslyn analyzers for strict .NET 10 &amp; .NET 11 builds and AI coding agents." />
+  <meta name="description" content="Rust-grade compile-time safety, zero-allocation primitives, and rustc-style Roslyn analyzers for strict .NET 10 &amp; .NET 11 builds and AI coding agents." />
   <link rel="icon" href="assets/icon.png" type="image/png" />
   <link rel="stylesheet" href="styles.css" />
   <script>
@@ -47,8 +47,7 @@
         <p class="subtitle">
           Zero-allocation <code>Result&lt;T, E&gt;</code> &amp; <code>Option&lt;T&gt;</code>, data-owning
           <code>Mutex&lt;T&gt;</code> &amp; structured <code>TaskScope</code>, zero-boxing
-          <code>[DiscriminatedUnion]</code>, <code>[Newtype]</code>, <code>[TypedBuilder]</code> &amp; <code>[TryFromEnum]</code> generators, and <strong>70
-          <code>rustc</code>-style Roslyn analyzers (<code>FE0001</code>–<code>FE0508</code>)</strong> that turn
+          <code>[DiscriminatedUnion]</code>, <code>[Newtype]</code>, <code>[TypedBuilder]</code> &amp; <code>[TryFromEnum]</code> generators, and <strong><code>rustc</code>-style Roslyn analyzers (<code>FE*</code>)</strong> that turn
           <code>dotnet build</code> into a deterministic guardrail for humans and <strong>AI coding agents</strong>—polyfilling
           on <strong>.NET 10</strong> and lighting up natively on <strong>.NET 11 / C# 15</strong>.
         </p>
@@ -114,7 +113,7 @@
           <article class="card">
             <h3>Built for Agentic Coding &amp; Strict CI</h3>
             <p>
-              <code>&lt;FerrousPedantic&gt;true&lt;/FerrousPedantic&gt;</code> turns 70 rules into build errors with
+              <code>&lt;FerrousPedantic&gt;true&lt;/FerrousPedantic&gt;</code> turns all <code>FE*</code> rules into build errors with
               actionable <code>; help:</code> hints, while <code>dotnet fe audit --suppressions --format json|sarif</code>
               prevents unjustified <code>#pragma warning disable FE*</code> shortcuts—paired with
               <code>CompileAssert</code>, <code>PropAssert</code>, and <code>dotnet fe doc</code>.

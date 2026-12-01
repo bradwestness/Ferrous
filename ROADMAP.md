@@ -9,7 +9,7 @@
 ## Now (Real-World Precision & Coverage Hardening)
 
 - **Real-World Precision & Coverage Hardening:**
-  - Stress-test all 70 analyzers against `FerrousMusicStore` and external production .NET codebases to eliminate edge-case false positives in agentic coding loops.
+  - Stress-test the analyzer suite against `FerrousMusicStore` and external production .NET codebases to eliminate edge-case false positives in agentic coding loops.
   - Maintain ≥ 90% line coverage across every package with exact-span (`CompileAssert.VerifySpans`) tests.
 
 ## Next (External Ecosystem & Future C# / .NET Evolution)

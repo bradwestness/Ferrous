@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Ferrous Music Store — 6-Chapter Case Study</title>
-  <meta name="description" content="A chapter-by-chapter guide porting the classic .NET Music Store from vanilla C# to Rust-grade compile-time safety with Ferrous." />
+  <title>Ferrous Music Store — Chapter-by-Chapter Case Study</title>
+  <meta name="description" content="A chapter-by-chapter guide porting the classic .NET Music Store from vanilla C# to Rust-grade compile-time safety with Ferrous, aligned with The Rust Programming Language." />
   <link rel="icon" href="assets/icon.png" type="image/png" />
   <link rel="stylesheet" href="../styles.css" />
   <link rel="stylesheet" href="guide.css" />
@@ -44,9 +44,10 @@
       <img class="hero-logo" src="assets/logo.png" alt="Ferrous Music Store Logo" width="112" height="112" />
       <h1>Ferrous Music Store Case Study</h1>
       <p class="subtitle">
-        A complete, runnable 6-chapter guide porting a classic <strong>.NET Music Store</strong> web app
+        A complete, runnable chapter-by-chapter guide porting a classic <strong>.NET Music Store</strong> web app
         (ASP.NET Core Minimal APIs + EF Core SQLite + OpenAPI) from idiomatic vanilla C# to
-        <strong>Rust-grade compile-time safety</strong>—one git tag at a time.
+        <strong>Rust-grade compile-time safety</strong>—structured in the pedagogical order of
+        <a href="https://rust-book.cs.brown.edu/"><em>The Rust Programming Language</em></a>, one git tag at a time.
       </p>
       <div class="install-box">
         <code>git clone https://github.com/bradwestness/FerrousMusicStore.git</code>
@@ -64,12 +65,16 @@
       <h2>Chapters</h2>
       <ol>
         <li><a href="#chapter-1">Vanilla C# Baseline</a></li>
-        <li><a href="#chapter-2">Eliminating Primitive Obsession</a></li>
-        <li><a href="#chapter-3">Typed Errors &amp; Unions</a></li>
-        <li><a href="#chapter-4">Linear Typestate Checkout</a></li>
-        <li><a href="#chapter-5">Concurrency &amp; Pedantic</a></li>
-        <li><a href="#chapter-6">Minimal APIs, OpenAPI &amp; Testing</a></li>
-        <li><a href="#chapter-7">Tooling &amp; Ecosystem Utilities</a></li>
+        <li><a href="#chapter-2">Ownership &amp; Borrowing</a></li>
+        <li><a href="#chapter-3">Structs, Newtypes &amp; Builders</a></li>
+        <li><a href="#chapter-4">Enums &amp; Pattern Matching</a></li>
+        <li><a href="#chapter-5">Collections &amp; Errors</a></li>
+        <li><a href="#chapter-6">Lifetimes &amp; RAII</a></li>
+        <li><a href="#chapter-7">Zero-Alloc &amp; Testing</a></li>
+        <li><a href="#chapter-8">Fearless Concurrency</a></li>
+        <li><a href="#chapter-9">Async Safety &amp; HTTP</a></li>
+        <li><a href="#chapter-10">Typestate Checkout</a></li>
+        <li><a href="#chapter-11">Web, OpenAPI &amp; Audit</a></li>
       </ol>
       <div class="guide-toc-footer">
         <a href="api/">Live API Reference &rarr;</a>
@@ -82,7 +87,7 @@
       <article id="chapter-1" class="chapter">
         <div class="chapter-header">
           <div>
-            <div class="chapter-eyebrow">Chapter 1</div>
+            <div class="chapter-eyebrow">Chapter 1 &middot; TRPL Ch. 1–3</div>
             <h2>The Vanilla C# Baseline</h2>
           </div>
           <a class="tag-pill" href="https://github.com/bradwestness/FerrousMusicStore/tree/chapter-01-vanilla">chapter-01-vanilla</a>
@@ -90,19 +95,11 @@
 
         <p>
           Every real-world .NET codebase starts somewhere familiar. In <code>chapter-01-vanilla</code>, our Music Store
-          looks clean and idiomatic: EF Core with SQLite, Minimal APIs, OpenAPI, and an xUnit test suite. Everything
-          compiles with <code>&lt;Nullable&gt;enable&lt;/Nullable&gt;</code> and <code>TreatWarningsAsErrors</code>.
+          uses EF Core with SQLite, Minimal APIs, and xUnit—compiling cleanly with
+          <code>&lt;Nullable&gt;enable&lt;/Nullable&gt;</code> and <code>TreatWarningsAsErrors</code>.
         </p>
 
-        <p>Yet hiding inside this perfectly "clean" C# are <strong>six classic production failure modes</strong> that the C# compiler cannot see:</p>
-        <ul>
-          <li><strong>Primitive obsession:</strong> <code>Album.Id</code>, <code>ArtistId</code>, <code>GenreId</code>, and <code>Order.Id</code> are all raw <code>int</code>. Swapping two arguments compiles silently.</li>
-          <li><strong>Unvalidated strings &amp; quantities:</strong> <code>CustomerEmail</code> is a raw <code>string</code>, <code>Quantity</code> can be <code>0</code> or <code>-5</code>, and <code>Title</code> can be whitespace.</li>
-          <li><strong>Exception-driven control flow:</strong> <code>CheckoutAsync</code> throws <code>ArgumentException</code>, <code>KeyNotFoundException</code>, and <code>InvalidOperationException</code>—none of which appear in its return type <code>Task&lt;Order&gt;</code>.</li>
-          <li><strong>Nullable ambiguity:</strong> <code>FindAlbumAsync</code> returns <code>Task&lt;Album?&gt;</code>, pushing <code>null</code> checks onto every caller.</li>
-          <li><strong>Detached locking:</strong> <code>InventoryCache</code> uses <code>private readonly object _gate = new();</code>—nothing stops a future developer from reading <code>_stock</code> without taking <code>_gate</code>.</li>
-          <li><strong>Invalid state transitions:</strong> <code>Order.Status</code> is a mutable enum (<code>Draft</code>, <code>Reserved</code>, <code>Paid</code>, <code>Cancelled</code>). Nothing stops code from marking a draft order <code>Paid</code> without reserving stock, or charging it twice.</li>
-        </ul>
+        <p>Yet hiding inside this idiomatic C# are classic production failure modes that vanilla Roslyn cannot see: raw <code>int</code> IDs, unvalidated strings, exception-driven checkout, nullable returns, detached <code>lock</code> guards, and a mutable <code>OrderStatus</code> enum.</p>
 
         <div class="code-block">
           <div class="code-label before">Vanilla C# — StoreService.cs (chapter-01-vanilla)</div>
@@ -124,9 +121,10 @@
         <div class="callout">
           <div class="callout-title">First Step on Any Existing Codebase</div>
           <p>
-            Running <code>dotnet fe migrate ./src --report</code> against <code>chapter-01-vanilla</code> immediately
-            flags the throwing methods, nullable-returning methods, and raw <code>lock (_gate)</code> blocks—giving
-            you an actionable migration punch list before you touch a single line of code.
+            Running <code>dotnet fe migrate ./src --report</code> against <code>chapter-01-vanilla</code> flags throwing
+            methods, nullable returns, and detached <code>lock</code> blocks up front. From Chapter 2 onward, every
+            chapter pairs a real Music Store feature with <code>CompileAssert.Fails</code> tests proving the broken
+            antipattern fails at compile time.
           </p>
         </div>
       </article>
@@ -135,71 +133,45 @@
       <article id="chapter-2" class="chapter">
         <div class="chapter-header">
           <div>
-            <div class="chapter-eyebrow">Chapter 2</div>
-            <h2>Eliminating Primitive Obsession</h2>
+            <div class="chapter-eyebrow">Chapter 2 &middot; TRPL Ch. 4</div>
+            <h2>Ownership, Moves &amp; Borrowing</h2>
           </div>
-          <a class="tag-pill" href="https://github.com/bradwestness/FerrousMusicStore/tree/chapter-02-newtypes">chapter-02-newtypes</a>
+          <a class="tag-pill" href="https://github.com/bradwestness/FerrousMusicStore/tree/chapter-02-ownership-borrowing">chapter-02-ownership-borrowing</a>
         </div>
 
         <p>
-          In Chapter 2, we install <code>Ferrous</code> and <code>Ferrous.EntityFrameworkCore</code> and replace every
-          raw primitive identifier and invariant-bearing field with zero-allocation domain types.
+          Just like Chapter 4 of <em>The Rust Programming Language</em>, we start with ownership and borrowing. We add
+          an audio preview pipeline (<code>AudioPreviewChunk</code> &amp; <code>AudioPreviewPipeline</code>) where
+          publishing a buffer transfers ownership via <code>[Consuming]</code> and mixing enforces aliasing-XOR-mutability
+          via <code>[Borrow]</code> and <code>[BorrowMut]</code>.
         </p>
 
         <div class="code-pair">
           <div class="code-block">
-            <div class="code-label before">Before — Raw Primitives</div>
-            <pre><code>public sealed class Album
-{
-    public int Id { get; set; }
-    public int ArtistId { get; set; }
-    public int GenreId { get; set; }
-    public string Title { get; set; } = "";
-}</code></pre>
+            <div class="code-label before">Antipattern — Use-After-Move &amp; Aliasing</div>
+            <pre><code>var packet = new PreviewPacket();
+EnqueueAndOwn(packet);
+packet.Gain = 50; // FE0200: use of moved value!
+
+Mix(buf, buf);    // FE0202: conflicting mutable borrow!
+_stashed = buf;   // FE0203: borrowed value escapes!</code></pre>
           </div>
           <div class="code-block">
-            <div class="code-label after">After — [Newtype] &amp; Refined Types</div>
-            <pre><code>[Newtype(typeof(int))] public readonly partial struct AlbumId;
-[Newtype(typeof(int))] public readonly partial struct ArtistId;
-[Newtype(typeof(int))] public readonly partial struct GenreId;
+            <div class="code-label after">Ferrous — AudioPreviewPipeline</div>
+            <pre><code>public void Publish([Consuming] AudioPreviewChunk chunk)
+    =&gt; _published.Add(chunk);
 
-public sealed class Album
-{
-    public AlbumId Id { get; set; }
-    public ArtistId ArtistId { get; set; }
-    public GenreId GenreId { get; set; }
-    public NonEmptyString Title { get; set; }
-}</code></pre>
+public static void MixInto(
+    [Borrow] AudioPreviewChunk source,
+    [BorrowMut] AudioPreviewChunk destination) { ... }</code></pre>
           </div>
         </div>
 
-        <h3>Validated Newtypes &amp; Zero-Boilerplate EF Core</h3>
         <p>
-          For <code>CustomerEmail</code>, adding a single <code>private static bool TryValidate(string value, out string error)</code>
-          method causes <code>Ferrous.Unions</code> to generate <code>CustomerEmail.TryCreate(...)</code> and a
-          <code>System.Text.Json</code> converter automatically. And in <code>MusicStoreDbContext</code>, two lines
-          wire up EF Core value converters for <em>every</em> refined type and <code>[Newtype]</code> in the domain assembly:
+          <code>OwnershipAntipatternTests</code> locks in compile-fail proofs for <code>FE0200</code> (definite move),
+          <code>FE0201</code> (conditional move), <code>FE0202</code> (aliased mutable borrow), <code>FE0203</code>
+          (borrow escape), and <code>FE0204</code> (mutating a <code>List&lt;T&gt;</code> during <code>foreach</code>).
         </p>
-
-        <div class="code-block">
-          <div class="code-label after">MusicStoreDbContext.cs — Zero Per-Property Converter Boilerplate</div>
-          <pre><code>protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
-{
-    configurationBuilder
-        .UseFerrousConventions()          // NonEmptyString, NonZero&lt;T&gt;
-        .UseFerrousNewtypes&lt;AlbumId&gt;();   // Auto-discovers all [Newtype] structs in the assembly
-}</code></pre>
-        </div>
-
-        <div class="callout callout-win">
-          <div class="callout-title">Benefit: Invalid States Become Unrepresentable</div>
-          <p>
-            Passing an <code>ArtistId</code> where an <code>AlbumId</code> is expected is now a compile error
-            (<code>CS1503</code>), <code>AlbumId</code> binds directly from ASP.NET Core route parameters via generated
-            <code>IParsable&lt;AlbumId&gt;</code>, and SQLite translates <code>a =&gt; a.Id == id</code> straight to
-            indexed SQL integer equality.
-          </p>
-        </div>
 
         <!-- DIFF:chapter-02 -->
       </article>
@@ -208,70 +180,40 @@ public sealed class Album
       <article id="chapter-3" class="chapter">
         <div class="chapter-header">
           <div>
-            <div class="chapter-eyebrow">Chapter 3</div>
-            <h2>Typed Errors &amp; Exhaustive Unions</h2>
+            <div class="chapter-eyebrow">Chapter 3 &middot; TRPL Ch. 5</div>
+            <h2>Structs, Newtypes &amp; Typed Builders</h2>
           </div>
-          <a class="tag-pill" href="https://github.com/bradwestness/FerrousMusicStore/tree/chapter-03-results-unions">chapter-03-results-unions</a>
+          <a class="tag-pill" href="https://github.com/bradwestness/FerrousMusicStore/tree/chapter-03-structs-newtypes-builders">chapter-03-structs-newtypes-builders</a>
         </div>
 
         <p>
-          Exceptions are invisible in C# signatures. When <code>CheckoutAsync</code> returns <code>Task&lt;Order&gt;</code>,
-          nothing tells the HTTP endpoint which failures are possible—or reminds you to update the endpoint when a new
-          business rule is added six months later.
+          We eliminate primitive obsession with zero-allocation <code>[Newtype]</code> structs (<code>AlbumId</code>,
+          <code>ArtistId</code>, <code>GenreId</code>, <code>OrderId</code>, validated <code>CustomerEmail</code>,
+          <code>PromoCode</code>), refined types (<code>NonEmptyString</code>, <code>NonZero&lt;int&gt;</code>), EF Core
+          conventions (<code>UseFerrousConventions().UseFerrousNewtypes&lt;AlbumId&gt;()</code>), and a compile-time
+          <code>[TypedBuilder]</code> for <code>ShipmentRequest</code>.
         </p>
 
-        <p>
-          In Chapter 3, we model every domain error as a zero-boxing <code>[DiscriminatedUnion]</code> with
-          <code>thiserror</code>-style <code>[ErrorMessage]</code> templates, and switch EF Core queries from
-          <code>FirstOrDefaultAsync</code> to <code>FirstOrOptionAsync</code> / <code>FirstOrErrAsync</code>:
-        </p>
+        <div class="code-pair">
+          <div class="code-block">
+            <div class="code-label before">Antipattern — Default &amp; Partial Construction</div>
+            <pre><code>AlbumId empty = default; // FE0404: [NoDefault] forbidden!
 
-        <div class="code-block">
-          <div class="code-label after">StoreError.cs — Exhaustive, Zero-Boxing Error Union</div>
-          <pre><code>[DiscriminatedUnion]
-public readonly partial struct StoreError
-{
-    [ErrorMessage("Album {id} was not found.")]
-    public static partial StoreError AlbumNotFound(AlbumId id);
+// CS1061: Build() doesn't exist until Address is set!
+Shipment.CreateBuilder().WithOrderId(1).Build();</code></pre>
+          </div>
+          <div class="code-block">
+            <div class="code-label after">Ferrous — [Newtype] &amp; [TypedBuilder]</div>
+            <pre><code>[Newtype(typeof(int))]
+public readonly partial struct AlbumId;
 
-    [ErrorMessage("Album '{title}' only has {available} copies left in stock (requested {requested}).")]
-    public static partial StoreError OutOfStock(string title, int available, int requested);
-
-    [ErrorMessage("Unknown promo code '{code}'.")]
-    public static partial StoreError InvalidPromoCode(string code);
-
-    [ErrorMessage("Payment declined: {reason}")]
-    public static partial StoreError PaymentDeclined(string reason);
-
-    [ErrorMessage("Validation failed: {message}")]
-    public static partial StoreError ValidationFailed(string message);
-}</code></pre>
-        </div>
-
-        <p>
-          Now <code>CheckoutAsync</code> returns <code>Task&lt;Result&lt;Order, StoreError&gt;&gt;</code>, and the HTTP
-          endpoint maps every variant exhaustively to RFC 7807 <code>ProblemDetails</code> status codes:
-        </p>
-
-        <div class="code-block">
-          <div class="code-label after">Program.cs — Exhaustive HTTP Status Mapping</div>
-          <pre><code>return result.ToProblemResult(
-    statusCodeSelector: err =&gt; err.Match(
-        onAlbumNotFound: _ =&gt; StatusCodes.Status404NotFound,
-        onOutOfStock: (_, _, _) =&gt; StatusCodes.Status409Conflict,
-        onInvalidPromoCode: _ =&gt; StatusCodes.Status422UnprocessableEntity,
-        onPaymentDeclined: _ =&gt; StatusCodes.Status402PaymentRequired,
-        onValidationFailed: _ =&gt; StatusCodes.Status400BadRequest),
-    titleSelector: err =&gt; err.FormatError());</code></pre>
-        </div>
-
-        <div class="callout callout-win">
-          <div class="callout-title">Benefit: Compiler-Enforced Exhaustiveness + Zero Allocation</div>
-          <p>
-            Add a 6th error variant (e.g., <code>RegionRestricted</code>) and <strong>every</strong> <code>Match</code>
-            call site fails to compile until you explicitly decide how to handle it. Plus <code>[MustUse]</code>
-            (<code>FE0001</code>) ensures callers can never silently discard a <code>Result</code> or <code>Option</code>.
-          </p>
+[TypedBuilder]
+public sealed partial record ShipmentRequest(
+    OrderId OrderId,
+    CustomerEmail RecipientEmail,
+    string DestinationAddress,
+    bool RequireSignature = false);</code></pre>
+          </div>
         </div>
 
         <!-- DIFF:chapter-03 -->
@@ -281,73 +223,36 @@ public readonly partial struct StoreError
       <article id="chapter-4" class="chapter">
         <div class="chapter-header">
           <div>
-            <div class="chapter-eyebrow">Chapter 4</div>
-            <h2>Linear Typestate Checkout Protocol</h2>
+            <div class="chapter-eyebrow">Chapter 4 &middot; TRPL Ch. 6 &amp; 19</div>
+            <h2>Enums &amp; Exhaustive Pattern Matching</h2>
           </div>
-          <a class="tag-pill" href="https://github.com/bradwestness/FerrousMusicStore/tree/chapter-04-typestate-checkout">chapter-04-typestate-checkout</a>
+          <a class="tag-pill" href="https://github.com/bradwestness/FerrousMusicStore/tree/chapter-04-enums-matching">chapter-04-enums-matching</a>
         </div>
 
         <p>
-          A mutable <code>OrderStatus</code> enum only validates transitions at runtime—if you remember to write the
-          <code>if (order.Status != OrderStatus.Reserved)</code> check in every method. Forget one check and you can
-          capture payment twice, ship an unpaid cart, or leak reserved inventory when an error occurs mid-checkout.
+          We introduce a zero-boxing <code>[DiscriminatedUnion]</code> <code>StoreError</code> with
+          <code>[ErrorMessage]</code> templates, <code>Option&lt;Album&gt;</code> via <code>FirstOrOptionAsync</code>,
+          and a <code>[TryFromEnum]</code> <code>ShippingTier</code> enum. <code>EnumMatchingAntipatternTests</code>
+          proves non-exhaustive <code>switch</code> expressions (<code>FE0400</code>), unchecked enum casts
+          (<code>FE0429</code>), and null-forgiving <code>!</code> operators (<code>FE0406</code>) all fail to compile.
         </p>
-
-        <p>
-          In Chapter 4, we encode the checkout lifecycle directly into the C# type system using Ferrous's
-          <code>[Typestate]</code> and <code>[ConsumesSelf]</code> attributes:
-        </p>
-
-        <div class="diagram-box">
-          <pre class="mermaid">
-stateDiagram-v2
-    [*] --> DraftCart
-    DraftCart --> DraftCart: ApplyPromo
-    DraftCart --> ReservedOrder: ReserveInventory
-    DraftCart --> CancelledOrder: Abandon
-    ReservedOrder --> PaidOrder: CapturePayment
-    ReservedOrder --> CancelledOrder: ReleaseInventory
-    PaidOrder --> [*]
-    CancelledOrder --> [*]
-          </pre>
-        </div>
 
         <div class="code-block">
-          <div class="code-label after">CheckoutProtocol.cs — Compile-Time Enforced State Machine</div>
-          <pre><code>[Typestate(IsInitial = true)]
-public sealed class DraftCart
+          <div class="code-label after">Ferrous — StoreError.cs &amp; ShippingTier.cs</div>
+          <pre><code>[DiscriminatedUnion]
+public readonly partial struct StoreError
 {
-    [ConsumesSelf] public DraftCart ApplyPromo(decimal discountRate) { ... }
-    [ConsumesSelf] public ReservedOrder ReserveInventory(OrderId orderId) { ... }
-    [ConsumesSelf] public CancelledOrder Abandon(string reason) { ... }
+    [ErrorMessage("Album {id} was not found.")]
+    public static partial StoreError AlbumNotFound(AlbumId id);
+
+    [ErrorMessage("Album '{title}' only has {available} copies left in stock (requested {requested}).")]
+    public static partial StoreError OutOfStock(string title, int available, int requested);
+    ...
 }
 
-[Typestate]
-public sealed class ReservedOrder
-{
-    [ConsumesSelf] public PaidOrder CapturePayment(string receiptId) { ... }
-    [ConsumesSelf] public CancelledOrder ReleaseInventory(string reason) { ... }
-}
-
-[Typestate(IsTerminal = true)] public sealed class PaidOrder { ... }
-[Typestate(IsTerminal = true)] public sealed class CancelledOrder { ... }</code></pre>
+[TryFromEnum]
+public enum ShippingTier : byte { Standard = 1, Express = 2, Overnight = 3 }</code></pre>
         </div>
-
-        <div class="callout callout-catch">
-          <div class="callout-title">Real Compiler Catch During Development (FE0303)</div>
-          <p>
-            While writing Chapter 4, we initially wrote <code>DraftCart priced = discount &gt; 0m ? draft.ApplyPromo(discount) : draft;</code>.
-            Ferrous immediately rejected it with <code>error FE0303: non-terminal typestate 'draft' falls out of scope without transitioning</code>
-            on the false branch! Calling <code>draft.ApplyPromo(discount).ReserveInventory(...)</code> linearly fixed
-            the ownership flow—and the compiler proved that <code>ReservedOrder</code> can never leak without either
-            <code>CapturePayment</code> or <code>ReleaseInventory</code>.
-          </p>
-        </div>
-
-        <p>
-          Explore the generated documentation (including the live Mermaid diagram embedded automatically by
-          <code>dotnet fe doc</code>) in the <a href="api/">Music Store API Reference</a>.
-        </p>
 
         <!-- DIFF:chapter-04 -->
       </article>
@@ -356,61 +261,24 @@ public sealed class ReservedOrder
       <article id="chapter-5" class="chapter">
         <div class="chapter-header">
           <div>
-            <div class="chapter-eyebrow">Chapter 5</div>
-            <h2>Fearless Concurrency, RAII Rollback &amp; Pedantic Mode</h2>
+            <div class="chapter-eyebrow">Chapter 5 &middot; TRPL Ch. 8–9</div>
+            <h2>Collections &amp; Error Handling</h2>
           </div>
-          <a class="tag-pill" href="https://github.com/bradwestness/FerrousMusicStore/tree/chapter-05-concurrency-pedantic">chapter-05-concurrency-pedantic</a>
+          <a class="tag-pill" href="https://github.com/bradwestness/FerrousMusicStore/tree/chapter-05-collections-errors">chapter-05-collections-errors</a>
         </div>
 
         <p>
-          Chapter 5 hardens the runtime execution path and flips on <code>&lt;FerrousPedantic&gt;true&lt;/FerrousPedantic&gt;</code>
-          across the entire solution so every Ferrous safety rule is enforced as a build error:
+          <code>CheckoutAsync</code> drops all <code>throw</code> statements in favor of
+          <code>Task&lt;Result&lt;Order, StoreError&gt;&gt;</code> and <code>FirstOrErrAsync</code>. Multi-item cart
+          pricing uses <code>NonEmptyList&lt;CartLineItem&gt;</code> (making empty-cart checkout unrepresentable) and
+          <code>CheckedMath.CheckedMul</code> / <code>CheckedAdd</code> to catch integer overflow cleanly.
         </p>
 
-        <div class="code-pair">
-          <div class="code-block">
-            <div class="code-label before">Before — Detached lock (_gate)</div>
-            <pre><code>private readonly object _gate = new();
-private readonly Dictionary&lt;AlbumId, int&gt; _stock = new();
-
-public Option&lt;int&gt; GetStock(AlbumId id)
-{
-    // Nothing forces callers to lock(_gate)!
-    lock (_gate)
-        return _stock.TryGetValue(id, out int c)
-            ? Option.Some(c) : Option.None&lt;int&gt;();
-}</code></pre>
-          </div>
-          <div class="code-block">
-            <div class="code-label after">After — Data-Owning Mutex&lt;T&gt;</div>
-            <pre><code>private readonly Mutex&lt;Dictionary&lt;AlbumId, int&gt;&gt; _stock
-    = new(new Dictionary&lt;AlbumId, int&gt;());
-
-public Option&lt;int&gt; GetStock(AlbumId id)
-{
-    using var guard = _stock.Lock();
-    return guard.Value.TryGetValue(id, out int c)
-        ? Option.Some(c) : Option.None&lt;int&gt;();
-}</code></pre>
-          </div>
-        </div>
-
-        <ul>
-          <li><strong>Structured Concurrency (<code>TaskScope</code>):</strong> <code>GetCatalogSummaryAsync</code> spawns child tasks inside <code>await using var scope = new TaskScope(ct)</code>—guaranteeing every child completes or cancels cleanly before returning (<code>FE0503</code> prevents detached <code>Task.Run</code>).</li>
-          <li><strong>Zero-Allocation RAII Rollback (<code>ScopeGuard.Defer</code>):</strong> <code>CommitInventoryAndCapture</code> takes <code>[Consuming] ReservedOrder</code> and registers a stack-only rollback guard that restores stock automatically unless <code>rollback.Dismiss()</code> is reached.</li>
-          <li><strong>Zero-Reflection Tracing (<code>[Instrument]</code>):</strong> Decorating <code>FindAlbumAsync</code> and <code>CheckoutAsync</code> generates <code>System.Diagnostics.ActivitySource</code> spans with parameter tagging at compile time.</li>
-        </ul>
-
-        <div class="callout callout-catch">
-          <div class="callout-title">Real Compiler Catches (FE0401, FE0408, FE0419, FE0501)</div>
-          <p>
-            Turning on <code>&lt;FerrousPedantic&gt;true&lt;/FerrousPedantic&gt;</code> immediately caught four subtle
-            issues in our own code: a mutable static <code>_nextOrderId</code> field (<code>FE0501</code>), an
-            undisposed <code>SqliteConnection</code> in <code>Program.cs</code> (<code>FE0419</code>), raw
-            <code>.Unwrap()</code> calls in seed data (<code>FE0401</code>), and unawaited <code>Task</code>
-            discards (<code>FE0408</code>). Every single one was fixed cleanly before shipping.
-          </p>
-        </div>
+        <p>
+          <code>ErrorHandlingAntipatternTests</code> proves ignored <code>[MustUse]</code> results (<code>FE0001</code>),
+          <code>throw</code> inside a <code>Result</code> method (<code>FE0402</code>), panicking <code>.Unwrap()</code>
+          (<code>FE0401</code>), and empty <code>catch { }</code> blocks (<code>FE0411</code>) are rejected at compile time.
+        </p>
 
         <!-- DIFF:chapter-05 -->
       </article>
@@ -419,184 +287,180 @@ public Option&lt;int&gt; GetStock(AlbumId id)
       <article id="chapter-6" class="chapter">
         <div class="chapter-header">
           <div>
-            <div class="chapter-eyebrow">Chapter 6</div>
-            <h2>Minimal APIs, OpenAPI &amp; Rust-Grade Testing</h2>
+            <div class="chapter-eyebrow">Chapter 6 &middot; TRPL Ch. 10 &amp; 15</div>
+            <h2>Lifetimes &amp; RAII Resource Safety</h2>
           </div>
-          <a class="tag-pill" href="https://github.com/bradwestness/FerrousMusicStore/tree/chapter-06-web-data-testing">chapter-06-web-data-testing</a>
+          <a class="tag-pill" href="https://github.com/bradwestness/FerrousMusicStore/tree/chapter-06-lifetimes-raii">chapter-06-lifetimes-raii</a>
         </div>
 
         <p>
-          In the final chapter, we wire <code>Ferrous.AspNetCore</code> into the Minimal API pipeline and prove our
-          invariants with three complementary layers of testing from <code>Ferrous.Testing</code>:
+          We add stateless <code>ScopeGuard.Defer</code> commit/rollback around inventory mutations and thread-safe
+          <code>OnceLock&lt;StoreSettings&gt;</code> / <code>LazyLock&lt;decimal&gt;</code> globals in
+          <code>StoreConfiguration</code>. <code>LifetimesRaiiAntipatternTests</code> verifies compile-time detection of
+          disposed-before-await tasks (<code>FE0504</code> / Rust <code>E0597</code>), leaked disposables
+          (<code>FE0419</code>), escaping <code>IMemoryOwner&lt;T&gt;.Memory</code> (<code>FE0438</code>),
+          <code>ArrayPool</code> use-after-return (<code>FE0439</code>), and allocating <code>ScopeGuard</code> closures
+          (<code>FE0403</code>).
         </p>
 
-        <div class="code-block">
-          <div class="code-label after">Program.cs — Clean Minimal APIs + Unwrapped OpenAPI 3.1 Schemas</div>
-          <pre><code>builder.Services.AddOpenApi(options =&gt; options.AddFerrousOpenApi());
-
-var api = app.MapGroup("/api").WithFerrousResults();
-
-// Returns Task&lt;Option&lt;Album&gt;&gt; directly — auto-unwrapped to 200 OK or 404 Not Found!
-api.MapGet("/albums/{id}", (AlbumId id, StoreService svc, CancellationToken ct) =&gt;
-    svc.FindAlbumAsync(id, ct))
-    .Produces&lt;Album&gt;(StatusCodes.Status200OK);</code></pre>
-        </div>
-
-        <h3>Proving Invalid States Cannot Compile (<code>CompileAssert</code>) &amp; Property Laws (<code>PropAssert</code>)</h3>
-        <div class="code-pair">
-          <div class="code-block">
-            <div class="code-label after">Compile-Fail Test (trybuild-style)</div>
-            <pre><code>// Proves FE0300 (direct Paid construction),
-// FE0200 (use-after-move), and FE0303 (leaked
-// ReservedOrder) are caught at compile time:
-CompileAssert.Fails(badCode,
-    FerrousDiagnostics.DirectTypestateConstruction,
-    FerrousDiagnostics.UseAfterMove,
-    FerrousDiagnostics.LeakedTypestate);</code></pre>
-          </div>
-          <div class="code-block">
-            <div class="code-label after">Property-Based Shrinking Test</div>
-            <pre><code>PropAssert.ForAll(
-    Gen.Decimal(1m, 200m),
-    Gen.NonZeroInt(1, 20),
-    Gen.Decimal(0m, 0.5m),
-    (price, qty, discount) =&gt; {
-        var paid = new DraftCart(id, qty, email, price)
-            .ApplyPromo(discount)
-            .ReserveInventory(orderId)
-            .CapturePayment("RCPT");
-        return paid.TotalAmount &gt;= 0m
-            &amp;&amp; paid.TotalAmount &lt;= price * qty.Value;
-    }, iterations: 200, seed: 42);</code></pre>
-          </div>
-        </div>
-
         <!-- DIFF:chapter-06 -->
-
-        <h3>Summary: Every Vanilla Bug Eliminated at Compile Time</h3>
-        <table class="summary-table">
-          <thead>
-            <tr>
-              <th>Vanilla C# Risk (Chapter 1)</th>
-              <th>Ferrous Replacement</th>
-              <th>Compile-Time Guarantee</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>Swapped <code>int</code> IDs</td>
-              <td><code>[Newtype(typeof(int))]</code> (<code>AlbumId</code>, <code>OrderId</code>)</td>
-              <td><code>CS1503</code> type mismatch + zero-boilerplate EF Core &amp; OpenAPI</td>
-            </tr>
-            <tr>
-              <td>Empty titles / zero quantities / invalid emails</td>
-              <td><code>NonEmptyString</code>, <code>NonZero&lt;int&gt;</code>, validated <code>CustomerEmail</code></td>
-              <td><code>FE0404</code> (<code>[NoDefault]</code>) + smart constructors + <code>[TypedBuilder]</code></td>
-            </tr>
-            <tr>
-              <td>Hidden exceptions &amp; silent <code>null</code>s</td>
-              <td><code>Result&lt;Order, StoreError&gt;</code>, <code>Option&lt;Album&gt;</code>, <code>[DiscriminatedUnion]</code></td>
-              <td>Exhaustive <code>Match</code> + <code>FE0001</code> (<code>[MustUse]</code>) + <code>[TryFromEnum]</code></td>
-            </tr>
-            <tr>
-              <td>Double-charge / skipped reservation / leaked state</td>
-              <td>Linear <code>[Typestate]</code> + <code>[ConsumesSelf]</code></td>
-              <td><code>FE0200</code> + <code>FE0300</code>–<code>FE0303</code> + Mermaid docs</td>
-            </tr>
-            <tr>
-              <td>Unlocked shared state / detached tasks / deadlocks</td>
-              <td><code>Mutex&lt;T&gt;</code>, <code>TaskScope</code>, <code>ScopeGuard.Defer</code></td>
-              <td><code>FE0500</code>–<code>FE0508</code> (cross-method) + <code>FE0408</code> + <code>FE0419</code></td>
-            </tr>
-            <tr>
-              <td>Format mismatches / culture bugs / clock / reflection JSON</td>
-              <td><code>CultureInfo.InvariantCulture</code>, <code>TimeProvider</code>, <code>JsonTypeInfo&lt;T&gt;</code></td>
-              <td><code>FE0443</code>–<code>FE0446</code> (NativeAOT &amp; determinism)</td>
-            </tr>
-          </tbody>
-        </table>
-
-        <div class="cta-row" style="margin-top: 28px;">
-          <a class="btn btn-primary" href="api/">Explore the Live Music Store API Docs &rarr;</a>
-          <a class="btn btn-secondary" href="https://github.com/bradwestness/FerrousMusicStore">Clone FerrousMusicStore</a>
-        </div>
       </article>
 
       <!-- CHAPTER 7 -->
       <article id="chapter-7" class="chapter">
         <div class="chapter-header">
           <div>
-            <div class="chapter-eyebrow">Chapter 7 &middot; Beyond the Code</div>
-            <h2>Tooling &amp; Ecosystem Utilities</h2>
+            <div class="chapter-eyebrow">Chapter 7 &middot; TRPL Ch. 11 &amp; 13</div>
+            <h2>Zero-Alloc Hot Paths &amp; Testing</h2>
           </div>
-          <a class="tag-pill" href="https://github.com/bradwestness/Ferrous/wiki/CLI-Tool">dotnet fe CLI</a>
+          <a class="tag-pill" href="https://github.com/bradwestness/FerrousMusicStore/tree/chapter-07-zero-alloc-testing">chapter-07-zero-alloc-testing</a>
         </div>
 
         <p>
-          Ferrous isn't just runtime types and analyzers—it ships with a Cargo-inspired CLI tool
-          (<code>Ferrous.Tool</code>), Roslyn IDE refactorings (<code>Ferrous.CodeFixes</code>), and a
-          project template (<code>Ferrous.Templates</code>) designed for day-to-day workflows on real repositories
-          like <code>FerrousMusicStore</code>.
+          <code>PricingEngine</code> marks its discount and line-total hot paths with <code>[NoAlloc]</code>—enforced
+          statically across direct and interprocedural calls (<code>FE0413</code>, <code>FE0422</code>) and verified at
+          runtime with <code>AllocAssert.Zero</code>. <code>PropAssert.ForAll</code> and <code>ForAllAsync</code> fuzz
+          pricing and inventory invariants across hundreds of generated inputs, while <code>FE0425</code> flags needless
+          LINQ materializations.
         </p>
 
-        <h3>The <code>dotnet fe</code> CLI (<code>Ferrous.Tool</code>)</h3>
-        <div class="code-block">
-          <div class="code-label">Shell — Install once, run anywhere</div>
-          <pre><code class="lang-bash">dotnet tool install -g Ferrous.Tool
+        <!-- DIFF:chapter-07 -->
+      </article>
 
-# 1. Generate searchable static HTML API docs (powers /music-store/api/)
-dotnet fe doc ./src --output ./docs-site --title "Ferrous Music Store API" --logo ./assets/icon.png --watch
-
-# 2. Extract [Typestate] state machines as Mermaid diagrams (or sync into Markdown)
-dotnet fe graph ./src/MusicStore.Domain/CheckoutProtocol.cs --format mermaid
-
-# 3. Inspect generated [DiscriminatedUnion] and [Newtype] C# (like cargo expand)
-dotnet fe expand ./src/MusicStore.Domain/StoreError.cs
-
-# 4. Bootstrap strict .editorconfig + Directory.Build.props (TreatWarningsAsErrors=true)
-dotnet fe init --strict
-
-# 5. Audit build hygiene, pinned packages, SPDX licenses, lockfiles, NativeAOT, CVEs &amp; suppressions
-dotnet fe audit . --packages --allow-licenses MIT --lockfile --semver --aot --cve --suppressions --format json
-
-# 5. Scan legacy C# for migration opportunities &amp; apply safe mechanical upgrades
-dotnet fe migrate ./src --report
-dotnet fe migrate ./src --apply
-
-# 6. Run unit tests + executable XML/Markdown doc-tests together
-dotnet fe test
-
-# 7. Run BenchmarkDotNet suites in Release mode (like cargo bench)
-dotnet fe bench --filter "*Result*"</code></pre>
+      <!-- CHAPTER 8 -->
+      <article id="chapter-8" class="chapter">
+        <div class="chapter-header">
+          <div>
+            <div class="chapter-eyebrow">Chapter 8 &middot; TRPL Ch. 16</div>
+            <h2>Fearless Concurrency</h2>
+          </div>
+          <a class="tag-pill" href="https://github.com/bradwestness/FerrousMusicStore/tree/chapter-08-fearless-concurrency">chapter-08-fearless-concurrency</a>
         </div>
 
-        <h3>IDE Quick-Fixes &amp; On-Demand Migration Refactorings</h3>
         <p>
-          Installing <code>Ferrous</code> automatically loads <code>Ferrous.CodeFixes</code> in Visual Studio,
-          VS Code (C# Dev Kit), and JetBrains Rider—giving you <strong>25 diagnostic quick-fixes</strong>
-          (<code>FE0001</code>–<code>FE0503</code>) plus <strong>5 on-demand <code>Ctrl+.</code> migration refactorings</strong>:
+          We replace detached <code>lock</code> guards with data-owning <code>Mutex&lt;T&gt;</code>
+          (<code>InventoryCache</code>), add a read-heavy <code>RwLock&lt;T&gt;</code> promo cache
+          (<code>PromoCatalogCache</code>), introduce a split-capability <code>TypedChannel</code>
+          (<code>FulfillmentQueue</code>), and fan out catalog metrics under structured <code>TaskScope</code>.
         </p>
-        <ul>
-          <li>Convert throwing method (sync or <code>async Task&lt;T&gt;</code>) &rarr; <code>Result&lt;T, string&gt;</code></li>
-          <li>Convert nullable method (<code>T?</code>, <code>async Task&lt;T?&gt;</code>, or expression-bodied) &rarr; <code>Option&lt;T&gt;</code></li>
-          <li>Wrap primitive parameter &rarr; <code>[Newtype(typeof(T))]</code> struct</li>
-          <li>Convert <code>abstract record</code> hierarchy &rarr; zero-boxing <code>[DiscriminatedUnion]</code></li>
-          <li>Convert <code>lock (_gate)</code> + field &rarr; data-owning <code>Mutex&lt;T&gt;</code></li>
-        </ul>
 
-        <h3>Greenfield Scaffolding &amp; Zero-Allocation Guards</h3>
         <div class="code-block">
-          <div class="code-label">Shell — Start a new Ferrous project in one command</div>
-          <pre><code class="lang-bash">dotnet new install Ferrous.Templates
-dotnet new ferrous -n MyService   # Pre-wired with &lt;FerrousPedantic&gt;true&lt;/FerrousPedantic&gt;, CPM &amp; NativeAOT</code></pre>
+          <div class="code-label before">Antipattern Caught at Compile Time — Lock-Order Deadlock Cycle (FE0505)</div>
+          <pre><code>public void Checkout()
+{
+    using var inv = _inventory.Lock();
+    using var promo = _promos.Lock();
+    inv.Value -= promo.Value;
+}
+
+public void Restock()
+{
+    using var promo = _promos.Lock();
+    using var inv = _inventory.Lock(); // FE0505: static lock-order inversion cycle!
+    inv.Value += promo.Value;
+}</code></pre>
         </div>
 
-        <div class="callout callout-win">
-          <div class="callout-title">Hot-Path Allocation Verification</div>
+        <p>
+          <code>ConcurrencyAntipatternTests</code> also proves thread-confined captures in <code>Task.Run</code>
+          (<code>FE0500</code>), mutable static caches (<code>FE0501</code>), detached <code>Task.Run</code> inside a
+          <code>TaskScope</code> (<code>FE0503</code>), and <code>lock (this)</code> (<code>FE0405</code>) fail to compile.
+        </p>
+
+        <!-- DIFF:chapter-08 -->
+      </article>
+
+      <!-- CHAPTER 9 -->
+      <article id="chapter-9" class="chapter">
+        <div class="chapter-header">
+          <div>
+            <div class="chapter-eyebrow">Chapter 9 &middot; TRPL Ch. 17</div>
+            <h2>Async / Await Safety &amp; <code>Ferrous.Http</code></h2>
+          </div>
+          <a class="tag-pill" href="https://github.com/bradwestness/FerrousMusicStore/tree/chapter-09-async-safety">chapter-09-async-safety</a>
+        </div>
+
+        <p>
+          Aligned with the Brown edition's dedicated async chapter, we add <code>PaymentGatewayClient</code> using
+          <code>AsyncMutex&lt;GatewayToken&gt;</code> for safe token refresh across <code>await</code>, injected
+          <code>TimeProvider</code>, and NativeAOT <code>Ferrous.Http</code> (<code>PostResultAsync</code> with
+          source-generated <code>PaymentJsonContext</code>).
+        </p>
+
+        <p>
+          <code>AsyncSafetyAntipatternTests</code> locks in compile-fail proofs for holding a synchronous lock across
+          <code>await</code> (<code>FE0502</code>), dropped <code>CancellationToken</code>s (<code>FE0506</code>),
+          <code>ValueTask</code> double-await UB (<code>FE0507</code>), uncancellable <code>while (true)</code> async
+          loops (<code>FE0508</code>), and <code>async void</code> / unawaited tasks / sync-over-async
+          (<code>FE0407</code>–<code>FE0409</code>).
+        </p>
+
+        <!-- DIFF:chapter-09 -->
+      </article>
+
+      <!-- CHAPTER 10 -->
+      <article id="chapter-10" class="chapter">
+        <div class="chapter-header">
+          <div>
+            <div class="chapter-eyebrow">Chapter 10 &middot; TRPL Ch. 18</div>
+            <h2>Encoding State as Types (Linear Typestates)</h2>
+          </div>
+          <a class="tag-pill" href="https://github.com/bradwestness/FerrousMusicStore/tree/chapter-10-typestate-checkout">chapter-10-typestate-checkout</a>
+        </div>
+
+        <p>
+          Mirroring TRPL Chapter 18's transition from the OOP State Pattern to type-level state machines, we replace
+          mutable <code>OrderStatus</code> transitions with linear <code>[Typestate]</code> classes. Double-charging,
+          constructing <code>PaidOrder</code> directly (<code>FE0300</code>), or leaking a <code>ReservedOrder</code>
+          (<code>FE0303</code>) becomes a compile error.
+        </p>
+
+        <div class="diagram-box">
+          <div class="mermaid">
+stateDiagram-v2
+    [*] --> DraftCart
+    DraftCart --> DraftCart : ApplyPromo
+    DraftCart --> ReservedOrder : ReserveInventory
+    DraftCart --> CancelledOrder : Abandon
+    ReservedOrder --> PaidOrder : CapturePayment
+    ReservedOrder --> CancelledOrder : ReleaseInventory
+    PaidOrder --> [*]
+    CancelledOrder --> [*]
+          </div>
+        </div>
+
+        <!-- DIFF:chapter-10 -->
+      </article>
+
+      <!-- CHAPTER 11 -->
+      <article id="chapter-11" class="chapter">
+        <div class="chapter-header">
+          <div>
+            <div class="chapter-eyebrow">Chapter 11 &middot; TRPL Ch. 12 &amp; 14</div>
+            <h2>Minimal APIs, OpenAPI, Pedantic &amp; CLI Audit</h2>
+          </div>
+          <a class="tag-pill" href="https://github.com/bradwestness/FerrousMusicStore/tree/chapter-11-web-pedantic-audit">chapter-11-web-pedantic-audit</a>
+        </div>
+
+        <p>
+          In the final chapter, we wire <code>Ferrous.AspNetCore</code> (<code>.WithFerrousResults()</code>,
+          <code>.AddFerrousOpenApi()</code>, <code>.ToProblemResult(...)</code>), add <code>[Instrument]</code> tracing
+          spans, and flip <code>&lt;FerrousPedantic&gt;true&lt;/FerrousPedantic&gt;</code> in
+          <code>Directory.Build.props</code>. <code>PedanticHygieneAntipatternTests</code> proves format-string arity
+          mismatches (<code>FE0443</code>), culture-dependent parsing (<code>FE0444</code>), ambient
+          <code>DateTime.UtcNow</code> reads (<code>FE0445</code>), and reflection-based JSON serialization
+          (<code>FE0446</code>) are all rejected at compile time.
+        </p>
+
+        <!-- DIFF:chapter-11 -->
+
+        <div class="callout">
+          <div class="callout-title">Beyond the Code: <code>dotnet fe</code> Tooling</div>
           <p>
-            Need to prove a parser, serializer, or domain rule allocates <strong>zero bytes</strong> on the managed heap?
-            Wrap it in <code>AllocAssert.Zero(() =&gt; ...)</code> from <code>Ferrous.Testing</code>—no benchmark harness
-            required, and any accidental boxing or closure allocation fails your unit test immediately.
+            Run <code>dotnet fe doc ./src --output ./docs-site</code> to publish searchable static API docs,
+            <code>dotnet fe graph ./src --format mermaid</code> to keep the typestate diagram in sync, and
+            <code>dotnet fe audit . --suppressions --format sarif</code> in CI so no unjustified
+            <code>#pragma warning disable FE*</code> can bypass the compiler.
           </p>
         </div>
 
@@ -653,7 +517,7 @@ dotnet new ferrous -n MyService   # Pre-wired with &lt;FerrousPedantic&gt;true&l
         "class", "struct", "record", "enum", "void", "override", "async", "await", "return",
         "if", "else", "var", "new", "throw", "using", "lock", "get", "set", "out", "in",
         "true", "false", "null", "default", "nameof", "typeof", "is", "not", "and", "or",
-        "int", "string", "decimal", "bool", "object", "double", "long", "float"
+        "int", "string", "decimal", "bool", "object", "double", "long", "float", "byte"
       ]);
       var esc = function (s) {
         return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
