@@ -336,11 +336,6 @@ public sealed class ArrayPoolSafetyAnalyzer : DiagnosticAnalyzer
 
         CheckUnslicedExtensionCall(inv, state, report, context, reported);
 
-        foreach (IOperation child in inv.ChildOperations)
-        {
-            SimulateOperation(child, state, arrayPoolType, report, context, reported);
-        }
-
         // Cross-method ArrayPool<T>.Return handoff: if a same-compilation helper returns the parameter,
         // mark the caller's buffer as returned (preventing false leaks and catching post-call UAF/double-return).
         foreach (IArgumentOperation arg in inv.Arguments)
@@ -364,7 +359,14 @@ public sealed class ArrayPoolSafetyAnalyzer : DiagnosticAnalyzer
                 {
                     MarkReturned(passedBuf.Local, inv.Syntax.GetLocation(), state);
                 }
+
+                return;
             }
+        }
+
+        foreach (IOperation child in inv.ChildOperations)
+        {
+            SimulateOperation(child, state, arrayPoolType, report, context, reported);
         }
     }
 

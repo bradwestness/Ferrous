@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 
 namespace Ferrous.Tool.Commands;
 
@@ -9,20 +8,8 @@ internal sealed record AuditCheck(string Name, string Status, string Message);
 
 internal sealed record SuppressionFinding(string FilePath, int Line, string Kind, string Snippet);
 
-internal static partial class SuppressionAuditor
+internal static class SuppressionAuditor
 {
-    [GeneratedRegex(@"^\s*#pragma\s+warning\s+disable\b(?<rest>.*)$", RegexOptions.Compiled)]
-    private static partial Regex PragmaDisableRegex();
-
-    [GeneratedRegex(@"\[(?:System\.Diagnostics\.CodeAnalysis\.)?SuppressMessage\s*\((?<args>[^)]*)\)\]", RegexOptions.Compiled)]
-    private static partial Regex SuppressMessageRegex();
-
-    [GeneratedRegex(@"\bFE\d{4}\b", RegexOptions.Compiled)]
-    private static partial Regex FerrousRuleRegex();
-
-    [GeneratedRegex(@"Justification\s*=\s*""(?<just>[^""]*)""", RegexOptions.Compiled)]
-    private static partial Regex JustificationRegex();
-
     public static List<SuppressionFinding> ScanDirectory(string dir)
     {
         var findings = new List<SuppressionFinding>();
@@ -57,44 +44,141 @@ internal static partial class SuppressionAuditor
                 continue;
             }
 
-            Match pragma = PragmaDisableRegex().Match(line);
-            if (pragma.Success)
+            string trimmed = line.Trim();
+            if (TryGetPragmaDisableRest(trimmed, out string rest))
             {
-                string rest = pragma.Groups["rest"].Value;
                 int commentIdx = rest.IndexOf("//", StringComparison.Ordinal);
                 string codePart = commentIdx >= 0 ? rest[..commentIdx].Trim() : rest.Trim();
                 string commentPart = commentIdx >= 0 ? rest[(commentIdx + 2)..].Trim() : string.Empty;
 
                 bool isBlanket = codePart.Length == 0;
-                bool touchesFerrous = FerrousRuleRegex().IsMatch(codePart);
+                bool touchesFerrous = ContainsFerrousRuleId(codePart);
                 if ((isBlanket || touchesFerrous) && commentPart.Length < 4)
                 {
                     findings.Add(new SuppressionFinding(
                         relative,
                         i + 1,
                         isBlanket ? "Blanket #pragma warning disable" : "Unjustified #pragma warning disable FE*",
-                        line.Trim()));
+                        trimmed));
                 }
             }
 
-            Match suppressAttr = SuppressMessageRegex().Match(line);
-            if (suppressAttr.Success)
+            if (TryGetSuppressMessageArgs(trimmed, out string args) && ContainsFerrousRuleId(args))
             {
-                string args = suppressAttr.Groups["args"].Value;
-                if (FerrousRuleRegex().IsMatch(args))
+                if (!HasRealJustification(args))
                 {
-                    Match just = JustificationRegex().Match(args);
-                    if (!just.Success || just.Groups["just"].Value.Trim().Length < 4)
-                    {
-                        findings.Add(new SuppressionFinding(
-                            relative,
-                            i + 1,
-                            "Unjustified [SuppressMessage] for FE*",
-                            line.Trim()));
-                    }
+                    findings.Add(new SuppressionFinding(
+                        relative,
+                        i + 1,
+                        "Unjustified [SuppressMessage] for FE*",
+                        trimmed));
                 }
             }
         }
+    }
+
+    private static bool TryGetPragmaDisableRest(string trimmed, out string rest)
+    {
+        rest = string.Empty;
+        if (!trimmed.StartsWith("#pragma", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        string afterPragma = trimmed["#pragma".Length..].TrimStart();
+        if (!afterPragma.StartsWith("warning", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        string afterWarning = afterPragma["warning".Length..].TrimStart();
+        if (!afterWarning.StartsWith("disable", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        string afterDisable = afterWarning["disable".Length..];
+        if (afterDisable.Length > 0 && !char.IsWhiteSpace(afterDisable[0]))
+        {
+            return false;
+        }
+
+        rest = afterDisable;
+        return true;
+    }
+
+    private static bool TryGetSuppressMessageArgs(string line, out string args)
+    {
+        args = string.Empty;
+        int idx = line.IndexOf("SuppressMessage", StringComparison.Ordinal);
+        if (idx < 0)
+        {
+            return false;
+        }
+
+        int open = line.IndexOf('(', idx + "SuppressMessage".Length);
+        if (open < 0)
+        {
+            return false;
+        }
+
+        int close = line.IndexOf(')', open + 1);
+        if (close < 0)
+        {
+            return false;
+        }
+
+        args = line[(open + 1)..close];
+        return true;
+    }
+
+    private static bool ContainsFerrousRuleId(string text)
+    {
+        for (int i = 0; i <= text.Length - 6; i++)
+        {
+            if (text[i] == 'F'
+                && text[i + 1] == 'E'
+                && char.IsAsciiDigit(text[i + 2])
+                && char.IsAsciiDigit(text[i + 3])
+                && char.IsAsciiDigit(text[i + 4])
+                && char.IsAsciiDigit(text[i + 5])
+                && (i == 0 || !char.IsLetterOrDigit(text[i - 1]))
+                && (i + 6 == text.Length || !char.IsLetterOrDigit(text[i + 6])))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool HasRealJustification(string args)
+    {
+        int idx = args.IndexOf("Justification", StringComparison.Ordinal);
+        if (idx < 0)
+        {
+            return false;
+        }
+
+        int eq = args.IndexOf('=', idx + "Justification".Length);
+        if (eq < 0)
+        {
+            return false;
+        }
+
+        int q1 = args.IndexOf('"', eq + 1);
+        if (q1 < 0)
+        {
+            return false;
+        }
+
+        int q2 = args.IndexOf('"', q1 + 1);
+        if (q2 < 0)
+        {
+            return false;
+        }
+
+        return args[(q1 + 1)..q2].Trim().Length >= 4;
     }
 
     public static string FormatJson(int filesScanned, bool passed, List<AuditCheck> checks, List<SuppressionFinding> suppressions)

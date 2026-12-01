@@ -152,4 +152,40 @@ public sealed class FerrousTestingTests
         Assert.Equal("msg", e2.Message);
         Assert.Same(inner, e3.InnerException);
     }
+
+    [Fact]
+    public void CompileAssert_VerifySpans_PassesAndReportsMismatchesAndAllowsUnsafe()
+    {
+        const string validMarked = """
+            using System;
+            public static class Demo
+            {
+                public static DateTime Bad() => [|DateTime.Now|];
+            }
+            """;
+
+        CompileAssert.VerifySpans(validMarked, "FE0445");
+
+        // Count mismatch
+        Assert.Throws<FerrousAssertionException>(() =>
+            CompileAssert.VerifySpans("using System; public static class Demo { public static DateTime Bad() => DateTime.Now; }", "FE0445"));
+
+        // Span mismatch
+        Assert.Throws<FerrousAssertionException>(() =>
+            CompileAssert.VerifySpans("using System; public static class Demo { public static [|DateTime|] Bad() => DateTime.Now; }", "FE0445"));
+
+        // AllowUnsafe option
+        const string unsafeCode = """
+            public static class UnsafeDemo
+            {
+                public static unsafe int Read(int* p)
+                {
+                    // SAFETY: pointer is assumed valid for test
+                    return *p;
+                }
+            }
+            """;
+
+        CompileAssert.Succeeds(unsafeCode, new CompileAssertOptions { AllowUnsafe = true });
+    }
 }

@@ -120,6 +120,238 @@ public sealed class V300InterproceduralConcurrencyTests
         Assert.Single(diags, d => d.Id == "FE0502");
     }
 
+    [Fact]
+    public async Task ValueTaskSafety_DirectAnalyzer_CoversDoubleAwaitFieldAndBlockingResult()
+    {
+        const string code = """
+            using System.Threading.Tasks;
+
+            public sealed class Holder
+            {
+                private ValueTask<int> _stored;
+                public ValueTask StoredProp { get; set; }
+
+                public async Task BadReuseAsync()
+                {
+                    ValueTask<int> vt = GetAsync();
+                    int a = await vt;
+                    int b = await vt;
+                    _ = a + b;
+
+                    ValueTask vt2 = DoAsync();
+                    Task t = vt2.AsTask();
+                    await vt2;
+                    await t;
+                }
+
+                public int BadBlockingResult()
+                {
+                    ValueTask<int> vt = GetAsync();
+                    int x = vt.Result;
+                    int y = GetAsync().GetAwaiter().GetResult();
+                    return x + y;
+                }
+
+                public async Task<int> GoodSingleAwaitAsync()
+                {
+                    ValueTask<int> vt = GetAsync();
+                    if (vt.IsCompletedSuccessfully)
+                    {
+                        return vt.Result;
+                    }
+
+                    return await vt;
+                }
+
+                private static ValueTask<int> GetAsync() => ValueTask.FromResult(1);
+                private static ValueTask DoAsync() => ValueTask.CompletedTask;
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diags = await AnalyzeAsync(code, new ValueTaskSafetyAnalyzer());
+        Assert.True(diags.Count(d => d.Id == "FE0507") >= 5);
+    }
+
+    [Fact]
+    public async Task UncancellableAsyncLoop_DirectAnalyzer_FlagsInfiniteLoopIgnoringToken()
+    {
+        const string code = """
+            using System.Threading;
+            using System.Threading.Tasks;
+
+            public sealed class Poller
+            {
+                public async Task BadWhileTrue(CancellationToken ct)
+                {
+                    while (true)
+                    {
+                        await Task.Delay(10);
+                    }
+                }
+
+                public async Task BadForEver(CancellationToken ct)
+                {
+                    for (;;)
+                    {
+                        await Task.Delay(10);
+                    }
+                }
+
+                public async Task GoodLoop(CancellationToken ct)
+                {
+                    while (!ct.IsCancellationRequested)
+                    {
+                        await Task.Delay(10, ct);
+                    }
+                }
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diags = await AnalyzeAsync(code, new UncancellableAsyncLoopAnalyzer());
+        Assert.Equal(2, diags.Count(d => d.Id == "FE0508"));
+    }
+
+    [Fact]
+    public async Task LockOrderDeadlock_UsingAndUsingDeclarationWithMutex_ReportsFE0505()
+    {
+        const string code = """
+            using Ferrous.Concurrency;
+
+            public sealed class AccountPair
+            {
+                private readonly Mutex<int> _m1 = new(1);
+                private readonly Mutex<int> _m2 = new(2);
+
+                public void Order12()
+                {
+                    using var g1 = _m1.Lock();
+                    using var g2 = _m2.Lock();
+                    g1.Value += g2.Value;
+                }
+
+                public void Order21()
+                {
+                    using (_m2.Lock())
+                    {
+                        using (_m1.Lock())
+                        {
+                        }
+                    }
+                }
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diags = await AnalyzeAsync(code, new LockOrderDeadlockAnalyzer());
+        Assert.Contains(diags, d => d.Id == "FE0505");
+    }
+
+    [Fact]
+    public async Task ValueTaskSafety_BranchingAndConfigureAwait_CoversAdditionalCfgPaths()
+    {
+        const string code = """
+            using System.Threading.Tasks;
+
+            public sealed class BranchDemo
+            {
+                public async Task<int> BranchReuseAsync(bool flag)
+                {
+                    ValueTask<int> vt = GetAsync();
+                    if (flag)
+                    {
+                        _ = await vt.ConfigureAwait(false);
+                    }
+
+                    return await vt;
+                }
+
+                public async Task<int> ReassignedIsCleanAsync(bool flag)
+                {
+                    ValueTask<int> vt = GetAsync();
+                    int a = await vt;
+                    vt = GetAsync();
+                    int b = await vt;
+                    return a + b;
+                }
+
+                private static ValueTask<int> GetAsync() => ValueTask.FromResult(1);
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diags = await AnalyzeAsync(code, new ValueTaskSafetyAnalyzer());
+        Assert.Single(diags, d => d.Id == "FE0507");
+    }
+
+    [Fact]
+    public async Task LockOrderDeadlock_RwLockAndThreadingLock_CoversAdditionalLockTypes()
+    {
+        const string code = """
+            using System.Threading;
+            using Ferrous.Concurrency;
+
+            public sealed class MultiLock
+            {
+                private readonly RwLock<int> _rw = new(1);
+                private readonly Lock _sysLock = new();
+
+                public void Order1()
+                {
+                    using var r = _rw.Read();
+                    using var s = _sysLock.EnterScope();
+                    _ = r.Value;
+                }
+
+                public void Order2()
+                {
+                    using (_sysLock.EnterScope())
+                    {
+                        using var w = _rw.Write();
+                        w.Value = 2;
+                    }
+                }
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diags = await AnalyzeAsync(code, new LockOrderDeadlockAnalyzer());
+        Assert.Contains(diags, d => d.Id == "FE0505");
+    }
+
+    [Fact]
+    public async Task LockOrderDeadlock_AsyncMutexAndAsyncRwLock_AndCancellationPropagation()
+    {
+        const string code = """
+            using System.Threading;
+            using System.Threading.Tasks;
+            using Ferrous.Concurrency;
+
+            public sealed class AsyncMultiLock
+            {
+                private readonly AsyncMutex<int> _m = new(1);
+                private readonly AsyncRwLock<int> _rw = new(2);
+
+                public async Task Order1(CancellationToken ct)
+                {
+                    using var g = await _m.LockAsync(ct);
+                    using var r = await _rw.ReadAsync(ct);
+                    await Task.Delay(1);
+                    _ = g.Value + r.Value;
+                }
+
+                public async Task Order2(CancellationToken ct)
+                {
+                    using var w = await _rw.WriteAsync(ct);
+                    using var g = await _m.LockAsync(ct);
+                    w.Value = g.Value;
+                }
+            }
+            """;
+
+        ImmutableArray<Diagnostic> deadlockDiags = await AnalyzeAsync(code, new LockOrderDeadlockAnalyzer());
+        Assert.Contains(deadlockDiags, d => d.Id == "FE0505");
+
+        ImmutableArray<Diagnostic> cancelDiags = await AnalyzeAsync(code, new CancellationPropagationAnalyzer());
+        Assert.Contains(cancelDiags, d => d.Id == "FE0506");
+    }
+
     private static async Task<ImmutableArray<Diagnostic>> AnalyzeAsync(string source, DiagnosticAnalyzer analyzer)
     {
         SyntaxTree tree = CSharpSyntaxTree.ParseText(source);

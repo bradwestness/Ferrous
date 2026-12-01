@@ -94,6 +94,44 @@ public sealed class AuditSuppressionAndFormatTests
         }
     }
 
+    [Fact]
+    public void InitProps_UpdatesExistingDirectoryBuildProps_AndHandlesNoTrailingNewline()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), "ferrous-init-existing-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            File.WriteAllText(Path.Combine(tempDir, ".editorconfig"), "root = true");
+            File.WriteAllText(Path.Combine(tempDir, "Directory.Build.props"), "<Project>\n  <PropertyGroup>\n    <LangVersion>latest</LangVersion>\n  </PropertyGroup>\n</Project>");
+
+            (int code1, string out1) = RunCli(["init", tempDir, "--props"]);
+            Assert.Equal(0, code1);
+            Assert.Contains("Configured strict MSBuild properties", out1, StringComparison.Ordinal);
+
+            string props = File.ReadAllText(Path.Combine(tempDir, "Directory.Build.props"));
+            Assert.Contains("<LangVersion>latest</LangVersion>", props, StringComparison.Ordinal);
+            Assert.Contains("<TreatWarningsAsErrors>true</TreatWarningsAsErrors>", props, StringComparison.Ordinal);
+            Assert.DoesNotContain("<FerrousPedantic>true</FerrousPedantic>", props, StringComparison.Ordinal);
+
+            (int code2, string out2) = RunCli(["init", tempDir, "--strict"]);
+            Assert.Equal(0, code2);
+            Assert.Contains("already contains Ferrous diagnostic settings", out2, StringComparison.Ordinal);
+            string props2 = File.ReadAllText(Path.Combine(tempDir, "Directory.Build.props"));
+            Assert.Contains("<FerrousPedantic>true</FerrousPedantic>", props2, StringComparison.Ordinal);
+
+            string tempDir2 = Path.Combine(tempDir, "empty-props");
+            Directory.CreateDirectory(tempDir2);
+            File.WriteAllText(Path.Combine(tempDir2, "Directory.Build.props"), "<Project />");
+            (int code3, _) = RunCli(["init", tempDir2, "--strict"]);
+            Assert.Equal(0, code3);
+            Assert.Contains("<TreatWarningsAsErrors>true</TreatWarningsAsErrors>", File.ReadAllText(Path.Combine(tempDir2, "Directory.Build.props")), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
     private static (int ExitCode, string Output) RunCli(string[] args)
     {
         using var stdout = new StringWriter();

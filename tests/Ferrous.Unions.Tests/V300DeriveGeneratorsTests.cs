@@ -120,4 +120,70 @@ public sealed class V300DeriveGeneratorsTests
 
         CompileAssert.Fails(bad, "FE0103");
     }
+
+    [Fact]
+    public void TypedBuilder_And_TryFromEnum_InProcessCompileAssert_CoversAllGeneratorBranches()
+    {
+        const string validSources = """
+            using Ferrous;
+            using Ferrous.Results;
+
+            namespace InProcDemo
+            {
+                [TypedBuilder]
+                public partial record RecordCfg(string Name, int Count, string Tag = "v1", char Prefix = 'a', bool Enabled = true, int Limit = 10);
+
+                [TypedBuilder]
+                public partial class PropCfg
+                {
+                    public required string Host { get; init; }
+                    public int Port { get; set; } = 80;
+                }
+
+                [TypedBuilder]
+                public partial struct StructCfg
+                {
+                    public required int Id { get; init; }
+                }
+
+                [TypedBuilder]
+                public partial record struct RecordStructCfg(int X);
+
+                [TryFromEnum]
+                public enum Color : byte { Red = 1, Green = 2, Blue = 3 }
+
+                [TryFromEnum]
+                internal enum InternalMode { Off = 0, On = 1 }
+
+                public static class Usage
+                {
+                    public static void Run()
+                    {
+                        _ = RecordCfg.CreateBuilder().WithName("a").WithCount(1).WithTag("b").WithPrefix('z').WithEnabled(false).WithLimit(5).Build();
+                        _ = PropCfg.CreateBuilder().WithHost("localhost").WithPort(443).Build();
+                        _ = StructCfg.CreateBuilder().WithId(7).Build();
+                        _ = RecordStructCfg.CreateBuilder().WithX(3).Build();
+                        _ = ColorTryFrom.IsDefined(1);
+                        _ = ColorTryFrom.TryFrom(2, out _);
+                        _ = ColorTryFrom.TryFrom(3);
+                        _ = InternalModeTryFrom.IsDefined(0);
+                    }
+                }
+            }
+            """;
+
+        CompileAssert.Succeeds(validSources);
+
+        CompileAssert.Fails("""
+            using Ferrous;
+            [TypedBuilder]
+            public abstract partial class AbstractBad { public required int X { get; init; } }
+            """, "FE0102");
+
+        CompileAssert.Fails("""
+            using Ferrous;
+            [TypedBuilder]
+            public partial class EmptyBad { }
+            """, "FE0102");
+    }
 }
