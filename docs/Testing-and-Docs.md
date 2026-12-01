@@ -15,6 +15,7 @@ dotnet add package Ferrous.Testing
 Verify that invalid usages of `[Typestate]`, `[Consuming]`, `[BorrowMut]`, `[NoDefault]`, or `[Closed]` fail compilation with specific `FE*` diagnostics:
 
 ```csharp
+using Ferrous;
 using Ferrous.Testing;
 
 CompileAssert.Fails("""
@@ -29,7 +30,7 @@ CompileAssert.Fails("""
             _ = buf.Length;
         }
     }
-    """, "FE0200");
+    """, FerrousDiagnostics.UseAfterMove);
 
 // Or verify exact diagnostic spans with [|...|] markers (0 C# errors, exact span match):
 CompileAssert.VerifySpans("""
@@ -39,7 +40,7 @@ CompileAssert.VerifySpans("""
         [NoThrow]
         public static int Div(int a, int b) => [|a / b|];
     }
-    """, "FE0432");
+    """, FerrousDiagnostics.UnguardedDivisionByZero);
 ```
 
 ### Framework-Agnostic `Result` & `Option` Assertions

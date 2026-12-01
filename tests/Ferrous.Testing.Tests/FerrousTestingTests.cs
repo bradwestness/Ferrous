@@ -188,4 +188,26 @@ public sealed class FerrousTestingTests
 
         CompileAssert.Succeeds(unsafeCode, new CompileAssertOptions { AllowUnsafe = true });
     }
+
+    [Fact]
+    public void FerrousDiagnostics_ContainsUniqueValidConstantsAndWorksWithCompileAssert()
+    {
+        var fields = typeof(FerrousDiagnostics)
+            .GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
+            .Where(static f => f.IsLiteral && !f.IsInitOnly && f.FieldType == typeof(string))
+            .ToArray();
+
+        Assert.Equal(70, fields.Length);
+        var values = fields.Select(static f => (string)f.GetRawConstantValue()!).ToArray();
+        Assert.Equal(values.Length, values.Distinct(StringComparer.Ordinal).Count());
+        Assert.All(values, static id =>
+        {
+            Assert.Equal(6, id.Length);
+            Assert.StartsWith("FE0", id, StringComparison.Ordinal);
+        });
+
+        CompileAssert.VerifySpans(
+            "using System; public static class D { public static DateTime Now() => [|DateTime.Now|]; }",
+            FerrousDiagnostics.AmbientClockAccess);
+    }
 }

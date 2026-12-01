@@ -7,6 +7,7 @@ Shared attribute contracts for the [Ferrous](https://ferrous.westness.cc/) packa
 - `[Consuming]` / `[ConsumesSelf]` / `[Borrow]` / `[BorrowMut]` — affine ownership, move-semantics, and borrowing markers (enforced by `Ferrous.Ownership`).
 - `[Typestate]` — linear state-machine marker for entry and transition states (enforced by `Ferrous.States`).
 - `[ThreadConfined]` / `[NoDefault]` / `[NoAlloc]` / `[NoThrow]` / `[Checked]` / `[Closed]` / `[Immutable]` — compile-time safety contracts enforced by `Ferrous.Pedantic` and `Ferrous.Concurrency.Analyzers`.
+- `FerrousDiagnostics` — named `const string` constants for all 70 Ferrous diagnostic IDs (`FE0001`–`FE0508`) for use in `CompileAssert` and `[SuppressMessage]`.
 
 ## Installation
 

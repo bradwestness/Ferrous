@@ -450,7 +450,9 @@ api.MapGet("/albums/{id}", (AlbumId id, StoreService svc, CancellationToken ct) 
 // FE0200 (use-after-move), and FE0303 (leaked
 // ReservedOrder) are caught at compile time:
 CompileAssert.Fails(badCode,
-    "FE0300", "FE0200", "FE0303");</code></pre>
+    FerrousDiagnostics.DirectTypestateConstruction,
+    FerrousDiagnostics.UseAfterMove,
+    FerrousDiagnostics.LeakedTypestate);</code></pre>
           </div>
           <div class="code-block">
             <div class="code-label after">Property-Based Shrinking Test</div>
