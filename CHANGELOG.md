@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Updated the Ferrous logo (`assets/logo.png`, `assets/icon.png`) to display `.NET` in the top-left corner in place of `26`.
+
 ## [3.1.0] - 2026-11-30
 
 ### Added
