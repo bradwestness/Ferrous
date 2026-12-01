@@ -16,7 +16,7 @@ public sealed class MustUseAnalyzer : DiagnosticAnalyzer
     /// <summary>
     /// Diagnostic ID reported when a <c>[MustUse]</c> value is ignored.
     /// </summary>
-    public const string DiagnosticId = "FE0001";
+    public const string DiagnosticId = FerrousDiagnostics.MustUseValueDiscarded;
 
     private const string MustUseAttributeMetadataName = "Ferrous.MustUseAttribute";
     private const string HelpLinkUri = "https://github.com/bradwestness/Ferrous/wiki/MustUse-Analyzer";

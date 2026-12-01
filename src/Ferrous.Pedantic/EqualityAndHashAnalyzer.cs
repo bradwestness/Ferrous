@@ -16,10 +16,10 @@ namespace Ferrous.Pedantic;
 public sealed class EqualityAndHashAnalyzer : DiagnosticAnalyzer
 {
     /// <summary>Diagnostic ID for reading mutable fields/properties inside <c>GetHashCode()</c>.</summary>
-    public const string MutableHashKeyDiagnosticId = "FE0433";
+    public const string MutableHashKeyDiagnosticId = FerrousDiagnostics.MutableHashCodeKey;
 
     /// <summary>Diagnostic ID for using a <c>struct</c> without <c>IEquatable&lt;T&gt;</c> as a hash collection key.</summary>
-    public const string StructHashBoxingDiagnosticId = "FE0437";
+    public const string StructHashBoxingDiagnosticId = FerrousDiagnostics.NonEquatableStructHashKey;
 
     private const string HelpLinkUri = "https://github.com/bradwestness/Ferrous/wiki/Pedantic-Analyzers";
 

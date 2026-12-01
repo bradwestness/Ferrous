@@ -14,7 +14,7 @@ public sealed class MutableCollectionPropertyTests
             public sealed record PlaylistDto(string Name, List<string> Tracks, Dictionary<string, int> Counts);
             """;
 
-        CompileAssert.Fails(badRecord, "FE0428");
+        CompileAssert.Fails(badRecord, FerrousDiagnostics.MutableCollectionProperty);
 
         const string badImmutable = """
             using Ferrous;
@@ -26,7 +26,7 @@ public sealed class MutableCollectionPropertyTests
             }
             """;
 
-        CompileAssert.Fails(badImmutable, "FE0428");
+        CompileAssert.Fails(badImmutable, FerrousDiagnostics.MutableCollectionProperty);
     }
 
     [Fact]

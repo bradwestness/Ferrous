@@ -41,7 +41,7 @@ public sealed class InterproceduralContractAnalyzerTests
             """;
 
         CompileResult result = CompileAssert.Fails(code, InterproceduralContractAnalyzer.ThrowingHelperCallDiagnosticId);
-        Assert.Equal(2, result.Diagnostics.Count(static d => d.Id == "FE0421"));
+        Assert.Equal(2, result.Diagnostics.Count(static d => d.Id == FerrousDiagnostics.InterproceduralThrowInNoThrow));
     }
 
     [Fact]
@@ -71,6 +71,6 @@ public sealed class InterproceduralContractAnalyzerTests
             """;
 
         CompileResult result = CompileAssert.Fails(code, InterproceduralContractAnalyzer.AllocatingHelperCallDiagnosticId);
-        Assert.Equal(2, result.Diagnostics.Count(static d => d.Id == "FE0422"));
+        Assert.Equal(2, result.Diagnostics.Count(static d => d.Id == FerrousDiagnostics.InterproceduralAllocInNoAlloc));
     }
 }

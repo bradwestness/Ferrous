@@ -11,24 +11,24 @@ internal static class InitCommand
 
     private static readonly string[] ErrorRules =
     [
-        "FE0100", "FE0101", "FE0102", "FE0103",
-        "FE0200", "FE0201", "FE0202", "FE0203",
-        "FE0300",
-        "FE0404",
+        FerrousDiagnostics.InvalidDiscriminatedUnion, FerrousDiagnostics.InvalidNewtype, FerrousDiagnostics.InvalidTypedBuilder, FerrousDiagnostics.InvalidTryFromEnum,
+        FerrousDiagnostics.UseAfterMove, FerrousDiagnostics.ConditionalUseAfterMove, FerrousDiagnostics.ConflictingBorrow, FerrousDiagnostics.BorrowEscape,
+        FerrousDiagnostics.DirectTypestateConstruction,
+        FerrousDiagnostics.DefaultValueForbidden,
     ];
 
     private static readonly string[] WarningRules =
     [
-        "FE0001",
-        "FE0204",
-        "FE0301", "FE0302", "FE0303",
-        "FE0400", "FE0401", "FE0402", "FE0403",
-        "FE0405", "FE0406", "FE0407", "FE0408", "FE0409",
-        "FE0410", "FE0411", "FE0412", "FE0413", "FE0414", "FE0415", "FE0416", "FE0417", "FE0418", "FE0419",
-        "FE0420", "FE0421", "FE0422", "FE0423", "FE0424", "FE0425", "FE0426", "FE0427", "FE0428", "FE0429",
-        "FE0430", "FE0431", "FE0432", "FE0433", "FE0434", "FE0436", "FE0437", "FE0438", "FE0439", "FE0440", "FE0441", "FE0442",
-        "FE0443", "FE0444", "FE0445", "FE0446",
-        "FE0500", "FE0501", "FE0502", "FE0503", "FE0504", "FE0505", "FE0506", "FE0507", "FE0508",
+        FerrousDiagnostics.MustUseValueDiscarded,
+        FerrousDiagnostics.CollectionMutatedWhileBorrowed,
+        FerrousDiagnostics.MissingConsumesSelfOnTransition, FerrousDiagnostics.DiscardedTypestateTransition, FerrousDiagnostics.LeakedTypestate,
+        FerrousDiagnostics.NonExhaustiveSwitch, FerrousDiagnostics.UnwrapUsed, FerrousDiagnostics.ThrowInNoThrow, FerrousDiagnostics.CapturingScopeGuardClosure,
+        FerrousDiagnostics.UnsafeLockTarget, FerrousDiagnostics.NullForgivingOperator, FerrousDiagnostics.AsyncVoid, FerrousDiagnostics.UnawaitedTask, FerrousDiagnostics.SyncOverAsync,
+        FerrousDiagnostics.ThrowingBclCallInNoThrow, FerrousDiagnostics.EmptyCatchBlock, FerrousDiagnostics.DefensiveStructCopy, FerrousDiagnostics.AllocationInNoAlloc, FerrousDiagnostics.UncheckedArithmetic, FerrousDiagnostics.LossyNumericCast, FerrousDiagnostics.FloatingPointEquality, FerrousDiagnostics.UndocumentedUnsafe, FerrousDiagnostics.ImmutableMutation, FerrousDiagnostics.ResourceLeak,
+        FerrousDiagnostics.UncheckedIndexing, FerrousDiagnostics.InterproceduralThrowInNoThrow, FerrousDiagnostics.InterproceduralAllocInNoAlloc, FerrousDiagnostics.LargeUnionVariant, FerrousDiagnostics.NotImplementedStub, FerrousDiagnostics.NeedlessCollectionAllocation, FerrousDiagnostics.ConsoleWriteInLibrary, FerrousDiagnostics.UnnecessaryUnwrap, FerrousDiagnostics.MutableCollectionProperty, FerrousDiagnostics.UncheckedEnumCast,
+        FerrousDiagnostics.UnsafeStackOrPinnedMemory, FerrousDiagnostics.UnsafeMemoryTransmute, FerrousDiagnostics.UnguardedDivisionByZero, FerrousDiagnostics.MutableHashCodeKey, FerrousDiagnostics.OwnedDisposableFieldNotDisposed, FerrousDiagnostics.UnconditionalRecursion, FerrousDiagnostics.NonEquatableStructHashKey, FerrousDiagnostics.MemoryPoolEscape, FerrousDiagnostics.ArrayPoolLifecycleViolation, FerrousDiagnostics.ReadOnlyMemoryMutation, FerrousDiagnostics.InlineArrayPassedByValue, FerrousDiagnostics.UnmanagedMemorySafety,
+        FerrousDiagnostics.FormatStringMismatch, FerrousDiagnostics.CultureDependentFormatting, FerrousDiagnostics.AmbientClockAccess, FerrousDiagnostics.ReflectionJsonSerialization,
+        FerrousDiagnostics.ThreadConfinedCapture, FerrousDiagnostics.MutableStaticState, FerrousDiagnostics.LockHeldAcrossAwait, FerrousDiagnostics.DetachedTaskInScope, FerrousDiagnostics.DisposedBeforeAwait, FerrousDiagnostics.LockOrderDeadlock, FerrousDiagnostics.MissingCancellationPropagation, FerrousDiagnostics.ValueTaskSafetyViolation, FerrousDiagnostics.UncancellableAsyncLoop,
     ];
 
     public static Result<string, string> Run(string[] args)

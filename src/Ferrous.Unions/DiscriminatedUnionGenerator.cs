@@ -17,7 +17,7 @@ public sealed class DiscriminatedUnionGenerator : IIncrementalGenerator
     /// <summary>
     /// Diagnostic ID reported when <c>[DiscriminatedUnion]</c> is misapplied.
     /// </summary>
-    public const string InvalidUnionDiagnosticId = "FE0100";
+    public const string InvalidUnionDiagnosticId = FerrousDiagnostics.InvalidDiscriminatedUnion;
 
     private const string AttributeMetadataName = "Ferrous.DiscriminatedUnionAttribute";
     private const string HelpLinkUri = "https://github.com/bradwestness/Ferrous/wiki/Discriminated-Unions";

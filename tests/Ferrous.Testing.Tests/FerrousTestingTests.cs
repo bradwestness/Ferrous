@@ -110,8 +110,8 @@ public sealed class FerrousTestingTests
             }
             """;
 
-        CompileResult res = CompileAssert.Fails(movedCode, "FE0200");
-        Assert.Contains(res.Diagnostics, static d => d.Id == "FE0200");
+        CompileResult res = CompileAssert.Fails(movedCode, FerrousDiagnostics.UseAfterMove);
+        Assert.Contains(res.Diagnostics, static d => d.Id == FerrousDiagnostics.UseAfterMove);
 
         // Also supports unspecified expected IDs (any error or FE* diagnostic)
         CompileAssert.Fails(movedCode);
@@ -124,7 +124,7 @@ public sealed class FerrousTestingTests
             }
             """;
 
-        CompileAssert.Fails(defaultResultCode, "FE0404");
+        CompileAssert.Fails(defaultResultCode, FerrousDiagnostics.DefaultValueForbidden);
     }
 
     [Fact]
@@ -137,7 +137,7 @@ public sealed class FerrousTestingTests
             CompileAssert.Fails("public class Clean { public int X => 1; }"));
 
         Assert.Throws<FerrousAssertionException>(() =>
-            CompileAssert.Fails("public class Clean { public int X => 1; }", "FE0200"));
+            CompileAssert.Fails("public class Clean { public int X => 1; }", FerrousDiagnostics.UseAfterMove));
     }
 
     [Fact]
@@ -164,15 +164,15 @@ public sealed class FerrousTestingTests
             }
             """;
 
-        CompileAssert.VerifySpans(validMarked, "FE0445");
+        CompileAssert.VerifySpans(validMarked, FerrousDiagnostics.AmbientClockAccess);
 
         // Count mismatch
         Assert.Throws<FerrousAssertionException>(() =>
-            CompileAssert.VerifySpans("using System; public static class Demo { public static DateTime Bad() => DateTime.Now; }", "FE0445"));
+            CompileAssert.VerifySpans("using System; public static class Demo { public static DateTime Bad() => DateTime.Now; }", FerrousDiagnostics.AmbientClockAccess));
 
         // Span mismatch
         Assert.Throws<FerrousAssertionException>(() =>
-            CompileAssert.VerifySpans("using System; public static class Demo { public static [|DateTime|] Bad() => DateTime.Now; }", "FE0445"));
+            CompileAssert.VerifySpans("using System; public static class Demo { public static [|DateTime|] Bad() => DateTime.Now; }", FerrousDiagnostics.AmbientClockAccess));
 
         // AllowUnsafe option
         const string unsafeCode = """

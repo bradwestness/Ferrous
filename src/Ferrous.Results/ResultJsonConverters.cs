@@ -101,7 +101,7 @@ public sealed class ResultJsonConverter<T, TError> : JsonConverter<Result<T, TEr
     }
 
     /// <inheritdoc />
-    [SuppressMessage("Usage", "FE0402", Justification = "JsonConverter.Read must throw JsonException on malformed JSON per System.Text.Json contract.")]
+    [SuppressMessage("Usage", FerrousDiagnostics.ThrowInNoThrow, Justification = "JsonConverter.Read must throw JsonException on malformed JSON per System.Text.Json contract.")]
     public override Result<T, TError> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         if (reader.TokenType != JsonTokenType.StartObject)

@@ -49,8 +49,8 @@ public sealed class InterproceduralOwnershipTests
             }
             """;
 
-        CompileResult result = CompileAssert.Fails(code, "FE0200");
-        Assert.Equal(2, result.Diagnostics.Count(static d => d.Id == "FE0200"));
+        CompileResult result = CompileAssert.Fails(code, FerrousDiagnostics.UseAfterMove);
+        Assert.Equal(2, result.Diagnostics.Count(static d => d.Id == FerrousDiagnostics.UseAfterMove));
     }
 
     [Fact]
@@ -79,7 +79,7 @@ public sealed class InterproceduralOwnershipTests
             }
             """;
 
-        CompileResult result = CompileAssert.Fails(code, "FE0200");
-        Assert.Contains(result.Diagnostics, static d => d.Id == "FE0200");
+        CompileResult result = CompileAssert.Fails(code, FerrousDiagnostics.UseAfterMove);
+        Assert.Contains(result.Diagnostics, static d => d.Id == FerrousDiagnostics.UseAfterMove);
     }
 }

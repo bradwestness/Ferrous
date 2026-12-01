@@ -15,28 +15,28 @@ namespace Ferrous.Pedantic;
 public sealed class PedanticSafetyAnalyzer : DiagnosticAnalyzer
 {
     /// <summary>Diagnostic ID for calling known-throwing BCL APIs inside <c>[NoThrow]</c> or <c>Result</c>-returning methods.</summary>
-    public const string ThrowingBclCallDiagnosticId = "FE0410";
+    public const string ThrowingBclCallDiagnosticId = FerrousDiagnostics.ThrowingBclCallInNoThrow;
 
     /// <summary>Diagnostic ID for empty or swallowed <c>catch</c> blocks.</summary>
-    public const string SwallowedExceptionDiagnosticId = "FE0411";
+    public const string SwallowedExceptionDiagnosticId = FerrousDiagnostics.EmptyCatchBlock;
 
     /// <summary>Diagnostic ID for hidden defensive struct copies on <c>readonly</c> fields or <c>in</c> parameters.</summary>
-    public const string DefensiveStructCopyDiagnosticId = "FE0412";
+    public const string DefensiveStructCopyDiagnosticId = FerrousDiagnostics.DefensiveStructCopy;
 
     /// <summary>Diagnostic ID for heap allocations or boxing inside <c>[NoAlloc]</c> methods.</summary>
-    public const string AllocationInNoAllocDiagnosticId = "FE0413";
+    public const string AllocationInNoAllocDiagnosticId = FerrousDiagnostics.AllocationInNoAlloc;
 
     /// <summary>Diagnostic ID for unchecked integer arithmetic inside <c>[Checked]</c> scopes.</summary>
-    public const string UncheckedArithmeticDiagnosticId = "FE0414";
+    public const string UncheckedArithmeticDiagnosticId = FerrousDiagnostics.UncheckedArithmetic;
 
     /// <summary>Diagnostic ID for lossy or sign-changing explicit numeric casts.</summary>
-    public const string LossyNumericCastDiagnosticId = "FE0415";
+    public const string LossyNumericCastDiagnosticId = FerrousDiagnostics.LossyNumericCast;
 
     /// <summary>Diagnostic ID for direct floating-point equality comparisons or float hash keys.</summary>
-    public const string FloatEqualityOrHashKeyDiagnosticId = "FE0416";
+    public const string FloatEqualityOrHashKeyDiagnosticId = FerrousDiagnostics.FloatingPointEquality;
 
     /// <summary>Diagnostic ID for undocumented <c>unsafe</c> / low-level memory APIs or overbroad <c>unsafe</c> modifiers.</summary>
-    public const string UndocumentedUnsafeDiagnosticId = "FE0417";
+    public const string UndocumentedUnsafeDiagnosticId = FerrousDiagnostics.UndocumentedUnsafe;
 
     private const string HelpLinkUri = "https://github.com/bradwestness/Ferrous/wiki/Pedantic-Analyzers";
 

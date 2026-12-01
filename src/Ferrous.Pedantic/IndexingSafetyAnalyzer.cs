@@ -15,7 +15,7 @@ namespace Ferrous.Pedantic;
 public sealed class IndexingSafetyAnalyzer : DiagnosticAnalyzer
 {
     /// <summary>Diagnostic ID for unchecked indexing inside <c>[NoThrow]</c> or <c>Result</c>-returning methods.</summary>
-    public const string UncheckedIndexingDiagnosticId = "FE0420";
+    public const string UncheckedIndexingDiagnosticId = FerrousDiagnostics.UncheckedIndexing;
 
     private const string HelpLinkUri = "https://github.com/bradwestness/Ferrous/wiki/Pedantic-Analyzers";
 

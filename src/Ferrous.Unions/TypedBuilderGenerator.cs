@@ -15,7 +15,7 @@ namespace Ferrous.Unions;
 public sealed class TypedBuilderGenerator : IIncrementalGenerator
 {
     /// <summary>Diagnostic ID reported for invalid <c>[TypedBuilder]</c> declarations.</summary>
-    public const string InvalidTypedBuilderDiagnosticId = "FE0102";
+    public const string InvalidTypedBuilderDiagnosticId = FerrousDiagnostics.InvalidTypedBuilder;
 
     private const string AttributeName = "Ferrous.TypedBuilderAttribute";
     private const string HelpUri = "https://github.com/bradwestness/Ferrous/wiki/Discriminated-Unions";

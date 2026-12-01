@@ -16,7 +16,7 @@ namespace Ferrous.Concurrency.Analyzers;
 public sealed class DisposedBeforeAwaitAnalyzer : DiagnosticAnalyzer
 {
     /// <summary>Diagnostic ID for returning an unawaited task that borrows a <c>using</c>-disposed resource.</summary>
-    public const string DiagnosticId = "FE0504";
+    public const string DiagnosticId = FerrousDiagnostics.DisposedBeforeAwait;
 
     private const string HelpUri = "https://github.com/bradwestness/Ferrous/wiki/Concurrency-Analyzers";
 

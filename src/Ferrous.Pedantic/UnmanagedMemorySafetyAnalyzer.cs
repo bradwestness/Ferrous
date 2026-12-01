@@ -15,7 +15,7 @@ namespace Ferrous.Pedantic;
 public sealed class UnmanagedMemorySafetyAnalyzer : DiagnosticAnalyzer
 {
     /// <summary>Diagnostic ID for unmanaged memory or <c>GCHandle</c> leak, double-free, or use-after-free.</summary>
-    public const string DiagnosticId = "FE0442";
+    public const string DiagnosticId = FerrousDiagnostics.UnmanagedMemorySafety;
 
     private const string HelpLinkUri = "https://github.com/bradwestness/Ferrous/wiki/Pedantic-Analyzers";
 

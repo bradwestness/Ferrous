@@ -15,7 +15,7 @@ namespace Ferrous.Pedantic;
 public sealed class WildcardMatchArmAnalyzer : DiagnosticAnalyzer
 {
     /// <summary>Diagnostic ID for wildcard catch-all arms on enums, closed hierarchies, or discriminated unions.</summary>
-    public const string DiagnosticId = "FE0435";
+    public const string DiagnosticId = FerrousDiagnostics.WildcardMatchArm;
 
     private const string HelpLinkUri = "https://github.com/bradwestness/Ferrous/wiki/Pedantic-Analyzers";
 

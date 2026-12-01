@@ -47,8 +47,8 @@ public sealed class PedanticV26AnalyzerTests
             ImmutabilityAnalyzer.ImmutableMutationDiagnosticId,
             InterproceduralContractAnalyzer.ThrowingHelperCallDiagnosticId);
 
-        Assert.Equal(3, result.Diagnostics.Count(static d => d.Id == "FE0418"));
-        Assert.Single(result.Diagnostics, static d => d.Id == "FE0421");
+        Assert.Equal(3, result.Diagnostics.Count(static d => d.Id == FerrousDiagnostics.ImmutableMutation));
+        Assert.Single(result.Diagnostics, static d => d.Id == FerrousDiagnostics.InterproceduralThrowInNoThrow);
     }
 
     [Fact]
@@ -104,9 +104,9 @@ public sealed class PedanticV26AnalyzerTests
             MemorySafetyAnalyzer.UnsafeReinterpretationDiagnosticId,
             DivisionSafetyAnalyzer.DiagnosticId);
 
-        Assert.Equal(2, result.Diagnostics.Count(static d => d.Id == "FE0430"));
-        Assert.Single(result.Diagnostics, static d => d.Id == "FE0431");
-        Assert.Single(result.Diagnostics, static d => d.Id == "FE0432");
+        Assert.Equal(2, result.Diagnostics.Count(static d => d.Id == FerrousDiagnostics.UnsafeStackOrPinnedMemory));
+        Assert.Single(result.Diagnostics, static d => d.Id == FerrousDiagnostics.UnsafeMemoryTransmute);
+        Assert.Single(result.Diagnostics, static d => d.Id == FerrousDiagnostics.UnguardedDivisionByZero);
     }
 
     [Fact]
@@ -150,10 +150,10 @@ public sealed class PedanticV26AnalyzerTests
             UnconditionalRecursionAnalyzer.DiagnosticId,
             EqualityAndHashAnalyzer.StructHashBoxingDiagnosticId);
 
-        Assert.Single(result.Diagnostics, static d => d.Id == "FE0433");
-        Assert.Single(result.Diagnostics, static d => d.Id == "FE0434");
-        Assert.Single(result.Diagnostics, static d => d.Id == "FE0436");
-        Assert.Single(result.Diagnostics, static d => d.Id == "FE0437");
+        Assert.Single(result.Diagnostics, static d => d.Id == FerrousDiagnostics.MutableHashCodeKey);
+        Assert.Single(result.Diagnostics, static d => d.Id == FerrousDiagnostics.OwnedDisposableFieldNotDisposed);
+        Assert.Single(result.Diagnostics, static d => d.Id == FerrousDiagnostics.UnconditionalRecursion);
+        Assert.Single(result.Diagnostics, static d => d.Id == FerrousDiagnostics.NonEquatableStructHashKey);
     }
 
     [Fact]

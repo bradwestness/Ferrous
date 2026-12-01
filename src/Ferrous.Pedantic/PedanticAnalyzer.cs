@@ -15,34 +15,34 @@ namespace Ferrous.Pedantic;
 public sealed class PedanticAnalyzer : DiagnosticAnalyzer
 {
     /// <summary>Diagnostic ID for non-exhaustive <c>enum</c> <c>switch</c> expressions/statements.</summary>
-    public const string ExhaustiveEnumDiagnosticId = "FE0400";
+    public const string ExhaustiveEnumDiagnosticId = FerrousDiagnostics.NonExhaustiveSwitch;
 
     /// <summary>Diagnostic ID for calling <c>Unwrap</c>/<c>Expect</c> on <c>Result</c> or <c>Option</c>.</summary>
-    public const string UnwrapUsedDiagnosticId = "FE0401";
+    public const string UnwrapUsedDiagnosticId = FerrousDiagnostics.UnwrapUsed;
 
     /// <summary>Diagnostic ID for throwing exceptions inside <c>[NoThrow]</c> or <c>Result</c>-returning methods.</summary>
-    public const string ThrowInResultOrNoThrowDiagnosticId = "FE0402";
+    public const string ThrowInResultOrNoThrowDiagnosticId = FerrousDiagnostics.ThrowInNoThrow;
 
     /// <summary>Diagnostic ID for capturing lambdas passed to <c>ScopeGuard.Defer(Action)</c>.</summary>
-    public const string CapturingScopeGuardClosureDiagnosticId = "FE0403";
+    public const string CapturingScopeGuardClosureDiagnosticId = FerrousDiagnostics.CapturingScopeGuardClosure;
 
     /// <summary>Diagnostic ID for default-initializing <c>Result&lt;T, TError&gt;</c>, <c>[DiscriminatedUnion]</c>, or <c>[NoDefault]</c> structs.</summary>
-    public const string UninitializedDefaultDiagnosticId = "FE0404";
+    public const string UninitializedDefaultDiagnosticId = FerrousDiagnostics.DefaultValueForbidden;
 
     /// <summary>Diagnostic ID for locking on <c>this</c>, <c>typeof(...)</c>, or <c>string</c> instances.</summary>
-    public const string UnsafeLockTargetDiagnosticId = "FE0405";
+    public const string UnsafeLockTargetDiagnosticId = FerrousDiagnostics.UnsafeLockTarget;
 
     /// <summary>Diagnostic ID for using the null-forgiving operator (<c>!</c>).</summary>
-    public const string NullForgivingOperatorDiagnosticId = "FE0406";
+    public const string NullForgivingOperatorDiagnosticId = FerrousDiagnostics.NullForgivingOperator;
 
     /// <summary>Diagnostic ID for <c>async void</c> methods and lambdas.</summary>
-    public const string AsyncVoidDiagnosticId = "FE0407";
+    public const string AsyncVoidDiagnosticId = FerrousDiagnostics.AsyncVoid;
 
     /// <summary>Diagnostic ID for unawaited <c>Task</c>/<c>ValueTask</c> expression statements.</summary>
-    public const string UnawaitedTaskDiagnosticId = "FE0408";
+    public const string UnawaitedTaskDiagnosticId = FerrousDiagnostics.UnawaitedTask;
 
     /// <summary>Diagnostic ID for blocking sync-over-async calls inside <c>async</c> methods.</summary>
-    public const string SyncOverAsyncDiagnosticId = "FE0409";
+    public const string SyncOverAsyncDiagnosticId = FerrousDiagnostics.SyncOverAsync;
 
     private const string HelpLinkUri = "https://github.com/bradwestness/Ferrous/wiki/Pedantic-Analyzers";
 

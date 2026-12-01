@@ -15,7 +15,7 @@ namespace Ferrous.Pedantic;
 public sealed class TimeDisciplineAnalyzer : DiagnosticAnalyzer
 {
     /// <summary>Diagnostic ID for ambient wall-clock time access.</summary>
-    public const string DiagnosticId = "FE0445";
+    public const string DiagnosticId = FerrousDiagnostics.AmbientClockAccess;
 
     private const string HelpLinkUri = "https://github.com/bradwestness/Ferrous/wiki/Pedantic-Analyzers";
 

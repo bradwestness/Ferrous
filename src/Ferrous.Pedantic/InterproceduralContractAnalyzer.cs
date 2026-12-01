@@ -17,10 +17,10 @@ namespace Ferrous.Pedantic;
 public sealed class InterproceduralContractAnalyzer : DiagnosticAnalyzer
 {
     /// <summary>Diagnostic ID for calling a throwing helper inside a <c>[NoThrow]</c> or <c>Result</c>-returning method.</summary>
-    public const string ThrowingHelperCallDiagnosticId = "FE0421";
+    public const string ThrowingHelperCallDiagnosticId = FerrousDiagnostics.InterproceduralThrowInNoThrow;
 
     /// <summary>Diagnostic ID for calling an allocating helper inside a <c>[NoAlloc]</c> method.</summary>
-    public const string AllocatingHelperCallDiagnosticId = "FE0422";
+    public const string AllocatingHelperCallDiagnosticId = FerrousDiagnostics.InterproceduralAllocInNoAlloc;
 
     private const int MaxCallDepth = 6;
     private const string HelpLinkUri = "https://github.com/bradwestness/Ferrous/wiki/Pedantic-Analyzers";
@@ -81,7 +81,7 @@ public sealed class InterproceduralContractAnalyzer : DiagnosticAnalyzer
 
                 bool checkThrow = PedanticSymbolHelpers.IsInNoThrowOrResultMethod(owner, noThrowAttr, resultType);
                 bool checkAlloc = PedanticSymbolHelpers.IsInAttributeScope(owner, noAllocAttr, checkContainingType: false);
-                bool suppressesDirectThrow = HasSuppressMessageForRule(owner, "FE0402");
+                bool suppressesDirectThrow = HasSuppressMessageForRule(owner, FerrousDiagnostics.ThrowInNoThrow);
                 MethodSummary summary = SummarizeBlock(blockContext.OperationBlocks, owner, checkThrow, checkAlloc, suppressesDirectThrow, callSites);
                 summaries[owner.OriginalDefinition] = summary;
             });

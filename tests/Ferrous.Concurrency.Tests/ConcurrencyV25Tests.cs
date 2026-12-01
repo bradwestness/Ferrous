@@ -38,7 +38,7 @@ public sealed class ConcurrencyV25Tests
 
         ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(code, new ConcurrencyAnalyzer());
 
-        Assert.Equal(2, diagnostics.Count(d => d.Id == "FE0500"));
+        Assert.Equal(2, diagnostics.Count(d => d.Id == FerrousDiagnostics.ThreadConfinedCapture));
     }
 
     [Fact]
@@ -86,7 +86,7 @@ public sealed class ConcurrencyV25Tests
 
         ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(code, new ConcurrencyAnalyzer());
 
-        Assert.Equal(3, diagnostics.Count(d => d.Id == "FE0500"));
+        Assert.Equal(3, diagnostics.Count(d => d.Id == FerrousDiagnostics.ThreadConfinedCapture));
     }
 
     [Fact]
@@ -107,7 +107,7 @@ public sealed class ConcurrencyV25Tests
 
         ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(code, new ConcurrencyAnalyzer());
 
-        Diagnostic[] fe0501 = diagnostics.Where(d => d.Id == "FE0501").ToArray();
+        Diagnostic[] fe0501 = diagnostics.Where(d => d.Id == FerrousDiagnostics.MutableStaticState).ToArray();
         Assert.Equal(2, fe0501.Length);
         Assert.Contains(fe0501, d => d.GetMessage(CultureInfo.InvariantCulture).Contains("Counter", StringComparison.Ordinal));
         Assert.Contains(fe0501, d => d.GetMessage(CultureInfo.InvariantCulture).Contains("Items", StringComparison.Ordinal));

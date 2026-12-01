@@ -18,13 +18,13 @@ public sealed class SafetyCodeFixProvider : CodeFixProvider
 {
     /// <inheritdoc />
     public override ImmutableArray<string> FixableDiagnosticIds => [
-        "FE0407",
-        "FE0409",
-        "FE0414",
-        "FE0415",
-        "FE0417",
-        "FE0420",
-        "FE0501",
+        FerrousDiagnostics.AsyncVoid,
+        FerrousDiagnostics.SyncOverAsync,
+        FerrousDiagnostics.UncheckedArithmetic,
+        FerrousDiagnostics.LossyNumericCast,
+        FerrousDiagnostics.UndocumentedUnsafe,
+        FerrousDiagnostics.UncheckedIndexing,
+        FerrousDiagnostics.MutableStaticState,
     ];
 
     /// <inheritdoc />
@@ -54,23 +54,23 @@ public sealed class SafetyCodeFixProvider : CodeFixProvider
     {
         switch (diagnostic.Id)
         {
-            case "FE0407":
+            case FerrousDiagnostics.AsyncVoid:
                 RegisterAsyncVoidFix(context, root, node, diagnostic);
                 break;
-            case "FE0409":
+            case FerrousDiagnostics.SyncOverAsync:
                 RegisterSyncOverAsyncFix(context, root, node, diagnostic);
                 break;
-            case "FE0414":
-            case "FE0415":
+            case FerrousDiagnostics.UncheckedArithmetic:
+            case FerrousDiagnostics.LossyNumericCast:
                 RegisterCheckedFix(context, root, node, diagnostic);
                 break;
-            case "FE0417":
+            case FerrousDiagnostics.UndocumentedUnsafe:
                 RegisterSafetyCommentFix(context, root, node, diagnostic);
                 break;
-            case "FE0420":
+            case FerrousDiagnostics.UncheckedIndexing:
                 RegisterSafeGetFix(context, root, node, diagnostic);
                 break;
-            case "FE0501":
+            case FerrousDiagnostics.MutableStaticState:
                 RegisterMutexStaticFix(context, root, node, diagnostic);
                 break;
         }

@@ -13,7 +13,7 @@ namespace Ferrous.Pedantic;
 public sealed class InlineArraySafetyAnalyzer : DiagnosticAnalyzer
 {
     /// <summary>Diagnostic ID for passing an <c>[InlineArray]</c> struct by value.</summary>
-    public const string DiagnosticId = "FE0441";
+    public const string DiagnosticId = FerrousDiagnostics.InlineArrayPassedByValue;
 
     private const int MinInlineArrayLength = 4;
     private const string HelpLinkUri = "https://github.com/bradwestness/Ferrous/wiki/Pedantic-Analyzers";

@@ -15,7 +15,7 @@ namespace Ferrous.Unions;
 public sealed class EnumTryFromGenerator : IIncrementalGenerator
 {
     /// <summary>Diagnostic ID reported for invalid <c>[TryFromEnum]</c> declarations.</summary>
-    public const string InvalidTryFromEnumDiagnosticId = "FE0103";
+    public const string InvalidTryFromEnumDiagnosticId = FerrousDiagnostics.InvalidTryFromEnum;
 
     private const string AttributeName = "Ferrous.TryFromEnumAttribute";
     private const string HelpUri = "https://github.com/bradwestness/Ferrous/wiki/Discriminated-Unions";

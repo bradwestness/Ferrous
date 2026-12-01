@@ -15,7 +15,7 @@ namespace Ferrous.Concurrency.Analyzers;
 public sealed class CancellationPropagationAnalyzer : DiagnosticAnalyzer
 {
     /// <summary>Diagnostic ID for dropping an in-scope <c>CancellationToken</c> on an awaited call.</summary>
-    public const string DiagnosticId = "FE0506";
+    public const string DiagnosticId = FerrousDiagnostics.MissingCancellationPropagation;
 
     private const string HelpUri = "https://github.com/bradwestness/Ferrous/wiki/Concurrency-Analyzers";
 

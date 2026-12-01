@@ -14,7 +14,7 @@ namespace Ferrous.Pedantic;
 public sealed class MemoryPoolSafetyAnalyzer : DiagnosticAnalyzer
 {
     /// <summary>Diagnostic ID for <c>IMemoryOwner&lt;T&gt;.Memory</c> or <c>MemoryHandle.Pointer</c> escaping its owner's lifetime.</summary>
-    public const string DiagnosticId = "FE0438";
+    public const string DiagnosticId = FerrousDiagnostics.MemoryPoolEscape;
 
     private const string HelpLinkUri = "https://github.com/bradwestness/Ferrous/wiki/Pedantic-Analyzers";
 

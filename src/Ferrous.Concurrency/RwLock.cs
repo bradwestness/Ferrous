@@ -181,7 +181,7 @@ public sealed class AsyncRwLock<T> : IDisposable
 
     /// <summary>Asynchronously acquires shared read access.</summary>
     [MustUse("Await and dispose the AsyncReadGuard to release the read lock.")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Concurrency", "FE0502", Justification = "Intentional two-semaphore AsyncRwLock reader-count synchronization.")]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Concurrency", FerrousDiagnostics.LockHeldAcrossAwait, Justification = "Intentional two-semaphore AsyncRwLock reader-count synchronization.")]
     public async ValueTask<AsyncReadGuard<T>> ReadAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);

@@ -21,7 +21,7 @@ public sealed class ConcurrencyAnalyzer : DiagnosticAnalyzer
 
     /// <summary>FE0500: Thread-confined value or unsynchronized mutable local captured across a thread boundary.</summary>
     public static readonly DiagnosticDescriptor ThreadConfinedCaptureRule = new(
-        id: "FE0500",
+        id: FerrousDiagnostics.ThreadConfinedCapture,
         title: "Thread-confined or unsynchronized mutable value captured across thread boundary",
         messageFormat: "cannot send thread-confined value '{0}' of type '{1}' across thread boundary '{2}'; help: wrap it in 'Mutex<T>' / 'AsyncMutex<T>', use a thread-safe collection or 'Interlocked', or copy immutable data before dispatching",
         category: "Concurrency",
@@ -31,7 +31,7 @@ public sealed class ConcurrencyAnalyzer : DiagnosticAnalyzer
 
     /// <summary>FE0501: Unsynchronized mutable static field or property.</summary>
     public static readonly DiagnosticDescriptor MutableStaticFieldRule = new(
-        id: "FE0501",
+        id: FerrousDiagnostics.MutableStaticState,
         title: "Mutable static field or property is not thread-safe",
         messageFormat: "mutable static field '{0}' of type '{1}' is not thread-safe; help: make it 'readonly' with an immutable type, wrap it in 'Mutex<T>' / 'Concurrent*', or mark it '[ThreadStatic]'",
         category: "Concurrency",

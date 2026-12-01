@@ -84,7 +84,7 @@ public sealed class V300DeriveGeneratorsTests
             public record NotPartial(string Name);
             """;
 
-        CompileAssert.Fails(nonPartial, "FE0102");
+        CompileAssert.Fails(nonPartial, FerrousDiagnostics.InvalidTypedBuilder);
     }
 
     [Fact]
@@ -118,7 +118,7 @@ public sealed class V300DeriveGeneratorsTests
             public enum Perms { None = 0, Read = 1, Write = 2 }
             """;
 
-        CompileAssert.Fails(bad, "FE0103");
+        CompileAssert.Fails(bad, FerrousDiagnostics.InvalidTryFromEnum);
     }
 
     [Fact]

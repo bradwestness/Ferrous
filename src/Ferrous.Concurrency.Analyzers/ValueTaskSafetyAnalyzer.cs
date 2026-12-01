@@ -21,7 +21,7 @@ namespace Ferrous.Concurrency.Analyzers;
 public sealed class ValueTaskSafetyAnalyzer : DiagnosticAnalyzer
 {
     /// <summary>Diagnostic ID for unsafe <c>ValueTask</c> / <c>ValueTask&lt;T&gt;</c> usage.</summary>
-    public const string DiagnosticId = "FE0507";
+    public const string DiagnosticId = FerrousDiagnostics.ValueTaskSafetyViolation;
 
     private const string HelpUri = "https://github.com/bradwestness/Ferrous/wiki/Concurrency-Analyzers";
 

@@ -20,7 +20,7 @@ public sealed class V300SafetyAnalyzersTests
             }
             """;
 
-        CompileAssert.VerifySpans(bad, "FE0443");
+        CompileAssert.VerifySpans(bad, FerrousDiagnostics.FormatStringMismatch);
     }
 
     [Fact]
@@ -51,7 +51,7 @@ public sealed class V300SafetyAnalyzersTests
             }
             """;
 
-        CompileAssert.VerifySpans(code, "FE0443");
+        CompileAssert.VerifySpans(code, FerrousDiagnostics.FormatStringMismatch);
     }
 
     [Fact]
@@ -72,7 +72,7 @@ public sealed class V300SafetyAnalyzersTests
             }
             """;
 
-        CompileAssert.VerifySpans(code, "FE0444");
+        CompileAssert.VerifySpans(code, FerrousDiagnostics.CultureDependentFormatting);
     }
 
     [Fact]
@@ -91,7 +91,7 @@ public sealed class V300SafetyAnalyzersTests
             }
             """;
 
-        CompileAssert.VerifySpans(code, "FE0445");
+        CompileAssert.VerifySpans(code, FerrousDiagnostics.AmbientClockAccess);
     }
 
     [Fact]
@@ -110,7 +110,7 @@ public sealed class V300SafetyAnalyzersTests
             }
             """;
 
-        CompileAssert.VerifySpans(code, "FE0446");
+        CompileAssert.VerifySpans(code, FerrousDiagnostics.ReflectionJsonSerialization);
     }
 
     [Fact]
@@ -138,7 +138,7 @@ public sealed class V300SafetyAnalyzersTests
             }
             """;
 
-        CompileAssert.VerifySpans(code, "FE0439");
+        CompileAssert.VerifySpans(code, FerrousDiagnostics.ArrayPoolLifecycleViolation);
     }
 
     [Fact]
@@ -165,7 +165,7 @@ public sealed class V300SafetyAnalyzersTests
             }
             """;
 
-        CompileAssert.VerifySpans(code, "FE0419");
+        CompileAssert.VerifySpans(code, FerrousDiagnostics.ResourceLeak);
     }
 
     [Fact]
@@ -187,7 +187,7 @@ public sealed class V300SafetyAnalyzersTests
             }
             """;
 
-        CompileAssert.VerifySpans(code, "FE0418");
+        CompileAssert.VerifySpans(code, FerrousDiagnostics.ImmutableMutation);
     }
 
     [Fact]
@@ -224,7 +224,7 @@ public sealed class V300SafetyAnalyzersTests
             }
             """;
 
-        CompileAssert.VerifySpans(code, "FE0443");
+        CompileAssert.VerifySpans(code, FerrousDiagnostics.FormatStringMismatch);
     }
 
     [Fact]
@@ -264,8 +264,8 @@ public sealed class V300SafetyAnalyzersTests
             }
             """;
 
-        CompileAssert.VerifySpans(code, "FE0439");
-        CompileAssert.Fails(code, "FE0418");
+        CompileAssert.VerifySpans(code, FerrousDiagnostics.ArrayPoolLifecycleViolation);
+        CompileAssert.Fails(code, FerrousDiagnostics.ImmutableMutation);
     }
 
     [Fact]
@@ -306,8 +306,8 @@ public sealed class V300SafetyAnalyzersTests
             }
             """;
 
-        CompileAssert.VerifySpans(code, "FE0430", new CompileAssertOptions { AllowUnsafe = true });
-        CompileAssert.Fails(code, new CompileAssertOptions { AllowUnsafe = true }, "FE0432");
+        CompileAssert.VerifySpans(code, FerrousDiagnostics.UnsafeStackOrPinnedMemory, new CompileAssertOptions { AllowUnsafe = true });
+        CompileAssert.Fails(code, new CompileAssertOptions { AllowUnsafe = true }, FerrousDiagnostics.UnguardedDivisionByZero);
     }
 
     [Fact]
@@ -354,7 +354,7 @@ public sealed class V300SafetyAnalyzersTests
             }
             """;
 
-        CompileAssert.Fails(code, new CompileAssertOptions { AllowUnsafe = true }, "FE0430", "FE0431");
+        CompileAssert.Fails(code, new CompileAssertOptions { AllowUnsafe = true }, FerrousDiagnostics.UnsafeStackOrPinnedMemory, FerrousDiagnostics.UnsafeMemoryTransmute);
     }
 
     [Fact]
@@ -383,7 +383,7 @@ public sealed class V300SafetyAnalyzersTests
             }
             """;
 
-        CompileAssert.Fails(code, "FE0432");
+        CompileAssert.Fails(code, FerrousDiagnostics.UnguardedDivisionByZero);
     }
 
     [Fact]
@@ -435,7 +435,7 @@ public sealed class V300SafetyAnalyzersTests
             }
             """;
 
-        CompileAssert.Fails(code, "FE0434", "FE0420");
+        CompileAssert.Fails(code, FerrousDiagnostics.OwnedDisposableFieldNotDisposed, FerrousDiagnostics.UncheckedIndexing);
     }
 
     [Fact]
@@ -472,7 +472,7 @@ public sealed class V300SafetyAnalyzersTests
             Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary,
             specificDiagnosticOptions: new Dictionary<string, Microsoft.CodeAnalysis.ReportDiagnostic>
             {
-                ["FE0435"] = Microsoft.CodeAnalysis.ReportDiagnostic.Warn,
+                [FerrousDiagnostics.WildcardMatchArm] = Microsoft.CodeAnalysis.ReportDiagnostic.Warn,
             });
 
         var compilation = Microsoft.CodeAnalysis.CSharp.CSharpCompilation.Create("WildcardCov", [tree], refs, options);
@@ -481,7 +481,7 @@ public sealed class V300SafetyAnalyzersTests
             [new WildcardMatchArmAnalyzer()]);
 
         var diags = await withAnalyzers.GetAnalyzerDiagnosticsAsync();
-        Assert.Equal(2, diags.Count(d => d.Id == "FE0435"));
+        Assert.Equal(2, diags.Count(d => d.Id == FerrousDiagnostics.WildcardMatchArm));
     }
 
     [Fact]
@@ -512,6 +512,6 @@ public sealed class V300SafetyAnalyzersTests
             }
             """;
 
-        CompileAssert.Fails(code, new CompileAssertOptions { AllowUnsafe = true }, "FE0442");
+        CompileAssert.Fails(code, new CompileAssertOptions { AllowUnsafe = true }, FerrousDiagnostics.UnmanagedMemorySafety);
     }
 }

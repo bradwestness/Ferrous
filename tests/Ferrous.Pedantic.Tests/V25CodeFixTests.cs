@@ -19,7 +19,7 @@ public sealed class V25CodeFixTests
         string fixedAny = await ApplyFixAsync(
             new ClippyAndConcurrencyCodeFixProvider(),
             "using System.Collections.Generic; using System.Linq; public class C { public bool F(IEnumerable<int> xs) => xs.ToList().Any(); }",
-            "FE0425",
+            FerrousDiagnostics.NeedlessCollectionAllocation,
             "xs.ToList().Any()");
         Assert.Contains("xs.Any()", fixedAny, StringComparison.Ordinal);
         Assert.DoesNotContain("ToList", fixedAny, StringComparison.Ordinal);
@@ -27,14 +27,14 @@ public sealed class V25CodeFixTests
         string fixedLen = await ApplyFixAsync(
             new ClippyAndConcurrencyCodeFixProvider(),
             "using System.Collections.Generic; using System.Linq; public class C { public int F(IEnumerable<int> xs) => xs.ToArray().Length; }",
-            "FE0425",
+            FerrousDiagnostics.NeedlessCollectionAllocation,
             "xs.ToArray().Length");
         Assert.Contains("xs.Count()", fixedLen, StringComparison.Ordinal);
 
         string fixedCountGt0 = await ApplyFixAsync(
             new ClippyAndConcurrencyCodeFixProvider(),
             "using System.Collections.Generic; using System.Linq; public class C { public bool F(IEnumerable<int> xs) => xs.Count() > 0; }",
-            "FE0425",
+            FerrousDiagnostics.NeedlessCollectionAllocation,
             "xs.Count() > 0");
         Assert.Contains("xs.Any()", fixedCountGt0, StringComparison.Ordinal);
     }
@@ -53,7 +53,7 @@ public sealed class V25CodeFixTests
                 }
             }
             """;
-        string fixedOk = await ApplyFixAsync(new ClippyAndConcurrencyCodeFixProvider(), okCode, "FE0427", "r.Unwrap()");
+        string fixedOk = await ApplyFixAsync(new ClippyAndConcurrencyCodeFixProvider(), okCode, FerrousDiagnostics.UnnecessaryUnwrap, "r.Unwrap()");
         Assert.Contains("r.TryGetOk(out var value)", fixedOk, StringComparison.Ordinal);
         Assert.Contains("return value;", fixedOk, StringComparison.Ordinal);
 
@@ -68,7 +68,7 @@ public sealed class V25CodeFixTests
                 }
             }
             """;
-        string fixedSome = await ApplyFixAsync(new ClippyAndConcurrencyCodeFixProvider(), someCode, "FE0427", "o.Unwrap()");
+        string fixedSome = await ApplyFixAsync(new ClippyAndConcurrencyCodeFixProvider(), someCode, FerrousDiagnostics.UnnecessaryUnwrap, "o.Unwrap()");
         Assert.Contains("o.TryGetValue(out var value)", fixedSome, StringComparison.Ordinal);
         Assert.Contains("return value;", fixedSome, StringComparison.Ordinal);
     }
@@ -89,7 +89,7 @@ public sealed class V25CodeFixTests
                 }
             }
             """;
-        string fixedCode = await ApplyFixAsync(new ClippyAndConcurrencyCodeFixProvider(), code, "FE0503", "Task.Run(() => 42)");
+        string fixedCode = await ApplyFixAsync(new ClippyAndConcurrencyCodeFixProvider(), code, FerrousDiagnostics.DetachedTaskInScope, "Task.Run(() => 42)");
         Assert.Contains("myScope.Spawn(_ => System.Threading.Tasks.Task.FromResult(42))", fixedCode, StringComparison.Ordinal);
     }
 
@@ -110,7 +110,7 @@ public sealed class V25CodeFixTests
                 }
             }
             """;
-        string fixedStmt = await ApplyFixAsync(new PedanticCodeFixProvider(), enumStmt, "FE0400", "switch (c)");
+        string fixedStmt = await ApplyFixAsync(new PedanticCodeFixProvider(), enumStmt, FerrousDiagnostics.NonExhaustiveSwitch, "switch (c)");
         Assert.Contains("case Color.Green:", fixedStmt, StringComparison.Ordinal);
         Assert.Contains("case Color.Blue:", fixedStmt, StringComparison.Ordinal);
 
@@ -124,7 +124,7 @@ public sealed class V25CodeFixTests
                 public int F(Shape s) => s switch { Circle _ => 1 };
             }
             """;
-        string fixedClosed = await ApplyFixAsync(new PedanticCodeFixProvider(), closedExpr, "FE0400", "s switch");
+        string fixedClosed = await ApplyFixAsync(new PedanticCodeFixProvider(), closedExpr, FerrousDiagnostics.NonExhaustiveSwitch, "s switch");
         Assert.Contains("Square _", fixedClosed, StringComparison.Ordinal);
     }
 
@@ -146,7 +146,7 @@ public sealed class V25CodeFixTests
         string fixedMatch = await ApplyFixAsync(
             new PedanticCodeFixProvider(),
             code,
-            "FE0401",
+            FerrousDiagnostics.UnwrapUsed,
             "input.Unwrap()",
             PedanticCodeFixProvider.ReplaceUnwrapWithMatchEquivalenceKey);
         Assert.Contains("input.Match(onOk:", fixedMatch, StringComparison.Ordinal);
@@ -154,7 +154,7 @@ public sealed class V25CodeFixTests
         string fixedProp = await ApplyFixAsync(
             new PedanticCodeFixProvider(),
             code,
-            "FE0401",
+            FerrousDiagnostics.UnwrapUsed,
             "input.Unwrap()",
             PedanticCodeFixProvider.PropagateResultErrorEquivalenceKey);
         Assert.Contains("if (!input.TryGetOk(out var val))", fixedProp, StringComparison.Ordinal);

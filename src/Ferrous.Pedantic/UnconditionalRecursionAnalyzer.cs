@@ -13,7 +13,7 @@ namespace Ferrous.Pedantic;
 public sealed class UnconditionalRecursionAnalyzer : DiagnosticAnalyzer
 {
     /// <summary>Diagnostic ID for unconditional infinite self-recursion.</summary>
-    public const string DiagnosticId = "FE0436";
+    public const string DiagnosticId = FerrousDiagnostics.UnconditionalRecursion;
 
     private const string HelpLinkUri = "https://github.com/bradwestness/Ferrous/wiki/Pedantic-Analyzers";
 

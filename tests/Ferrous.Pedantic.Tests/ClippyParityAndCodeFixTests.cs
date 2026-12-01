@@ -83,12 +83,12 @@ public sealed class ClippyParityAndCodeFixTests
             ClippyParityAnalyzer.UnnecessaryUnwrapDiagnosticId,
             DetachedTaskAnalyzer.DetachedTaskInScopeDiagnosticId);
 
-        Assert.Single(result.Diagnostics, static d => d.Id == "FE0423");
-        Assert.Single(result.Diagnostics, static d => d.Id == "FE0424");
-        Assert.Equal(3, result.Diagnostics.Count(static d => d.Id == "FE0425"));
-        Assert.Single(result.Diagnostics, static d => d.Id == "FE0426");
-        Assert.Equal(3, result.Diagnostics.Count(static d => d.Id == "FE0427"));
-        Assert.Single(result.Diagnostics, static d => d.Id == "FE0503");
+        Assert.Single(result.Diagnostics, static d => d.Id == FerrousDiagnostics.LargeUnionVariant);
+        Assert.Single(result.Diagnostics, static d => d.Id == FerrousDiagnostics.NotImplementedStub);
+        Assert.Equal(3, result.Diagnostics.Count(static d => d.Id == FerrousDiagnostics.NeedlessCollectionAllocation));
+        Assert.Single(result.Diagnostics, static d => d.Id == FerrousDiagnostics.ConsoleWriteInLibrary);
+        Assert.Equal(3, result.Diagnostics.Count(static d => d.Id == FerrousDiagnostics.UnnecessaryUnwrap));
+        Assert.Single(result.Diagnostics, static d => d.Id == FerrousDiagnostics.DetachedTaskInScope);
     }
 
     [Fact]
@@ -96,43 +96,43 @@ public sealed class ClippyParityAndCodeFixTests
     {
         string fixedAsyncVoid = await ApplyFixAsync(
             "using System.Threading.Tasks; public class C { public async void Go() { await Task.Yield(); } }",
-            "FE0407",
+            FerrousDiagnostics.AsyncVoid,
             "void");
         Assert.Contains("async Task Go()", fixedAsyncVoid, StringComparison.Ordinal);
 
         string fixedSyncOverAsync = await ApplyFixAsync(
             "using System.Threading.Tasks; public class C { public async Task<int> Go(Task<int> t) => t.Result; }",
-            "FE0409",
+            FerrousDiagnostics.SyncOverAsync,
             "t.Result");
         Assert.Contains("await t", fixedSyncOverAsync, StringComparison.Ordinal);
 
         string fixedSleep = await ApplyFixAsync(
             "using System.Threading; using System.Threading.Tasks; public class C { public async Task Go() { Thread.Sleep(10); } }",
-            "FE0409",
+            FerrousDiagnostics.SyncOverAsync,
             "Thread.Sleep(10)");
         Assert.Contains("await Task.Delay(10)", fixedSleep, StringComparison.Ordinal);
 
         string fixedChecked = await ApplyFixAsync(
             "public class C { public int Add(int a, int b) => a + b; }",
-            "FE0414",
+            FerrousDiagnostics.UncheckedArithmetic,
             "a + b");
         Assert.Contains("checked(a + b)", fixedChecked, StringComparison.Ordinal);
 
         string fixedSafety = await ApplyFixAsync(
             "public class C { public void Go() { unsafe { } } }",
-            "FE0417",
+            FerrousDiagnostics.UndocumentedUnsafe,
             "unsafe");
         Assert.Contains("// SAFETY:", fixedSafety, StringComparison.Ordinal);
 
         string fixedGet = await ApplyFixAsync(
             "public class C { public int First(int[] arr) => arr[0]; }",
-            "FE0420",
+            FerrousDiagnostics.UncheckedIndexing,
             "arr[0]");
         Assert.Contains("arr.Get(0)", fixedGet, StringComparison.Ordinal);
 
         string fixedMutex = await ApplyFixAsync(
             "public class C { public static int Counter = 0; }",
-            "FE0501",
+            FerrousDiagnostics.MutableStaticState,
             "Counter");
         Assert.Contains("Mutex<int>", fixedMutex, StringComparison.Ordinal);
         Assert.Contains("readonly", fixedMutex, StringComparison.Ordinal);

@@ -31,9 +31,9 @@ public sealed class ClippyAndConcurrencyCodeFixProvider : CodeFixProvider
 
     /// <inheritdoc />
     public override ImmutableArray<string> FixableDiagnosticIds => [
-        "FE0425",
-        "FE0427",
-        "FE0503",
+        FerrousDiagnostics.NeedlessCollectionAllocation,
+        FerrousDiagnostics.UnnecessaryUnwrap,
+        FerrousDiagnostics.DetachedTaskInScope,
     ];
 
     /// <inheritdoc />
@@ -53,13 +53,13 @@ public sealed class ClippyAndConcurrencyCodeFixProvider : CodeFixProvider
             SyntaxNode node = root.FindNode(diagnostic.Location.SourceSpan, getInnermostNodeForTie: true);
             switch (diagnostic.Id)
             {
-                case "FE0425":
+                case FerrousDiagnostics.NeedlessCollectionAllocation:
                     RegisterNeedlessCollectFix(context, root, node, diagnostic);
                     break;
-                case "FE0427":
+                case FerrousDiagnostics.UnnecessaryUnwrap:
                     RegisterGuardedUnwrapFix(context, node, diagnostic);
                     break;
-                case "FE0503":
+                case FerrousDiagnostics.DetachedTaskInScope:
                     RegisterTaskScopeSpawnFix(context, node, diagnostic);
                     break;
             }

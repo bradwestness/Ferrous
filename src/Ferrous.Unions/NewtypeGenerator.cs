@@ -16,7 +16,7 @@ namespace Ferrous.Unions;
 public sealed class NewtypeGenerator : IIncrementalGenerator
 {
     /// <summary>Diagnostic ID reported when <c>[Newtype]</c> is misapplied.</summary>
-    public const string InvalidNewtypeDiagnosticId = "FE0101";
+    public const string InvalidNewtypeDiagnosticId = FerrousDiagnostics.InvalidNewtype;
 
     private const string AttributeMetadataName = "Ferrous.NewtypeAttribute";
     private const string HelpLinkUri = "https://github.com/bradwestness/Ferrous/wiki/Discriminated-Unions";

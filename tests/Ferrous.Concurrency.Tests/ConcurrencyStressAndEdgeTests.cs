@@ -403,7 +403,7 @@ public sealed class ConcurrencyStressAndEdgeTests
             }
             """;
 
-        CompileAssert.Fails(badSendAfterComplete, "FE0200");
+        CompileAssert.Fails(badSendAfterComplete, FerrousDiagnostics.UseAfterMove);
 
         const string safeStatics = """
             using Ferrous.Concurrency;
@@ -419,6 +419,6 @@ public sealed class ConcurrencyStressAndEdgeTests
             """;
 
         CompileResult result = CompileAssert.Succeeds(safeStatics);
-        Assert.DoesNotContain(result.Diagnostics, static d => d.Id == "FE0501");
+        Assert.DoesNotContain(result.Diagnostics, static d => d.Id == FerrousDiagnostics.MutableStaticState);
     }
 }

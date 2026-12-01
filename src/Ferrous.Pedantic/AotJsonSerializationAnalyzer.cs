@@ -15,7 +15,7 @@ namespace Ferrous.Pedantic;
 public sealed class AotJsonSerializationAnalyzer : DiagnosticAnalyzer
 {
     /// <summary>Diagnostic ID for reflection-based <c>JsonSerializer</c> calls.</summary>
-    public const string DiagnosticId = "FE0446";
+    public const string DiagnosticId = FerrousDiagnostics.ReflectionJsonSerialization;
 
     private const string HelpLinkUri = "https://github.com/bradwestness/Ferrous/wiki/Pedantic-Analyzers";
 

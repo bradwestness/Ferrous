@@ -18,10 +18,10 @@ namespace Ferrous.Pedantic;
 public sealed class MemorySafetyAnalyzer : DiagnosticAnalyzer
 {
     /// <summary>Diagnostic ID for dangling <c>fixed</c> pointer escapes or <c>stackalloc</c> in a loop.</summary>
-    public const string DanglingPointerOrStackallocDiagnosticId = "FE0430";
+    public const string DanglingPointerOrStackallocDiagnosticId = FerrousDiagnostics.UnsafeStackOrPinnedMemory;
 
     /// <summary>Diagnostic ID for unsafe <c>Unsafe.As</c> / <c>MemoryMarshal.Cast</c> reinterpretation.</summary>
-    public const string UnsafeReinterpretationDiagnosticId = "FE0431";
+    public const string UnsafeReinterpretationDiagnosticId = FerrousDiagnostics.UnsafeMemoryTransmute;
 
     private const string HelpLinkUri = "https://github.com/bradwestness/Ferrous/wiki/Pedantic-Analyzers";
 

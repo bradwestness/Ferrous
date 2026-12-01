@@ -16,23 +16,23 @@ public sealed class TypestateAnalyzer : DiagnosticAnalyzer
     /// <summary>
     /// Diagnostic ID reported when a non-initial <c>[Typestate]</c> type is constructed outside a state transition.
     /// </summary>
-    public const string DirectConstructionDiagnosticId = "FE0300";
+    public const string DirectConstructionDiagnosticId = FerrousDiagnostics.DirectTypestateConstruction;
 
     /// <summary>
     /// Diagnostic ID reported when a transition method between <c>[Typestate]</c> types omits <c>[ConsumesSelf]</c>.
     /// </summary>
-    public const string MissingConsumesSelfDiagnosticId = "FE0301";
+    public const string MissingConsumesSelfDiagnosticId = FerrousDiagnostics.MissingConsumesSelfOnTransition;
 
     /// <summary>
     /// Diagnostic ID reported when the resulting state of a <c>[ConsumesSelf]</c> transition is discarded.
     /// </summary>
-    public const string DiscardedTransitionDiagnosticId = "FE0302";
+    public const string DiscardedTransitionDiagnosticId = FerrousDiagnostics.DiscardedTypestateTransition;
 
     /// <summary>
     /// Diagnostic ID reported when a non-terminal <c>[Typestate]</c> local falls out of scope without transitioning,
     /// being consumed, or being returned.
     /// </summary>
-    public const string LeakedTypestateDiagnosticId = "FE0303";
+    public const string LeakedTypestateDiagnosticId = FerrousDiagnostics.LeakedTypestate;
 
     private const string TypestateAttributeName = "Ferrous.TypestateAttribute";
     private const string ConsumesSelfAttributeName = "Ferrous.ConsumesSelfAttribute";

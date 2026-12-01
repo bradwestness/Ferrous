@@ -18,13 +18,13 @@ public sealed class BorrowAnalyzer : DiagnosticAnalyzer
     /// Diagnostic ID reported when the same variable is simultaneously borrowed mutably and
     /// mutably/immutably in a single invocation or across live <c>ref</c> local statements.
     /// </summary>
-    public const string ConflictingBorrowDiagnosticId = "FE0202";
+    public const string ConflictingBorrowDiagnosticId = FerrousDiagnostics.ConflictingBorrow;
 
     /// <summary>
     /// Diagnostic ID reported when a <c>[Borrow]</c> or <c>[BorrowMut]</c> parameter (or its alias)
     /// escapes its lexical scope via return, field/property/collection store, or closure capture.
     /// </summary>
-    public const string BorrowEscapeDiagnosticId = "FE0203";
+    public const string BorrowEscapeDiagnosticId = FerrousDiagnostics.BorrowEscape;
 
     private const string BorrowAttributeName = "Ferrous.BorrowAttribute";
     private const string BorrowMutAttributeName = "Ferrous.BorrowMutAttribute";

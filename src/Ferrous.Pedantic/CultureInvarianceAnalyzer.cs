@@ -14,7 +14,7 @@ namespace Ferrous.Pedantic;
 public sealed class CultureInvarianceAnalyzer : DiagnosticAnalyzer
 {
     /// <summary>Diagnostic ID for culture-dependent numeric/date formatting or parsing.</summary>
-    public const string DiagnosticId = "FE0444";
+    public const string DiagnosticId = FerrousDiagnostics.CultureDependentFormatting;
 
     private const string HelpLinkUri = "https://github.com/bradwestness/Ferrous/wiki/Pedantic-Analyzers";
 

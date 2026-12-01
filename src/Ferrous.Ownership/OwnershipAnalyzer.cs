@@ -16,12 +16,12 @@ public sealed class OwnershipAnalyzer : DiagnosticAnalyzer
     /// <summary>
     /// Diagnostic ID reported when a value is definitely used after being moved/consumed.
     /// </summary>
-    public const string UseAfterMoveDiagnosticId = "FE0200";
+    public const string UseAfterMoveDiagnosticId = FerrousDiagnostics.UseAfterMove;
 
     /// <summary>
     /// Diagnostic ID reported when a value may have been moved on a preceding branch or loop iteration.
     /// </summary>
-    public const string UseAfterPossibleMoveDiagnosticId = "FE0201";
+    public const string UseAfterPossibleMoveDiagnosticId = FerrousDiagnostics.ConditionalUseAfterMove;
 
     private const string ConsumingAttributeName = "Ferrous.ConsumingAttribute";
     private const string ConsumesSelfAttributeName = "Ferrous.ConsumesSelfAttribute";

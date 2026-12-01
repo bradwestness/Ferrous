@@ -18,7 +18,7 @@ namespace Ferrous.Concurrency.Analyzers;
 public sealed class LockOrderDeadlockAnalyzer : DiagnosticAnalyzer
 {
     /// <summary>Diagnostic ID for lock-order inversion cycles that can deadlock.</summary>
-    public const string DiagnosticId = "FE0505";
+    public const string DiagnosticId = FerrousDiagnostics.LockOrderDeadlock;
 
     private const string HelpUri = "https://github.com/bradwestness/Ferrous/wiki/Concurrency-Analyzers";
 

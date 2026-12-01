@@ -15,7 +15,7 @@ namespace Ferrous.Pedantic;
 public sealed class UncheckedEnumCastAnalyzer : DiagnosticAnalyzer
 {
     /// <summary>Diagnostic ID for unchecked integer-to-enum casts.</summary>
-    public const string DiagnosticId = "FE0429";
+    public const string DiagnosticId = FerrousDiagnostics.UncheckedEnumCast;
 
     private const string HelpLinkUri = "https://github.com/bradwestness/Ferrous/wiki/Pedantic-Analyzers";
 

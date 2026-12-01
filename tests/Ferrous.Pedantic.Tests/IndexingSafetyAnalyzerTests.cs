@@ -28,7 +28,7 @@ public sealed class IndexingSafetyAnalyzerTests
             """;
 
         CompileResult result = CompileAssert.Fails(code, IndexingSafetyAnalyzer.UncheckedIndexingDiagnosticId);
-        Assert.Equal(3, result.Diagnostics.Count(static d => d.Id == "FE0420"));
+        Assert.Equal(3, result.Diagnostics.Count(static d => d.Id == FerrousDiagnostics.UncheckedIndexing));
     }
 
     [Fact]
@@ -108,6 +108,6 @@ public sealed class IndexingSafetyAnalyzerTests
             """;
 
         CompileResult result = CompileAssert.Succeeds(code);
-        Assert.DoesNotContain(result.Diagnostics, static d => d.Id == "FE0420");
+        Assert.DoesNotContain(result.Diagnostics, static d => d.Id == FerrousDiagnostics.UncheckedIndexing);
     }
 }

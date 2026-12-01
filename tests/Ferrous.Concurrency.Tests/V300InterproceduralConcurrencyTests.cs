@@ -47,7 +47,7 @@ public sealed class V300InterproceduralConcurrencyTests
             """;
 
         ImmutableArray<Diagnostic> diags = await AnalyzeAsync(code, new LockOrderDeadlockAnalyzer());
-        Assert.Contains(diags, d => d.Id == "FE0505");
+        Assert.Contains(diags, d => d.Id == FerrousDiagnostics.LockOrderDeadlock);
     }
 
     [Fact]
@@ -83,7 +83,7 @@ public sealed class V300InterproceduralConcurrencyTests
             """;
 
         ImmutableArray<Diagnostic> diags = await AnalyzeAsync(code, new LockOrderDeadlockAnalyzer());
-        Assert.DoesNotContain(diags, d => d.Id == "FE0505");
+        Assert.DoesNotContain(diags, d => d.Id == FerrousDiagnostics.LockOrderDeadlock);
     }
 
     [Fact]
@@ -117,7 +117,7 @@ public sealed class V300InterproceduralConcurrencyTests
             """;
 
         ImmutableArray<Diagnostic> diags = await AnalyzeAsync(code, new LockAcrossAwaitAnalyzer());
-        Assert.Single(diags, d => d.Id == "FE0502");
+        Assert.Single(diags, d => d.Id == FerrousDiagnostics.LockHeldAcrossAwait);
     }
 
     [Fact]
@@ -169,7 +169,7 @@ public sealed class V300InterproceduralConcurrencyTests
             """;
 
         ImmutableArray<Diagnostic> diags = await AnalyzeAsync(code, new ValueTaskSafetyAnalyzer());
-        Assert.True(diags.Count(d => d.Id == "FE0507") >= 5);
+        Assert.True(diags.Count(d => d.Id == FerrousDiagnostics.ValueTaskSafetyViolation) >= 5);
     }
 
     [Fact]
@@ -208,7 +208,7 @@ public sealed class V300InterproceduralConcurrencyTests
             """;
 
         ImmutableArray<Diagnostic> diags = await AnalyzeAsync(code, new UncancellableAsyncLoopAnalyzer());
-        Assert.Equal(2, diags.Count(d => d.Id == "FE0508"));
+        Assert.Equal(2, diags.Count(d => d.Id == FerrousDiagnostics.UncancellableAsyncLoop));
     }
 
     [Fact]
@@ -242,7 +242,7 @@ public sealed class V300InterproceduralConcurrencyTests
             """;
 
         ImmutableArray<Diagnostic> diags = await AnalyzeAsync(code, new LockOrderDeadlockAnalyzer());
-        Assert.Contains(diags, d => d.Id == "FE0505");
+        Assert.Contains(diags, d => d.Id == FerrousDiagnostics.LockOrderDeadlock);
     }
 
     [Fact]
@@ -278,7 +278,7 @@ public sealed class V300InterproceduralConcurrencyTests
             """;
 
         ImmutableArray<Diagnostic> diags = await AnalyzeAsync(code, new ValueTaskSafetyAnalyzer());
-        Assert.Single(diags, d => d.Id == "FE0507");
+        Assert.Single(diags, d => d.Id == FerrousDiagnostics.ValueTaskSafetyViolation);
     }
 
     [Fact]
@@ -312,7 +312,7 @@ public sealed class V300InterproceduralConcurrencyTests
             """;
 
         ImmutableArray<Diagnostic> diags = await AnalyzeAsync(code, new LockOrderDeadlockAnalyzer());
-        Assert.Contains(diags, d => d.Id == "FE0505");
+        Assert.Contains(diags, d => d.Id == FerrousDiagnostics.LockOrderDeadlock);
     }
 
     [Fact]
@@ -346,10 +346,10 @@ public sealed class V300InterproceduralConcurrencyTests
             """;
 
         ImmutableArray<Diagnostic> deadlockDiags = await AnalyzeAsync(code, new LockOrderDeadlockAnalyzer());
-        Assert.Contains(deadlockDiags, d => d.Id == "FE0505");
+        Assert.Contains(deadlockDiags, d => d.Id == FerrousDiagnostics.LockOrderDeadlock);
 
         ImmutableArray<Diagnostic> cancelDiags = await AnalyzeAsync(code, new CancellationPropagationAnalyzer());
-        Assert.Contains(cancelDiags, d => d.Id == "FE0506");
+        Assert.Contains(cancelDiags, d => d.Id == FerrousDiagnostics.MissingCancellationPropagation);
     }
 
     private static async Task<ImmutableArray<Diagnostic>> AnalyzeAsync(string source, DiagnosticAnalyzer analyzer)

@@ -17,7 +17,7 @@ namespace Ferrous.Pedantic;
 public sealed class ArrayPoolSafetyAnalyzer : DiagnosticAnalyzer
 {
     /// <summary>Diagnostic ID for <c>ArrayPool&lt;T&gt;</c> lifecycle or oversized-buffer violations.</summary>
-    public const string DiagnosticId = "FE0439";
+    public const string DiagnosticId = FerrousDiagnostics.ArrayPoolLifecycleViolation;
 
     private const string HelpLinkUri = "https://github.com/bradwestness/Ferrous/wiki/Pedantic-Analyzers";
 

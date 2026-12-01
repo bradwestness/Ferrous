@@ -14,7 +14,7 @@ namespace Ferrous.Pedantic;
 public sealed class OwnedDisposableFieldAnalyzer : DiagnosticAnalyzer
 {
     /// <summary>Diagnostic ID for an owned disposable field that is not disposed by its containing type.</summary>
-    public const string DiagnosticId = "FE0434";
+    public const string DiagnosticId = FerrousDiagnostics.OwnedDisposableFieldNotDisposed;
 
     private const string HelpLinkUri = "https://github.com/bradwestness/Ferrous/wiki/Pedantic-Analyzers";
 

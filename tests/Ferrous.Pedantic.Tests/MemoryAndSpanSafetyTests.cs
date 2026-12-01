@@ -201,7 +201,7 @@ public sealed class MemoryAndSpanSafetyTests
                 }
             }
             """;
-        CompileResult res = CompileAssert.Fails(spanSliceAndCopy, "FE0420", "FE0410", "FE0500");
-        Assert.Single(res.Diagnostics, static d => d.Id == "FE0500");
+        CompileResult res = CompileAssert.Fails(spanSliceAndCopy, FerrousDiagnostics.UncheckedIndexing, FerrousDiagnostics.ThrowingBclCallInNoThrow, FerrousDiagnostics.ThreadConfinedCapture);
+        Assert.Single(res.Diagnostics, static d => d.Id == FerrousDiagnostics.ThreadConfinedCapture);
     }
 }

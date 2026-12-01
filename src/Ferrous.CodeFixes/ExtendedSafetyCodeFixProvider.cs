@@ -46,12 +46,12 @@ public sealed class ExtendedSafetyCodeFixProvider : CodeFixProvider
 
     /// <inheritdoc />
     public override ImmutableArray<string> FixableDiagnosticIds => [
-        "FE0405",
-        "FE0406",
-        "FE0411",
-        "FE0412",
-        "FE0416",
-        "FE0428",
+        FerrousDiagnostics.UnsafeLockTarget,
+        FerrousDiagnostics.NullForgivingOperator,
+        FerrousDiagnostics.EmptyCatchBlock,
+        FerrousDiagnostics.DefensiveStructCopy,
+        FerrousDiagnostics.FloatingPointEquality,
+        FerrousDiagnostics.MutableCollectionProperty,
     ];
 
     /// <inheritdoc />
@@ -71,22 +71,22 @@ public sealed class ExtendedSafetyCodeFixProvider : CodeFixProvider
             SyntaxNode node = root.FindNode(diagnostic.Location.SourceSpan, getInnermostNodeForTie: true);
             switch (diagnostic.Id)
             {
-                case "FE0405":
+                case FerrousDiagnostics.UnsafeLockTarget:
                     RegisterPrivateLockFix(context, root, node, diagnostic);
                     break;
-                case "FE0406":
+                case FerrousDiagnostics.NullForgivingOperator:
                     RegisterNullForgivingFixes(context, root, node, diagnostic);
                     break;
-                case "FE0411":
+                case FerrousDiagnostics.EmptyCatchBlock:
                     RegisterSwallowedCatchFix(context, root, node, diagnostic);
                     break;
-                case "FE0412":
+                case FerrousDiagnostics.DefensiveStructCopy:
                     RegisterDefensiveCopyFix(context, node, diagnostic);
                     break;
-                case "FE0416":
+                case FerrousDiagnostics.FloatingPointEquality:
                     RegisterFloatEpsilonFix(context, node, diagnostic);
                     break;
-                case "FE0428":
+                case FerrousDiagnostics.MutableCollectionProperty:
                     RegisterImmutableCollectionFix(context, root, node, diagnostic);
                     break;
             }

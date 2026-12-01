@@ -14,7 +14,7 @@ namespace Ferrous.Pedantic;
 public sealed class FormatStringSafetyAnalyzer : DiagnosticAnalyzer
 {
     /// <summary>Diagnostic ID for format string / log template placeholder mismatches.</summary>
-    public const string DiagnosticId = "FE0443";
+    public const string DiagnosticId = FerrousDiagnostics.FormatStringMismatch;
 
     private const string HelpLinkUri = "https://github.com/bradwestness/Ferrous/wiki/Pedantic-Analyzers";
 

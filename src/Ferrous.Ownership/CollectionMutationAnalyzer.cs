@@ -15,7 +15,7 @@ namespace Ferrous.Ownership;
 public sealed class CollectionMutationAnalyzer : DiagnosticAnalyzer
 {
     /// <summary>Diagnostic ID for mutating a collection while a span, ref, or enumerator borrow is live.</summary>
-    public const string DiagnosticId = "FE0204";
+    public const string DiagnosticId = FerrousDiagnostics.CollectionMutatedWhileBorrowed;
 
     private const string HelpLinkUri = "https://github.com/bradwestness/Ferrous/wiki/Ownership-Analyzer";
 

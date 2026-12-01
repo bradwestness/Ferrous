@@ -13,7 +13,7 @@ namespace Ferrous.Pedantic;
 public sealed class MutableCollectionPropertyAnalyzer : DiagnosticAnalyzer
 {
     /// <summary>Diagnostic ID for mutable collection properties on immutable/record DTOs.</summary>
-    public const string DiagnosticId = "FE0428";
+    public const string DiagnosticId = FerrousDiagnostics.MutableCollectionProperty;
 
     private static readonly DiagnosticDescriptor Rule = new(
         id: DiagnosticId,

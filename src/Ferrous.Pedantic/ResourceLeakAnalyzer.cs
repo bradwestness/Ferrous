@@ -15,7 +15,7 @@ namespace Ferrous.Pedantic;
 public sealed class ResourceLeakAnalyzer : DiagnosticAnalyzer
 {
     /// <summary>Diagnostic ID for a locally created <c>ScopeGuard</c> or <c>IDisposable</c> that leaks on exit or early return.</summary>
-    public const string ResourceLeakDiagnosticId = "FE0419";
+    public const string ResourceLeakDiagnosticId = FerrousDiagnostics.ResourceLeak;
 
     private const string HelpLinkUri = "https://github.com/bradwestness/Ferrous/wiki/Pedantic-Analyzers";
 

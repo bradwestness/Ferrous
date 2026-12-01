@@ -19,7 +19,7 @@ public sealed class V26CodeFixTests
         string fixedLock = await ApplyFixAsync(
             new ExtendedSafetyCodeFixProvider(),
             "public class C { public void F() { lock (this) { } } }",
-            "FE0405",
+            FerrousDiagnostics.UnsafeLockTarget,
             "lock (this)");
         Assert.Contains("private readonly System.Threading.Lock _lock = new();", fixedLock, StringComparison.Ordinal);
         Assert.Contains("lock (_lock)", fixedLock, StringComparison.Ordinal);
@@ -27,7 +27,7 @@ public sealed class V26CodeFixTests
         string fixedOpt = await ApplyFixAsync(
             new ExtendedSafetyCodeFixProvider(),
             "using Ferrous.Results; public class C { public object F(string? s) => s!; }",
-            "FE0406",
+            FerrousDiagnostics.NullForgivingOperator,
             "s!",
             ExtendedSafetyCodeFixProvider.NullForgivingOptionEquivalenceKey);
         Assert.Contains("Option.FromNullable(s)", fixedOpt, StringComparison.Ordinal);
@@ -35,28 +35,28 @@ public sealed class V26CodeFixTests
         string fixedCatch = await ApplyFixAsync(
             new ExtendedSafetyCodeFixProvider(),
             "public class C { public void F() { try { } catch { } } }",
-            "FE0411",
+            FerrousDiagnostics.EmptyCatchBlock,
             "catch { }");
         Assert.Contains("throw;", fixedCatch, StringComparison.Ordinal);
 
         string fixedReadOnly = await ApplyFixAsync(
             new ExtendedSafetyCodeFixProvider(),
             "public struct S { public int X; public int GetX() => X; } public class C { private readonly S _s; public int F() => _s.GetX(); }",
-            "FE0412",
+            FerrousDiagnostics.DefensiveStructCopy,
             "_s.GetX()");
         Assert.Contains("readonly int GetX()", fixedReadOnly, StringComparison.Ordinal);
 
         string fixedFloat = await ApplyFixAsync(
             new ExtendedSafetyCodeFixProvider(),
             "public class C { public bool F(double a, double b) => a == b; }",
-            "FE0416",
+            FerrousDiagnostics.FloatingPointEquality,
             "a == b");
         Assert.Contains("System.Math.Abs(a - b) <= 1e-9", fixedFloat, StringComparison.Ordinal);
 
         string fixedImmutable = await ApplyFixAsync(
             new ExtendedSafetyCodeFixProvider(),
             "using System.Collections.Generic; using System.Collections.Immutable; public record Dto { public List<int> Items { get; init; } = default!; }",
-            "FE0428",
+            FerrousDiagnostics.MutableCollectionProperty,
             "Items");
         Assert.Contains("ImmutableArray<int>", fixedImmutable, StringComparison.Ordinal);
     }
@@ -67,14 +67,14 @@ public sealed class V26CodeFixTests
         string fixedTypestate = await ApplyFixAsync(
             new TypestateCodeFixProvider(),
             "public class C { public void F(object d) { d.ToString(); } }",
-            "FE0302",
+            FerrousDiagnostics.DiscardedTypestateTransition,
             "d.ToString();");
         Assert.Contains("var next = d.ToString();", fixedTypestate, StringComparison.Ordinal);
 
         string fixedAwait = await ApplyFixAsync(
             new PedanticCodeFixProvider(),
             "using System.Threading.Tasks; public class C { public void Go() { Task.Delay(1); } }",
-            "FE0408",
+            FerrousDiagnostics.UnawaitedTask,
             "Task.Delay(1);",
             PedanticCodeFixProvider.AwaitUnawaitedTaskEquivalenceKey);
         Assert.Contains("async Task Go()", fixedAwait, StringComparison.Ordinal);

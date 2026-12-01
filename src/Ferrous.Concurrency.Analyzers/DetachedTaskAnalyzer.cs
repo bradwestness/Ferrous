@@ -14,7 +14,7 @@ namespace Ferrous.Concurrency.Analyzers;
 public sealed class DetachedTaskAnalyzer : DiagnosticAnalyzer
 {
     /// <summary>Diagnostic ID for detached <c>Task.Run(...)</c> when a <c>TaskScope</c> is in scope.</summary>
-    public const string DetachedTaskInScopeDiagnosticId = "FE0503";
+    public const string DetachedTaskInScopeDiagnosticId = FerrousDiagnostics.DetachedTaskInScope;
 
     private const string HelpLinkUri = "https://github.com/bradwestness/Ferrous/wiki/Concurrency-Analyzers";
 

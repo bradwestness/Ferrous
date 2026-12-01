@@ -16,7 +16,7 @@ namespace Ferrous.Concurrency.Analyzers;
 public sealed class LockAcrossAwaitAnalyzer : DiagnosticAnalyzer
 {
     /// <summary>Diagnostic ID for holding a lock across an <c>await</c> expression.</summary>
-    public const string LockHeldAcrossAwaitDiagnosticId = "FE0502";
+    public const string LockHeldAcrossAwaitDiagnosticId = FerrousDiagnostics.LockHeldAcrossAwait;
 
     private const string HelpUri = "https://github.com/bradwestness/Ferrous/wiki/Concurrency-Analyzers";
 

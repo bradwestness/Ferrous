@@ -17,7 +17,7 @@ namespace Ferrous.Pedantic;
 public sealed class DivisionSafetyAnalyzer : DiagnosticAnalyzer
 {
     /// <summary>Diagnostic ID for unguarded integer division or modulo by potentially zero denominator.</summary>
-    public const string DiagnosticId = "FE0432";
+    public const string DiagnosticId = FerrousDiagnostics.UnguardedDivisionByZero;
 
     private const string HelpLinkUri = "https://github.com/bradwestness/Ferrous/wiki/Pedantic-Analyzers";
 

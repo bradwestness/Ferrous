@@ -16,19 +16,19 @@ namespace Ferrous.Pedantic;
 public sealed class ClippyParityAnalyzer : DiagnosticAnalyzer
 {
     /// <summary>Diagnostic ID for oversized inline <c>[DiscriminatedUnion]</c> structs.</summary>
-    public const string LargeUnionVariantDiagnosticId = "FE0423";
+    public const string LargeUnionVariantDiagnosticId = FerrousDiagnostics.LargeUnionVariant;
 
     /// <summary>Diagnostic ID for <c>throw new NotImplementedException()</c> stubs in production code.</summary>
-    public const string UnimplementedStubDiagnosticId = "FE0424";
+    public const string UnimplementedStubDiagnosticId = FerrousDiagnostics.NotImplementedStub;
 
     /// <summary>Diagnostic ID for needless <c>.ToList()</c>/<c>.ToArray()</c> or <c>.Count() &gt; 0</c> materializations.</summary>
-    public const string NeedlessCollectDiagnosticId = "FE0425";
+    public const string NeedlessCollectDiagnosticId = FerrousDiagnostics.NeedlessCollectionAllocation;
 
     /// <summary>Diagnostic ID for stray <c>Console.Write*</c> calls in class libraries.</summary>
-    public const string PrintStdoutInLibraryDiagnosticId = "FE0426";
+    public const string PrintStdoutInLibraryDiagnosticId = FerrousDiagnostics.ConsoleWriteInLibrary;
 
     /// <summary>Diagnostic ID for calling <c>.Unwrap()</c> inside an <c>IsOk</c>/<c>IsSome</c>/<c>IsErr</c> guard.</summary>
-    public const string UnnecessaryUnwrapDiagnosticId = "FE0427";
+    public const string UnnecessaryUnwrapDiagnosticId = FerrousDiagnostics.UnnecessaryUnwrap;
 
     private const int LargeUnionFieldThreshold = 8;
     private const string HelpLinkUri = "https://github.com/bradwestness/Ferrous/wiki/Pedantic-Analyzers";

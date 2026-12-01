@@ -14,7 +14,7 @@ namespace Ferrous.Pedantic;
 public sealed class ReadOnlyMemorySafetyAnalyzer : DiagnosticAnalyzer
 {
     /// <summary>Diagnostic ID for breaking <c>ReadOnlySpan</c>/<c>ReadOnlyMemory</c> immutability via <c>MemoryMarshal</c>.</summary>
-    public const string DiagnosticId = "FE0440";
+    public const string DiagnosticId = FerrousDiagnostics.ReadOnlyMemoryMutation;
 
     private const string HelpLinkUri = "https://github.com/bradwestness/Ferrous/wiki/Pedantic-Analyzers";
 

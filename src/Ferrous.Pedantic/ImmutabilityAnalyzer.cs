@@ -16,7 +16,7 @@ namespace Ferrous.Pedantic;
 public sealed class ImmutabilityAnalyzer : DiagnosticAnalyzer
 {
     /// <summary>Diagnostic ID for mutating an <c>[Immutable]</c> parameter, field, or property.</summary>
-    public const string ImmutableMutationDiagnosticId = "FE0418";
+    public const string ImmutableMutationDiagnosticId = FerrousDiagnostics.ImmutableMutation;
 
     private const string ImmutableAttributeName = "Ferrous.ImmutableAttribute";
     private const string BorrowMutAttributeName = "Ferrous.BorrowMutAttribute";

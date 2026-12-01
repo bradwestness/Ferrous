@@ -30,6 +30,6 @@ public sealed class V300BorrowInterproceduralTests
             }
             """;
 
-        CompileAssert.VerifySpans(code, "FE0203");
+        CompileAssert.VerifySpans(code, FerrousDiagnostics.BorrowEscape);
     }
 }

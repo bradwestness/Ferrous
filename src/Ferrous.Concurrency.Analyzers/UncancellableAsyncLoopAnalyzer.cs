@@ -15,7 +15,7 @@ namespace Ferrous.Concurrency.Analyzers;
 public sealed class UncancellableAsyncLoopAnalyzer : DiagnosticAnalyzer
 {
     /// <summary>Diagnostic ID for an uncancellable infinite async loop.</summary>
-    public const string DiagnosticId = "FE0508";
+    public const string DiagnosticId = FerrousDiagnostics.UncancellableAsyncLoop;
 
     private const string HelpUri = "https://github.com/bradwestness/Ferrous/wiki/Concurrency-Analyzers";
 

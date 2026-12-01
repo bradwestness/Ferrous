@@ -130,6 +130,6 @@ public sealed class UncheckedEnumCastAndAsyncLeakTests
             }
             """;
 
-        CompileAssert.Fails(code, "FE0204", "FE0429", "FE0504");
+        CompileAssert.Fails(code, FerrousDiagnostics.CollectionMutatedWhileBorrowed, FerrousDiagnostics.UncheckedEnumCast, FerrousDiagnostics.DisposedBeforeAwait);
     }
 }
