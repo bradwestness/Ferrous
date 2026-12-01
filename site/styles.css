@@ -47,6 +47,17 @@ body {
   line-height: 1.6;
 }
 
+a {
+  color: var(--accent);
+  text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  text-underline-offset: 2px;
+}
+
+a:hover {
+  color: var(--accent-hover);
+  text-decoration-color: var(--accent-hover);
+}
+
 .container {
   max-width: 1040px;
   margin: 0 auto;
