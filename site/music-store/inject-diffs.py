@@ -15,6 +15,7 @@ CHAPTER_TRANSITIONS = [
     ("chapter-09", "chapter-08-fearless-concurrency", "chapter-09-async-safety"),
     ("chapter-10", "chapter-09-async-safety", "chapter-10-typestate-checkout"),
     ("chapter-11", "chapter-10-typestate-checkout", "chapter-11-web-pedantic-audit"),
+    ("chapter-12", "chapter-11-web-pedantic-audit", "chapter-12-zero-alloc-primitives"),
 ]
 
 

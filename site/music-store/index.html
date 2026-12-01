@@ -76,6 +76,7 @@
         <li><a href="#chapter-9">Async Safety &amp; HTTP</a></li>
         <li><a href="#chapter-10">Typestate Checkout</a></li>
         <li><a href="#chapter-11">Web, OpenAPI &amp; Audit</a></li>
+        <li><a href="#chapter-12">Zero-Alloc Primitives</a></li>
       </ol>
       <div class="guide-toc-footer">
         <a href="api/">Live API Reference &rarr;</a>
@@ -714,6 +715,61 @@ api.MapPost("/orders", async (CheckoutRequest req, StoreService svc, Cancellatio
             <code>#pragma warning disable FE*</code> can bypass the compiler.
           </p>
         </div>
+      </article>
+
+      <!-- CHAPTER 12 -->
+      <article id="chapter-12" class="chapter">
+        <div class="chapter-header">
+          <div>
+            <div class="chapter-eyebrow">Chapter 12</div>
+            <h2>Zero-Allocation Primitives in Action</h2>
+          </div>
+          <a class="tag-pill" href="https://github.com/bradwestness/FerrousMusicStore/tree/chapter-12-zero-alloc-primitives">chapter-12-zero-alloc-primitives</a>
+        </div>
+
+        <h3>The Problem</h3>
+        <p>
+          Real-world .NET services hit allocation and safety friction in everyday plumbing: splitting
+          <code>genre=jazz</code> query filters with <code>string.Split</code>, normalizing slugs that rarely need
+          rewriting, juggling raw <code>ArrayPool&lt;T&gt;</code> rentals, measuring latency with heap-allocated
+          <code>Stopwatch</code> instances, guarding empty spans before averaging prices, and restoring temporary
+          flags or draining pending batch fields without closures or double-processing bugs.
+        </p>
+
+        <h3>How Ferrous Addresses It</h3>
+        <p>
+          Upgrading to Ferrous <code>v3.3.0</code> lets the Music Store replace all of that boilerplate with
+          stack-allocated, zero-allocation primitives:
+        </p>
+        <ul>
+          <li><strong>Catalog Query &amp; Slug Normalization:</strong> <code>TrySplitOnce</code> parses filters without substring allocations, <code>CowStr</code> borrows clean slugs at 0 bytes and only allocates when rewriting, and <code>SmallBuffer&lt;int&gt;</code> stays on <code>stackalloc</code> until results exceed 16 items.</li>
+          <li><strong>Audio Preview DSP &amp; Timing:</strong> <code>RentedBuffer.Rent&lt;byte&gt;</code> wraps <code>ArrayPool&lt;byte&gt;</code> with exact-length slicing and RAII disposal, <code>Chunks(64)</code> iterates frames in-place, and <code>Instant.Now(timeProvider)</code> measures monotonic elapsed time deterministically.</li>
+          <li><strong>Non-Empty Pricing, Inline Tags, &amp; Rolling Windows:</strong> <code>NonEmptyReadOnlySpan&lt;int&gt;</code> eliminates division-by-zero in <code>ComputeAverageCents</code>, <code>[InlineVec(8, typeof(string))]</code> generates an <code>[InlineArray]</code>-backed <code>AlbumTagSet</code> (<code>FE0104</code>), and <code>FixedRingBuffer&lt;long&gt;</code> tracks sliding latency windows.</li>
+          <li><strong>Scoped State &amp; Single-Threaded Lazy:</strong> <code>CatalogBatchReindexer</code> combines delegate-free <code>ScopedValue.Set</code>, one-shot <code>Mem.Take</code>, and <code>[ThreadConfined] OnceCell&lt;string&gt;</code>.</li>
+        </ul>
+
+        <div class="code-block">
+          <div class="code-label after">Ferrous — CatalogQueryPrimitives.cs &amp; AudioPreview.cs (chapter-12-zero-alloc-primitives)</div>
+          <pre><code>[InlineVec(8, typeof(string))]
+public partial struct AlbumTagSet { }
+
+// Zero-alloc filter parsing + Clone-on-Write slug normalization
+bool ok = "genre=jazz".AsSpan().TrySplitOnce('=', out var field, out var value);
+CowStr slug = CatalogQueryPrimitives.NormalizeSlug(value); // 0 bytes allocated!
+
+// RAII exact-length pooled buffer + Chunks(64) + monotonic Instant
+Instant start = Instant.Now(timeProvider);
+using RentedBuffer&lt;byte&gt; scratch = RentedBuffer.Rent&lt;byte&gt;(samples.Length);
+samples.CopyTo(scratch.Span);
+foreach (Span&lt;byte&gt; frame in scratch.Span.Chunks(64)) { /* DSP frame */ }
+TimeSpan elapsed = start.Elapsed();
+
+// Delegate-free RAII flag restoration + one-shot Mem.Take drain
+string? batch = Mem.Take(ref _pendingBatchId);
+using var active = ScopedValue.Set(ref _isReindexing, true);</code></pre>
+        </div>
+
+        <!-- DIFF:chapter-12 -->
 
         <div class="cta-row" style="margin-top: 28px;">
           <a class="btn btn-primary" href="api/">Explore the Live Music Store API Docs &rarr;</a>
