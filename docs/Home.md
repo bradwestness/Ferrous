@@ -6,7 +6,7 @@
 
 Welcome to the **Ferrous** documentation!
 
-`Ferrous` brings Rust's compile-time guarantees, zero-allocation primitives, and **67 self-explaining `rustc`-style diagnostics (`FE0001`–`FE0508`)** to .NET (`net10.0` and `net11.0`, with `.NET 11` C# 15 `[Union]` / `closed` light-up and `runtime-async=on`).
+`Ferrous` brings Rust's compile-time guarantees, zero-allocation primitives, and **70 self-explaining `rustc`-style diagnostics (`FE0001`–`FE0508`)** to .NET (`net10.0` and `net11.0`, with `.NET 11` C# 15 `[Union]` / `closed` light-up and `runtime-async=on`).
 
 Built for strict `TreatWarningsAsErrors` CLI and **agentic coding loops**, Ferrous turns `dotnet build` into a deterministic guardrail that catches subtle memory, concurrency, lifetime, and panic bugs—and tells humans and AI coding agents *how* to fix them in one pass (with `dotnet fe audit --suppressions` preventing silent `#pragma` workarounds).
 

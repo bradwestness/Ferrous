@@ -2,14 +2,14 @@
 
 **North Star:** Bring full Rust-grade compile-time safety, zero-allocation primitives, and self-explaining `rustc`-style diagnostics to .NET—**polyfilling on `.NET 10` and lighting up natively on `.NET 11+` / C# 15+** (`[Union]`, `closed` / `IsClosedTypeAttribute`, `runtime-async=on`). Built for strict `TreatWarningsAsErrors` CLI and **agentic coding loops**, where the compiler catches bugs and tells the author (human or AI) exactly how to fix them in one pass.
 
-`Ferrous` uses a forward-looking **Now / Next / Later** roadmap ordered by **value vs. effort**. For everything already shipped (through `v3.0.0` and the [Ferrous Music Store Case Study](https://ferrous.westness.cc/music-store/)), see [CHANGELOG.md](CHANGELOG.md).
+`Ferrous` uses a forward-looking **Now / Next / Later** roadmap ordered by **value vs. effort**. For everything already shipped (through `v3.1.0` and the [Ferrous Music Store Case Study](https://ferrous.westness.cc/music-store/)), see [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
 ## Now (Real-World Precision & Coverage Hardening)
 
 - **Real-World Precision & Coverage Hardening:**
-  - Stress-test all 67 analyzers against `FerrousMusicStore` and external production .NET codebases to eliminate edge-case false positives in agentic coding loops.
+  - Stress-test all 70 analyzers against `FerrousMusicStore` and external production .NET codebases to eliminate edge-case false positives in agentic coding loops.
   - Maintain ≥ 90% line coverage across every package with exact-span (`CompileAssert.VerifySpans`) tests.
 
 ## Next (External Ecosystem & Future C# / .NET Evolution)

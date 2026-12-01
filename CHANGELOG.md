@@ -7,8 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-11-30
+
 ### Added
 - `Ferrous.Core`: added `FerrousDiagnostics` static class exposing named `const string` constants for all 70 Ferrous diagnostic IDs (`FE0001`–`FE0508`) for IntelliSense-friendly use in `CompileAssert` and `[SuppressMessage]`.
+
+### Changed
+- Migrated all analyzers, source generators, code fixes, CLI (`InitCommand`), `[SuppressMessage]` attributes, and test suites across the repository to reference `FerrousDiagnostics.*` as a single source of truth (zero hardcoded `FE0*` literals in `src/`).
 
 ## [3.0.1] - 2026-11-30
 

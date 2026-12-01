@@ -10,13 +10,13 @@
 
 **Rust-grade compile-time safety, zero-allocation primitives, and Clippy-style diagnostics for .NET — built for strict builds and AI coding agents.**
 
-`Ferrous` brings Rust's engineering guarantees to C#—data-owning `Mutex<T>` / `AsyncMutex<T>`, zero-allocation `ScopeGuard` / `Result<T, TError>` / `Option<T>`, zero-boxing `[DiscriminatedUnion]`, `[Newtype]`, `[TypedBuilder]`, and `[TryFromEnum]` source generators, cross-method CFG-based ownership / borrowing / typestate / resource-leak verification, and **67 `rustc`-style diagnostics (`FE0001`–`FE0508`)** with the `dotnet fe` CLI.
+`Ferrous` brings Rust's engineering guarantees to C#—data-owning `Mutex<T>` / `AsyncMutex<T>`, zero-allocation `ScopeGuard` / `Result<T, TError>` / `Option<T>`, zero-boxing `[DiscriminatedUnion]`, `[Newtype]`, `[TypedBuilder]`, and `[TryFromEnum]` source generators, cross-method CFG-based ownership / borrowing / typestate / resource-leak verification, and **70 `rustc`-style diagnostics (`FE0001`–`FE0508`)** with the `dotnet fe` CLI.
 
 ### Why Ferrous for Agentic Coding?
 
 AI coding agents write C# fast—and subtle .NET footguns slip past a default `dotnet build` (swallowed exceptions, `ValueTask` double-awaits, leaked `IDisposable`/`ArrayPool`/`NativeMemory` handles, `DbContext`/`List<T>` captured in `Task.Run`, cross-method lock-order deadlocks, reflection-based JSON in NativeAOT, format-string mismatches, dropped `CancellationToken`s). With `<FerrousPedantic>true</FerrousPedantic>` and `TreatWarningsAsErrors=true`, **the compiler becomes a deterministic, zero-hallucination guardrail**:
 
-- **Catch subtle bugs on `dotnet build`:** 67 Roslyn rules reject memory, concurrency, lifetime, format/time/AOT, and panic hazards before tests even run.
+- **Catch subtle bugs on `dotnet build`:** 70 Roslyn rules reject memory, concurrency, lifetime, format/time/AOT, and panic hazards before tests even run.
 - **One-turn self-correction:** Every `FE*` diagnostic follows `rustc`'s `problem (note: ...) ; help: ...` format with secondary causal locations, telling humans and agents *exactly* how to fix the root cause.
 - **Anti-suppression CI gates:** `dotnet fe audit . --suppressions --format json|sarif` flags unjustified `#pragma warning disable FE*` and `[SuppressMessage]` shortcuts so automated loops can't silence rules just to turn the build green.
 
