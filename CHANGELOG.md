@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.3.0] - 2026-12-01
+
+### Added
+- `Ferrous.Guard`:
+  - `ScopedValue` / `ScopedValue<T>`: `[MustUse]` delegate-free RAII `ref struct` using C# `ref` fields to temporarily overwrite a target variable/field and restore it on scope exit (with `Dismiss()` support).
+  - `Mem`: zero-allocation Rust `std::mem`-style `Replace`, `Take`, and `Swap` helpers.
+  - `FixedList<T>` & `FixedRingBuffer<T>`: zero-allocation `Span<T>`-backed fixed-capacity list (`TryPush`, `TryPushRange`, `TryPop`, `Clear`) and FIFO circular buffer (`TryEnqueue`, `EnqueueOverwrite`, `TryDequeue`, `TryPeek`, `CopyTo`).
+- `Ferrous.Results`:
+  - `CowStr` & `CowMemory<T>`: Clone-on-Write borrowed-or-owned string (`ref struct`) and memory slice (`readonly struct`) primitives for zero-allocation fast paths in escaping, normalization, and formatting.
+  - `NonEmptyReadOnlySpan<T>` & `NonEmptySpan<T>`: stack-only `[NoDefault]` non-empty span wrappers exposing guaranteed-safe `Head`, `Tail`, and `NonZero<int>` `Length`.
+  - `OnceCell<T>`: zero-lock, zero-heap-wrapper `[ThreadConfined]` single-threaded lazy cell (`TryGet`, `Get`, `TrySet`, `GetOrInit`, `Take`), enforced single-threaded at compile time via `FE0500`.
+- `Ferrous.Core` + `Ferrous.Unions`:
+  - `[InlineVec(Capacity)]` + `InlineVecGenerator` (`FE0104` / `FerrousDiagnostics.InvalidInlineVec`): incremental source generator emitting `[InlineArray]`-backed fixed-capacity value-type collections (`TryPush`, `TryPushRange`, `TryPop`, `AsSpan`, `AsReadOnlySpan`, `Clear`, `ToArray`) for both generic (`partial struct Vec<T>`) and concrete (`[InlineVec(N, typeof(int))]`) structs.
+  - Synced `FE0104` into `FerrousDiagnostics`, `FerrousAnalyzerRegistry`, and `dotnet fe init`.
+
 ## [3.2.0] - 2026-12-01
 
 ### Added

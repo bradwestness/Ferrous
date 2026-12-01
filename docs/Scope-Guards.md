@@ -89,3 +89,11 @@ scratch.Add(10);
 scratch.AddRange([20, 30, 40]);
 Consume(scratch.WrittenReadOnlySpan);
 ```
+
+---
+
+## Delegate-Free `ScopedValue<T>`, `Mem`, & Fixed-Capacity Stack Collections
+
+- **`ScopedValue.Set(ref field, tempValue)`**: uses C# `ref` fields to restore `field` on scope exit with zero delegate/closure overhead (supports `Dismiss()`).
+- **`Mem.Take(ref field)` / `Mem.Replace(ref field, next)` / `Mem.Swap(ref a, ref b)`**: zero-allocation Rust `std::mem` ownership-transfer helpers.
+- **`FixedList<T>` & `FixedRingBuffer<T>`**: `Span<T>`-backed fixed-capacity list (`TryPush`, `TryPushRange`, `TryPop`) and FIFO ring buffer (`TryEnqueue`, `EnqueueOverwrite`, `TryDequeue`, `CopyTo`).

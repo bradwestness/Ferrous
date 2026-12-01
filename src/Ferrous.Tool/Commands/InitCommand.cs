@@ -11,7 +11,7 @@ internal static class InitCommand
 
     private static readonly string[] ErrorRules =
     [
-        FerrousDiagnostics.InvalidDiscriminatedUnion, FerrousDiagnostics.InvalidNewtype, FerrousDiagnostics.InvalidTypedBuilder, FerrousDiagnostics.InvalidTryFromEnum,
+        FerrousDiagnostics.InvalidDiscriminatedUnion, FerrousDiagnostics.InvalidNewtype, FerrousDiagnostics.InvalidTypedBuilder, FerrousDiagnostics.InvalidTryFromEnum, FerrousDiagnostics.InvalidInlineVec,
         FerrousDiagnostics.UseAfterMove, FerrousDiagnostics.ConditionalUseAfterMove, FerrousDiagnostics.ConflictingBorrow, FerrousDiagnostics.BorrowEscape,
         FerrousDiagnostics.DirectTypestateConstruction,
         FerrousDiagnostics.DefaultValueForbidden,

@@ -21,6 +21,7 @@ internal static class FerrousAnalyzerRegistry
             new InstrumentGenerator(),
             new TypedBuilderGenerator(),
             new EnumTryFromGenerator(),
+            new InlineVecGenerator(),
         ];
     }
 

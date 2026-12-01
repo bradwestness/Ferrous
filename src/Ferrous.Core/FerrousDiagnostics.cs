@@ -12,7 +12,7 @@ public static class FerrousDiagnostics
     /// <summary><c>FE0001</c>: Return value or awaited task marked <c>[MustUse]</c> was discarded.</summary>
     public const string MustUseValueDiscarded = "FE0001";
 
-    // --- Source Generators (FE0100–FE0103) ---
+    // --- Source Generators (FE0100–FE0104) ---
 
     /// <summary><c>FE0100</c>: Invalid <c>[DiscriminatedUnion]</c> declaration.</summary>
     public const string InvalidDiscriminatedUnion = "FE0100";
@@ -25,6 +25,9 @@ public static class FerrousDiagnostics
 
     /// <summary><c>FE0103</c>: Invalid <c>[TryFromEnum]</c> declaration.</summary>
     public const string InvalidTryFromEnum = "FE0103";
+
+    /// <summary><c>FE0104</c>: Invalid <c>[InlineVec]</c> declaration.</summary>
+    public const string InvalidInlineVec = "FE0104";
 
     // --- Ownership & Borrowing (FE0200–FE0204) ---
 

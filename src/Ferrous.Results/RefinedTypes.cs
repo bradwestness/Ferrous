@@ -20,6 +20,8 @@ public readonly struct NonZero<T> : IEquatable<NonZero<T>>, IComparable<NonZero<
         _value = value;
     }
 
+    internal static NonZero<T> CreateUnchecked(T value) => new(value);
+
     /// <summary>Gets the guaranteed non-zero underlying value.</summary>
     /// <exception cref="InvalidOperationException">Thrown if default-initialized.</exception>
     public T Value

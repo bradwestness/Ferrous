@@ -30,6 +30,14 @@ using var items = new SmallBuffer<int>(stackalloc int[16]);
 items.Add(1);
 items.AddRange([2, 3, 4]);
 Process(items.WrittenReadOnlySpan);
+
+// Delegate-free RAII state restoration via C# ref fields & std::mem helpers
+using var tempFlag = ScopedValue.Set(ref _inBatch, true);
+IDisposable? owned = Mem.Take(ref _handle);
+
+// Fixed-capacity stack list and FIFO ring buffer
+var fixedList = new FixedList<int>(stackalloc int[8]);
+var ring = new FixedRingBuffer<int>(stackalloc int[8]);
 ```
 
 See the [Scope Guards Guide](https://github.com/bradwestness/Ferrous/wiki/Scope-Guards) and [ferrous.westness.cc](https://ferrous.westness.cc/) for full documentation.

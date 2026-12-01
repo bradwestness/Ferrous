@@ -111,7 +111,7 @@ public ref struct SmallBuffer<T> : IDisposable
 
     /// <summary>Appends all elements from <paramref name="items"/> to the buffer.</summary>
     /// <param name="items">The elements to append.</param>
-    public void AddRange(ReadOnlySpan<T> items)
+    public void AddRange(scoped ReadOnlySpan<T> items)
     {
         if (items.IsEmpty)
         {

@@ -197,7 +197,7 @@ public sealed class FerrousTestingTests
             .Where(static f => f.IsLiteral && !f.IsInitOnly && f.FieldType == typeof(string))
             .ToArray();
 
-        Assert.Equal(70, fields.Length);
+        Assert.Equal(71, fields.Length);
         var values = fields.Select(static f => (string)f.GetRawConstantValue()!).ToArray();
         Assert.Equal(values.Length, values.Distinct(StringComparer.Ordinal).Count());
         Assert.All(values, static id =>

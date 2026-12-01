@@ -39,11 +39,11 @@ Or pick individual packages a la carte:
 | Package | Category | Description |
 | :--- | :---: | :--- |
 | **`Ferrous`** | Metapackage | Pulls in all runtime libraries, source generators, and Roslyn analyzers |
-| **`Ferrous.Core`** | Contracts | Shared attributes (`[MustUse]`, `[DiscriminatedUnion]`, `[Newtype]`, `[TypedBuilder]`, `[TryFromEnum]`, `[Consuming]`, `[ConsumesSelf]`, `[Borrow]`, `[BorrowMut]`, `[Typestate]`, `[ThreadConfined]`, `[NoDefault]`, `[NoAlloc]`, `[Checked]`, `[Closed]`, `[Immutable]`) |
-| **`Ferrous.Guard`** | Runtime | Zero-allocation `ref struct` scope guards (`ScopeGuard.Defer(...)`) |
-| **`Ferrous.Results`** | Runtime | Allocation-free `readonly struct` `Result<T, TError>`, `Option<T>`, `CheckedMath`, `NonZero<T>`, `NonEmptyString`, `NonEmptyList<T>`, and safe `.Get(...)` |
+| **`Ferrous.Core`** | Contracts | Shared attributes (`[MustUse]`, `[DiscriminatedUnion]`, `[Newtype]`, `[TypedBuilder]`, `[TryFromEnum]`, `[InlineVec]`, `[Consuming]`, `[ConsumesSelf]`, `[Borrow]`, `[BorrowMut]`, `[Typestate]`, `[ThreadConfined]`, `[NoDefault]`, `[NoAlloc]`, `[Checked]`, `[Closed]`, `[Immutable]`) and `FerrousDiagnostics` constants |
+| **`Ferrous.Guard`** | Runtime | Zero-allocation `ref struct` RAII guards & buffers (`ScopeGuard`, `ScopedValue<T>`, `RentedBuffer<T>`, `SmallBuffer<T>`, `FixedList<T>`, `FixedRingBuffer<T>`, `Mem`) |
+| **`Ferrous.Results`** | Runtime | Allocation-free `Result<T, TError>`, `Option<T>`, `CheckedMath`, `NonZero<T>`, `NonEmptyString`, `NonEmptyList<T>`, `NonEmptyReadOnlySpan<T>`, `CowStr`/`CowMemory<T>`, `OnceCell<T>`, `Instant`, safe `.Get(...)`, and span `TrySplitOnce`/`Windows`/`Chunks` |
 | **`Ferrous.Concurrency`** | Runtime | Data-owning `Mutex<T>`, `AsyncMutex<T>`, `RwLock<T>`, `AsyncRwLock<T>`, `OnceLock<T>`, `LazyLock<T>`, `TypedChannel`, and structured concurrency `TaskScope` (`.NET 11` `runtime-async=on`) |
-| **`Ferrous.Unions`** | Generator | `IIncrementalGenerator` for zero-boxing `[DiscriminatedUnion]` (`.NET 11` `[Union]` light-up, `[ErrorMessage]`, JSON converters), validated `[Newtype]` structs, `[TypedBuilder]` typestate builders (`FE0102`), and `[TryFromEnum]` (`FE0103`) |
+| **`Ferrous.Unions`** | Generator | `IIncrementalGenerator` for zero-boxing `[DiscriminatedUnion]` (`.NET 11` `[Union]` light-up, `[ErrorMessage]`, JSON converters), validated `[Newtype]` structs, `[TypedBuilder]` typestate builders (`FE0102`), `[TryFromEnum]` (`FE0103`), and `[InlineVec]` `[InlineArray]` vectors (`FE0104`) |
 | **`Ferrous.Annotations`** | Analyzer | Roslyn analyzer (`FE0001`) enforcing `[MustUse]` on methods, constructors, types, and awaited tasks |
 | **`Ferrous.Ownership`** | Analyzer | CFG-based Roslyn analyzers (`FE0200`–`FE0204`) enforcing move semantics, cross-method borrowing exclusivity/escape, and live-span/enumerator collection mutation checks |
 | **`Ferrous.States`** | Analyzer | Typestate protocol verifier (`FE0300`–`FE0303`) for linear state machines (`[Typestate]`) |

@@ -2,30 +2,18 @@
 
 **North Star:** Bring full Rust-grade compile-time safety, zero-allocation primitives, and self-explaining `rustc`-style diagnostics to .NET—**polyfilling on `.NET 10` and lighting up natively on `.NET 11+` / C# 15+** (`[Union]`, `closed` / `IsClosedTypeAttribute`, `runtime-async=on`). Built for strict `TreatWarningsAsErrors` CLI and **agentic coding loops**, where the compiler catches bugs and tells the author (human or AI) exactly how to fix them in one pass.
 
-`Ferrous` uses a forward-looking **Now / Next / Later** roadmap ordered by **value vs. effort**. For everything already shipped (through `v3.2.0` and the [Ferrous Music Store Case Study](https://ferrous.westness.cc/music-store/)), see [CHANGELOG.md](CHANGELOG.md).
+`Ferrous` uses a forward-looking **Now / Next / Later** roadmap ordered by **value vs. effort**. For everything already shipped (through `v3.3.0` and the [Ferrous Music Store Case Study](https://ferrous.westness.cc/music-store/)), see [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
-## Now (Complementary Zero-Allocation Primitives & Coverage Hardening)
+## Now (Real-World Precision & Coverage Hardening)
 
-Ordered by everyday C# value and dependency order:
-
-- **Clone-on-Write (`CowStr` & `CowMemory<T>`):**
-  - `readonly ref struct CowStr` (borrowed `ReadOnlySpan<char>` vs. owned `string` / optional `RentedBuffer<char>`) and heap-storable `readonly struct CowMemory<T>` for zero-allocation fast paths in escaping, normalization, and formatting.
-- **Zero-Closure RAII State & Memory Helpers (`ScopedValue<T>`, `Mem.Take`, `Mem.Replace`):**
-  - `[MustUse] ref struct ScopedValue<T>` using C# `ref` fields for delegate-free temporary mutation and guaranteed restoration on scope exit, alongside inlined `Mem.Take` / `Mem.Replace` helpers in `Ferrous.Guard`.
-- **Zero-Allocation Non-Empty Spans (`NonEmptyReadOnlySpan<T>` & `NonEmptySpan<T>`):**
-  - Stack-only `[NoDefault] readonly ref struct` counterparts to `NonEmptyList<T>` exposing guaranteed-safe `Head`, `Tail`, and `NonZero<int>` `Length`.
-- **Single-Threaded Value-Type Lazy (`OnceCell<T>`):**
-  - Zero-lock, zero-heap-wrapper `[ThreadConfined]` `struct OnceCell<T>` counterpart to `OnceLock<T>`, enforced single-threaded at compile time via `FE0500`.
 - **Real-World Precision & Coverage Hardening:**
   - Stress-test the analyzer suite against `FerrousMusicStore` and external production .NET codebases to eliminate edge-case false positives in agentic coding loops.
   - Maintain ≥ 90% line coverage across every package with exact-span (`CompileAssert.VerifySpans`) tests.
 
 ## Next (External Ecosystem & Future C# / .NET Evolution)
 
-- **Fixed-Capacity Inline Collections (`[InlineVec(Capacity)]`, `FixedList<T>`, `FixedRingBuffer<T>`):**
-  - `Span<T>`-backed fixed lists/ring buffers and source-generated `[InlineArray]`-backed inline collections (`TryPush`, `TryPop`, `AsSpan()`) pairing with `InlineArraySafetyAnalyzer`.
 - **Next-Gen C# / .NET Native Light-Up (Strategic / Ongoing):**
   - Track evolving `.NET 12` / C# 16+ `csharplang` proposals—non-defaultable value types (`#146` ↔ `[NoDefault]`), roles & extension members (`#5485`/`#5496` ↔ `[Newtype]`), inline struct union refinements, and memory/`unsafe` safety models—so `Ferrous` continues polyfilling on LTS releases and lighting up natively on newer SDKs.
 - **Community & Ecosystem Feedback:**

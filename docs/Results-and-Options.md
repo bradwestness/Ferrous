@@ -153,6 +153,12 @@ TimeSpan delta = end.DurationSince(start);                  // or: end - start
 Option<TimeSpan> checkedDelta = end.CheckedDurationSince(start);
 ```
 
+### Clone-on-Write (`CowStr`, `CowMemory<T>`), `NonEmptyReadOnlySpan<T>`, & `OnceCell<T>`
+
+- **`CowStr` & `CowMemory<T>`**: borrow a `ReadOnlySpan<char>` / `ReadOnlyMemory<T>` on the unmodified fast path with zero heap allocations, or wrap an owned `string` / `T[]` when modification is needed.
+- **`NonEmptyReadOnlySpan<T>` & `NonEmptySpan<T>`**: `[NoDefault]` stack-only counterparts to `NonEmptyList<T>` with guaranteed-safe `Head`, `Tail`, and `NonZero<int>` `Length`.
+- **`OnceCell<T>`**: `[ThreadConfined]` single-threaded value-type lazy cell (`TryGet`, `Get`, `TrySet`, `GetOrInit`, `Take`), enforced single-threaded via `FE0500`.
+
 ---
 
 ## Benefits Over Vanilla .NET
