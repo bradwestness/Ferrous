@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.1] - 2026-11-30
+
+### Fixed
+- `Ferrous.Pedantic` (`FE0439`): avoided emitting a duplicate use-after-return diagnostic on the same line as a cross-method `ArrayPool<T>` double-return via a helper method.
+
+### Changed
+- `Ferrous.Tool`: replaced `[GeneratedRegex]` boilerplate in `SuppressionAuditor` with direct zero-regex scanning and expanded test coverage across `Ferrous.Concurrency.Analyzers`, `Ferrous.Unions`, `Ferrous.Testing`, `Ferrous.Pedantic`, and `Ferrous.Tool` (all packages ≥ 90% line coverage).
+- Synced package READMEs, Wiki guides, project site responsive layout, and Music Store case study for `v3.0`.
+
 ## [3.0.0] - 2026-11-30
 
 ### Added
