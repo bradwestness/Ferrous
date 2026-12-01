@@ -20,6 +20,16 @@ using var guard = ScopeGuard.Defer(resource, static r => r.Release());
 using var rollback = ScopeGuard.Defer(transaction, static tx => tx.Rollback());
 transaction.Commit();
 rollback.Dismiss();
+
+// RAII pooled buffer (exact-length .Span, auto-clears references, no double-return)
+using var rented = RentedBuffer.Rent<byte>(4096);
+ReadPayload(rented.Span);
+
+// SmallVec-style stack-first growable buffer spilling to ArrayPool only if needed
+using var items = new SmallBuffer<int>(stackalloc int[16]);
+items.Add(1);
+items.AddRange([2, 3, 4]);
+Process(items.WrittenReadOnlySpan);
 ```
 
 See the [Scope Guards Guide](https://github.com/bradwestness/Ferrous/wiki/Scope-Guards) and [ferrous.westness.cc](https://ferrous.westness.cc/) for full documentation.

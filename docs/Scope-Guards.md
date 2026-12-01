@@ -68,3 +68,24 @@ deleteTemp.Dismiss(); // Commit succeeded; keep the moved file, still return buf
 | **Forgotten `using`** | Easy to forget to dispose a helper | `[MustUse]` triggers `FE0001` at compile time if you forget `using var` |
 | **Accidental closure alloc** | Silent heap allocation | `FE0403` (`Ferrous.Pedantic`) warns if a capturing lambda is passed to `ScopeGuard.Defer(Action)` |
 | **Commit / rollback** | Manual `bool succeeded` flags | Built-in `guard.Dismiss()` |
+
+---
+
+## RAII Pooled Buffers (`RentedBuffer<T>` & `SmallBuffer<T>`)
+
+`Ferrous.Guard` also provides zero-allocation RAII buffers over `ArrayPool<T>`—eliminating forgotten `Return`, wrong `clearArray` flags, double-returns, and unsliced oversized arrays:
+
+```csharp
+using Ferrous.Guard;
+
+// Exact-length pooled buffer: Span.Length == 1024 even if ArrayPool rents 2048.
+// Reference types are cleared automatically on Dispose(); double-Dispose is a safe no-op.
+using var buffer = RentedBuffer.Rent<byte>(1024);
+FillHeader(buffer.Span);
+
+// SmallVec-style stack-first buffer: 0 heap allocations unless count exceeds stackalloc capacity.
+using var scratch = new SmallBuffer<int>(stackalloc int[16]);
+scratch.Add(10);
+scratch.AddRange([20, 30, 40]);
+Consume(scratch.WrittenReadOnlySpan);
+```

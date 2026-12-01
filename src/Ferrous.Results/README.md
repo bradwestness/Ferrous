@@ -23,6 +23,18 @@ string status = ParsePort("8080")
     .Match(
         onOk: p => $"Listening on {p}",
         onErr: err => $"Failed: {err}");
+
+// Zero-allocation span slicing & iterators
+if ("Content-Type: application/json".AsSpan().TrySplitOnce(": ".AsSpan(), out var key, out var value))
+{
+    // key = "Content-Type", value = "application/json"
+}
+
+foreach (ReadOnlySpan<int> window in new[] { 1, 2, 3, 4 }.AsSpan().Windows(2)) { }
+
+// Monotonic clock (immune to NTP/DST jumps, TimeProvider-testable)
+Instant started = Instant.Now(timeProvider);
+TimeSpan elapsed = started.Elapsed();
 ```
 
 See the [Results & Options Guide](https://github.com/bradwestness/Ferrous/wiki/Results-and-Options) and [ferrous.westness.cc](https://ferrous.westness.cc/) for full documentation.

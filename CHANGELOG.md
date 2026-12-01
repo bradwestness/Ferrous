@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.2.0] - 2026-12-01
+
+### Added
+- `Ferrous.Guard`:
+  - `RentedBuffer` / `RentedBuffer<T>`: `[MustUse]` stack-allocated RAII wrapper around `ArrayPool<T>` rentals with exact-length `.Span`/`.ReadOnlySpan` slicing, automatic reference clearing on disposal, `RentCleared<T>`, and idempotent double-return protection.
+  - `SmallBuffer<T>`: `[MustUse]` Rust `SmallVec`-style `ref struct` backed by an initial caller-provided `stackalloc` `Span<T>` (or initial pooled capacity for reference types) that transparently spills to `ArrayPool<T>` only when capacity is exceeded.
+- `Ferrous.Results`:
+  - `SpanExtensions`: zero-allocation Rust-style `TrySplitOnce`, `TryRSplitOnce`, `Windows(n)` (`ReadOnlySpanWindows<T>`), and `Chunks(n)` (`ReadOnlySpanChunks<T>` / `SpanChunks<T>`) duck-typed `ref struct` enumerators over `ReadOnlySpan<T>` and `Span<T>`.
+  - `Instant`: `[NoDefault] readonly struct` monotonic clock primitive (Rust `std::time::Instant`) wrapping `Stopwatch.GetTimestamp()` or an injected `TimeProvider`, with `Elapsed()`, `DurationSince()`, `SaturatingDurationSince()`, `CheckedDurationSince()`, and `-` subtraction.
+
 ## [3.1.1] - 2026-12-01
 
 ### Changed

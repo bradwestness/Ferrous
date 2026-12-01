@@ -115,6 +115,44 @@ Result<int, string> total = await (
     select a + b);
 ```
 
+### Zero-Allocation Span Slicing & Iterators (`TrySplitOnce`, `Windows`, `Chunks`)
+
+```csharp
+using Ferrous.Results;
+
+// Zero-allocation split on first or last separator (Rust str::split_once / rsplit_once)
+if ("Authorization: Bearer token".AsSpan().TrySplitOnce(": ".AsSpan(), out var header, out var value))
+{
+    // header = "Authorization", value = "Bearer token"
+}
+
+if ("src/Ferrous.Results/Instant.cs".AsSpan().TryRSplitOnce('/', out var dir, out var file))
+{
+    // dir = "src/Ferrous.Results", file = "Instant.cs"
+}
+
+// Stack-allocated ref struct foreach enumerators (Rust slice::windows / chunks / chunks_mut)
+ReadOnlySpan<int> data = [1, 2, 3, 4, 5];
+foreach (ReadOnlySpan<int> window in data.Windows(3)) { /* [1,2,3], [2,3,4], [3,4,5] */ }
+foreach (ReadOnlySpan<int> chunk in data.Chunks(2))   { /* [1,2], [3,4], [5] */ }
+```
+
+### Monotonic Clock Primitive (`Instant`)
+
+`Instant` is a `[NoDefault] readonly struct` wrapping `Stopwatch.GetTimestamp()` or an injected `TimeProvider` (runtime companion to `FE0445` `TimeDisciplineAnalyzer`):
+
+```csharp
+using Ferrous.Results;
+
+Instant start = Instant.Now(timeProvider);
+DoWork();
+TimeSpan elapsed = start.Elapsed();
+
+Instant end = Instant.Now(timeProvider);
+TimeSpan delta = end.DurationSince(start);                  // or: end - start
+Option<TimeSpan> checkedDelta = end.CheckedDurationSince(start);
+```
+
 ---
 
 ## Benefits Over Vanilla .NET
