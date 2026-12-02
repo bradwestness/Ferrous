@@ -34,7 +34,8 @@ internal static class InitCommand
     public static Result<string, string> Run(string[] args)
     {
         bool strict = args.Any(static a => a.Equals("--strict", StringComparison.OrdinalIgnoreCase));
-        bool writeProps = strict || args.Any(static a => a.Equals("--props", StringComparison.OrdinalIgnoreCase));
+        bool analyzersOnly = args.Any(static a => a.Equals("--analyzers-only", StringComparison.OrdinalIgnoreCase));
+        bool writeProps = strict || analyzersOnly || args.Any(static a => a.Equals("--props", StringComparison.OrdinalIgnoreCase));
         string dir = args.FirstOrDefault(static a => !a.StartsWith('-')) ?? Directory.GetCurrentDirectory();
 
         if (!Directory.Exists(dir))
@@ -84,15 +85,17 @@ internal static class InitCommand
         if (writeProps)
         {
             string propsPath = Path.Combine(dir, "Directory.Build.props");
-            EnsureStrictBuildProps(propsPath, strict);
+            EnsureStrictBuildProps(propsPath, strict, analyzersOnly);
             summary.AppendLine(CultureInfo.InvariantCulture, $"Configured strict MSBuild properties in '{propsPath}'.");
         }
 
-        summary.Append("Next: dotnet add package Ferrous");
+        summary.Append(analyzersOnly
+            ? "Next: dotnet restore (zero-dependency Ferrous.Analyzers configured in Directory.Build.props)"
+            : "Next: dotnet add package Ferrous");
         return Result.Ok<string, string>(summary.ToString());
     }
 
-    private static void EnsureStrictBuildProps(string propsPath, bool strict)
+    private static void EnsureStrictBuildProps(string propsPath, bool strict, bool analyzersOnly)
     {
         if (!File.Exists(propsPath))
         {
@@ -108,6 +111,13 @@ internal static class InitCommand
             }
 
             sb.AppendLine("  </PropertyGroup>");
+            if (analyzersOnly)
+            {
+                sb.AppendLine("  <ItemGroup>");
+                sb.AppendLine("    <PackageReference Include=\"Ferrous.Analyzers\" Version=\"3.4.0\" PrivateAssets=\"all\" />");
+                sb.AppendLine("  </ItemGroup>");
+            }
+
             sb.AppendLine("</Project>");
             File.WriteAllText(propsPath, sb.ToString());
             return;
@@ -136,7 +146,36 @@ internal static class InitCommand
             EnsureProperty(propGroup, "FerrousPedantic", "true");
         }
 
+        if (analyzersOnly)
+        {
+            EnsureAnalyzerPackageReference(root);
+        }
+
         doc.Save(propsPath);
+    }
+
+    private static void EnsureAnalyzerPackageReference(XElement root)
+    {
+        bool alreadyReferenced = root
+            .Descendants("PackageReference")
+            .Any(static pr => string.Equals(
+                pr.Attribute("Include")?.Value,
+                "Ferrous.Analyzers",
+                StringComparison.OrdinalIgnoreCase));
+
+        if (alreadyReferenced)
+        {
+            return;
+        }
+
+        var itemGroup = new XElement(
+            "ItemGroup",
+            new XElement(
+                "PackageReference",
+                new XAttribute("Include", "Ferrous.Analyzers"),
+                new XAttribute("Version", "3.4.0"),
+                new XAttribute("PrivateAssets", "all")));
+        root.Add(itemGroup);
     }
 
     private static void EnsureProperty(XElement propGroup, string name, string value)

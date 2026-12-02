@@ -124,6 +124,33 @@ public sealed class CollectionMutationAnalyzerTests
         Assert.Contains("foreach enumerator", fe0204[0].GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task ForEach_MutatingSameFieldOnDifferentReceiver_DoesNotReportFE0204()
+    {
+        const string code = """
+            using System.Collections.Generic;
+
+            public sealed class Policy
+            {
+                private List<string> _paths = new();
+
+                public Policy Clone()
+                {
+                    var cloned = new Policy();
+                    foreach (string path in this._paths)
+                    {
+                        cloned._paths.Add(path);
+                    }
+
+                    return cloned;
+                }
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(code);
+        Assert.DoesNotContain(diagnostics, d => d.Id == CollectionMutationAnalyzer.DiagnosticId);
+    }
+
     private static async Task<ImmutableArray<Diagnostic>> AnalyzeAsync(string source)
     {
         SyntaxTree tree = CSharpSyntaxTree.ParseText(source);

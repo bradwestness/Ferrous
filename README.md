@@ -12,6 +12,33 @@
 
 `Ferrous` brings Rust's engineering guarantees to C#—data-owning `Mutex<T>` / `AsyncMutex<T>`, zero-allocation `ScopeGuard` / `Result<T, TError>` / `Option<T>`, zero-boxing `[DiscriminatedUnion]`, `[Newtype]`, `[TypedBuilder]`, and `[TryFromEnum]` source generators, cross-method CFG-based ownership / borrowing / typestate / resource-leak verification, and **`rustc`-style Roslyn diagnostics (`FE*`)** with the `dotnet fe` CLI.
 
+## Progressive Adoption (Start in 10 Seconds)
+
+You don't need to rewrite your app—or even edit a `.csproj`—to start using Ferrous. Adopt it one step at a time:
+
+1. **Scan any repo with zero changes (`dotnet fe check`):**
+   ```bash
+   dotnet tool install -g Ferrous.Tool
+   dotnet fe check --pedantic
+   ```
+   Injects all Ferrous Roslyn analyzers into `dotnet build` to surface concurrency, memory, resource-leak, and AOT hazards immediately—great for trying Ferrous out or gating CI without touching project files.
+
+2. **Add real-time IDE squiggles & quick-fixes with zero runtime deps (`Ferrous.Analyzers`):**
+   ```bash
+   dotnet add package Ferrous.Analyzers
+   # Or configure repo-wide in Directory.Build.props:
+   dotnet fe init --analyzers-only --strict
+   ```
+   Marked `DevelopmentDependency=true` (`PrivateAssets="all"`), so it **never** leaks into a library's `.nuspec` or build output. Need `[MustUse]`, `[NoAlloc]`, `[Closed]`, `[ThreadConfined]`, or `[Consuming]` internally too? Enable `<FerrousEmbedAttributes>true</FerrousEmbedAttributes>` to emit `internal` copies—still zero shipped Ferrous DLLs.
+
+3. **Adopt the full suite when you want the runtime types & generators (`Ferrous`):**
+   ```bash
+   dotnet add package Ferrous
+   # Or scaffold a fresh project:
+   dotnet new install Ferrous.Templates && dotnet new ferrous -n MyApp
+   ```
+   Pulls in zero-allocation `Result<T, E>`, `Option<T>`, `Mutex<T>`, `TaskScope`, `ScopeGuard`, `[DiscriminatedUnion]`, `[Newtype]`, `[TypedBuilder]`, and all analyzers.
+
 ### Why Ferrous for Agentic Coding?
 
 AI coding agents write C# fast—and subtle .NET footguns slip past a default `dotnet build` (swallowed exceptions, `ValueTask` double-awaits, leaked `IDisposable`/`ArrayPool`/`NativeMemory` handles, `DbContext`/`List<T>` captured in `Task.Run`, cross-method lock-order deadlocks, reflection-based JSON in NativeAOT, format-string mismatches, dropped `CancellationToken`s). With `<FerrousPedantic>true</FerrousPedantic>` and `TreatWarningsAsErrors=true`, **the compiler becomes a deterministic, zero-hallucination guardrail**:
@@ -28,17 +55,12 @@ AI coding agents write C# fast—and subtle .NET footguns slip past a default `d
 
 ## Packages
 
-Install everything at once via the metapackage:
-
-```bash
-dotnet add package Ferrous
-```
-
-Or pick individual packages a la carte:
+Install the full suite (`dotnet add package Ferrous`), install **analyzers only** with zero runtime dependencies (`dotnet add package Ferrous.Analyzers`), or pick individual packages a la carte:
 
 | Package | Category | Description |
 | :--- | :---: | :--- |
 | **`Ferrous`** | Metapackage | Pulls in all runtime libraries, source generators, and Roslyn analyzers |
+| **`Ferrous.Analyzers`** | Analyzers Only | Zero-runtime-dependency (`DevelopmentDependency=true`) bundle of all Ferrous Roslyn analyzers, code fixes, `<FerrousPedantic>true</FerrousPedantic>`, and optional internal `<FerrousEmbedAttributes>true</FerrousEmbedAttributes>` |
 | **`Ferrous.Core`** | Contracts | Shared attributes (`[MustUse]`, `[DiscriminatedUnion]`, `[Newtype]`, `[TypedBuilder]`, `[TryFromEnum]`, `[InlineVec]`, `[Consuming]`, `[ConsumesSelf]`, `[Borrow]`, `[BorrowMut]`, `[Typestate]`, `[ThreadConfined]`, `[NoDefault]`, `[NoAlloc]`, `[Checked]`, `[Closed]`, `[Immutable]`) and `FerrousDiagnostics` constants |
 | **`Ferrous.Guard`** | Runtime | Zero-allocation `ref struct` RAII guards & buffers (`ScopeGuard`, `ScopedValue<T>`, `RentedBuffer<T>`, `SmallBuffer<T>`, `FixedList<T>`, `FixedRingBuffer<T>`, `Mem`) |
 | **`Ferrous.Results`** | Runtime | Allocation-free `Result<T, TError>`, `Option<T>`, `CheckedMath`, `NonZero<T>`, `NonEmptyString`, `NonEmptyList<T>`, `NonEmptyReadOnlySpan<T>`, `CowStr`/`CowMemory<T>`, `OnceCell<T>`, `Instant`, safe `.Get(...)`, and span `TrySplitOnce`/`Windows`/`Chunks` |
@@ -54,7 +76,7 @@ Or pick individual packages a la carte:
 | **`Ferrous.EntityFrameworkCore`** | Data (Opt-In) | EF Core `ValueConverter`s for `NonEmptyString`, `NonZero<T>`, and `[Newtype]` (`UseFerrousConventions()` / `UseFerrousNewtypes()`) + `FirstOrErrAsync` / `SingleOrErrAsync` |
 | **`Ferrous.Http`** | HTTP (Opt-In) | Exception-free `HttpClient` extensions returning `Task<Result<T, HttpError>>` (`[DiscriminatedUnion]`) with NativeAOT `JsonTypeInfo<T>` overloads |
 | **`Ferrous.Testing`** | Testing | `trybuild`-style `CompileAssert`, `proptest`-style `PropAssert.ForAll` / `ForAllAsync` + `Gen<T>` shrinking, `Result`/`Option` assertions, and `AllocAssert.Zero` |
-| **`Ferrous.Tool`** | CLI Tool | `dotnet fe` global/local tool (`expand`, `graph`, `init`, `audit`, `doctest`, `test`, `doc`, `migrate`, `bench`) |
+| **`Ferrous.Tool`** | CLI Tool | `dotnet fe` global/local tool (`check`, `expand`, `graph`, `init`, `audit`, `doctest`, `test`, `doc`, `migrate`, `bench`) |
 | **`Ferrous.Templates`** | Template | `dotnet new ferrous` project template pre-wired with `<FerrousPedantic>true</FerrousPedantic>`, CPM, lockfiles, and NativeAOT |
 
 ## Quick Examples

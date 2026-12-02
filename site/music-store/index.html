@@ -128,6 +128,33 @@
 }</code></pre>
         </div>
 
+        <h3>Step 1: Zero-Touch Baseline Scan (<code>dotnet fe check</code>)</h3>
+        <p>
+          Before adding a single Ferrous NuGet package or editing any <code>.csproj</code>, you can run the
+          <code>dotnet fe</code> CLI directly against the untouched baseline to see what Ferrous's Roslyn analyzers
+          catch on plain C#:
+        </p>
+
+        <div class="code-block">
+          <div class="code-label before">Terminal — zero-touch scan on chapter-01-vanilla (no Ferrous packages installed)</div>
+          <pre><code>$ dotnet fe check --pedantic
+
+src/MusicStore.Api/Program.cs(9,5): error FE0419: disposable local 'keepAliveConnection' of type 'SqliteConnection?' may leave scope without being disposed; help: declare it with 'using var' or ensure 'Dispose()' runs on all exit paths
+
+Build FAILED. (1 Error, 1.94s)</code></pre>
+        </div>
+
+        <p>
+          Even in a tiny, freshly written baseline that already compiles cleanly under <code>&lt;Nullable&gt;enable&lt;/Nullable&gt;</code>
+          and <code>TreatWarningsAsErrors</code>, <code>dotnet fe check</code> immediately surfaces a real
+          <code>SqliteConnection</code> resource leak (<code>FE0419</code>). If you only want that compile-time safety
+          net without shipping any Ferrous runtime assemblies (e.g. in a NuGet library), you can stop here with
+          <code>dotnet fe check</code> in CI or add the zero-dependency <code>Ferrous.Analyzers</code> package.
+          To eliminate the deeper <em>structural</em> hazards above—primitive obsession, hidden exceptions, detached
+          locks, and invalid order transitions—we'll progressively introduce Ferrous's zero-allocation types and
+          source generators in Chapters 2–12.
+        </p>
+
         <div class="callout">
           <div class="callout-title">How Every Chapter Works</div>
           <p>
@@ -713,6 +740,14 @@ api.MapPost("/orders", async (CheckoutRequest req, StoreService svc, Cancellatio
             <code>dotnet fe graph ./src --format mermaid</code> to keep the typestate diagram in sync, and
             <code>dotnet fe audit . --suppressions --format sarif</code> in CI so no unjustified
             <code>#pragma warning disable FE*</code> can bypass the compiler.
+          </p>
+          <p style="margin-top: 10px;">
+            <strong>Want the analyzers without shipping a Ferrous runtime dependency?</strong>
+            Library authors can install <code>Ferrous.Analyzers</code> (marked <code>DevelopmentDependency=true</code>,
+            so it never leaks into a library's <code>.nuspec</code>, with optional
+            <code>&lt;FerrousEmbedAttributes&gt;true&lt;/FerrousEmbedAttributes&gt;</code> for internal-only attributes)—or
+            run <code>dotnet fe check --pedantic</code> in CI to inject all Ferrous analyzers into any
+            <code>.csproj</code> / <code>.sln</code> without modifying project files at all.
           </p>
         </div>
       </article>

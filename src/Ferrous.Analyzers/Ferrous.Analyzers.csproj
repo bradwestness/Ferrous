@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <DevelopmentDependency>true</DevelopmentDependency>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <IncludeSymbols>false</IncludeSymbols>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+    <Description>Zero-runtime-dependency Roslyn analyzer &amp; code-fix bundle for Ferrous (FE0001, FE0200-FE0204, FE0300-FE0303, FE0400-FE0446, FE0500-FE0508). Marked DevelopmentDependency=true so downstream library consumers never take a Ferrous dependency. Supports optional &lt;FerrousEmbedAttributes&gt;true&lt;/FerrousEmbedAttributes&gt; internal attributes.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ferrous.Annotations\Ferrous.Annotations.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <ProjectReference Include="..\Ferrous.Ownership\Ferrous.Ownership.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <ProjectReference Include="..\Ferrous.States\Ferrous.States.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <ProjectReference Include="..\Ferrous.Pedantic\Ferrous.Pedantic.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <ProjectReference Include="..\Ferrous.Concurrency.Analyzers\Ferrous.Concurrency.Analyzers.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <ProjectReference Include="..\Ferrous.CodeFixes\Ferrous.CodeFixes.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="$(OutputPath)\$(AssemblyName).dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    <None Include="..\Ferrous.Annotations\bin\$(Configuration)\netstandard2.0\Ferrous.Annotations.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    <None Include="..\Ferrous.Ownership\bin\$(Configuration)\netstandard2.0\Ferrous.Ownership.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    <None Include="..\Ferrous.States\bin\$(Configuration)\netstandard2.0\Ferrous.States.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    <None Include="..\Ferrous.Pedantic\bin\$(Configuration)\netstandard2.0\Ferrous.Pedantic.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    <None Include="..\Ferrous.Concurrency.Analyzers\bin\$(Configuration)\netstandard2.0\Ferrous.Concurrency.Analyzers.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    <None Include="..\Ferrous.CodeFixes\bin\$(Configuration)\netstandard2.0\Ferrous.CodeFixes.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+
+    <None Include="buildTransitive\Ferrous.Analyzers.props" Pack="true" PackagePath="buildTransitive" />
+    <None Include="..\Ferrous.Pedantic\buildTransitive\Ferrous.Pedantic.globalconfig" Pack="true" PackagePath="buildTransitive\Ferrous.Pedantic.globalconfig" />
+    <None Include="..\Ferrous.Pedantic\buildTransitive\Ferrous.Pedantic.TestRelaxation.globalconfig" Pack="true" PackagePath="buildTransitive\Ferrous.Pedantic.TestRelaxation.globalconfig" />
+  </ItemGroup>
+</Project>

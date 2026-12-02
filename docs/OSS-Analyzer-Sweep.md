@@ -10,6 +10,19 @@ To validate analyzer stability (zero `AD0001` crashes) and precision (eliminatin
 
 External repositories are shallow-cloned into a temporary directory (`/tmp/ferrous-oss-sweep/`) so `Ferrous` never vendors external code, and target `.csproj` files are never modified.
 
+### Quick Way: One-Command `dotnet fe check`
+
+You can now run a zero-touch sweep on any `.csproj` or `.sln` in a single command using **`Ferrous.Tool`**:
+
+```bash
+dotnet tool install -g Ferrous.Tool
+dotnet fe check /tmp/ferrous-oss-sweep/repo/src/Project.csproj --sarif /tmp/ferrous-oss-sweep/out.sarif
+```
+
+`dotnet fe check` bundles all Ferrous Roslyn analyzers and injects them into `dotnet build` automatically via `CustomAfterMicrosoftCommonTargets` without modifying any project files (pass `--pedantic` to escalate `FE*` warnings to build errors).
+
+### Manual Warning-Only Sweep (For Multi-Project Repos with `TreatWarningsAsErrors=true`)
+
 ### 1. Build Ferrous Analyzers Once
 
 ```bash
@@ -68,9 +81,9 @@ Parse the `.sarif` reports by `ruleId`, inspect high-signal concurrency/memory/o
 
 ---
 
-## 14-Repository Corpus Results
+## 15-Repository Corpus Results
 
-All 14 repositories below were swept with **0 `AD0001` crashes** in any Ferrous analyzer across `netstandard2.0`, `net8.0`, `net10.0`, and `net11.0`:
+All 15 repositories below were swept with **0 `AD0001` crashes** in any Ferrous analyzer across `netstandard2.0`, `net8.0`, `net10.0`, and `net11.0`:
 
 | Repository | Project Swept | TFM | Total `FE*` | Ferrous `AD0001` | Key Outcome |
 | --- | --- | --- | ---: | ---: | --- |
@@ -88,6 +101,7 @@ All 14 repositories below were swept with **0 `AD0001` crashes** in any Ferrous 
 | **gRPC for .NET** (`grpc/grpc-dotnet`) | `Grpc.Net.Client` | `net10.0` | 102 | 0 | 0 new false positives on hardened rules |
 | **RabbitMQ.Client** (`rabbitmq/rabbitmq-dotnet-client`) | `RabbitMQ.Client` | `net8.0` | 314 | 0 | 0 new false positives on hardened rules |
 | **LiteDB** (`mbdavid/LiteDB`) | `LiteDB` | `netstandard2.0` | 469 | 0 | 0 new false positives on hardened rules |
+| **Azure Cosmos DB .NET SDK** (`Azure/azure-cosmos-dotnet-v3`) | `Microsoft.Azure.Cosmos.Direct` | `netstandard2.0` | 525 | 0 | Swept via `dotnet fe check`; hardened `FE0502` (`try/finally` lock release) & `FE0204` (field receiver identity) |
 
 ---
 
@@ -107,7 +121,7 @@ All 14 repositories below were swept with **0 `AD0001` crashes** in any Ferrous 
 
 ## Ferrous Precision Improvements Surfaced
 
-Every false positive discovered during the 14-repo sweep was fixed and locked down with regression tests:
+Every false positive discovered during the 15-repo sweep was fixed and locked down with regression tests:
 
 | Rule | Pattern Surfaced | Source Repo(s) | Shipped In |
 | --- | --- | --- | --- |
@@ -120,3 +134,6 @@ Every false positive discovered during the 14-repo sweep was fixed and locked do
 | `FE0507` | `out var vt` reassignment in loops (`RefKind.Out` + `IDeclarationExpressionOperation`) | Kestrel | `v3.3.2` |
 | `FE0507` | `else` branch of `if (!vt.IsCompletedSuccessfully)` | Kestrel | `v3.3.2` |
 | `FE0204` | Concrete `Dictionary<K, V>.Remove(...)` in `foreach` + multi-stmt mutate-then-`break` | EF Core, Orleans, Kestrel | `v3.3.2` |
+| `FE0502` | Lock released in `try/finally` (`ControlFlowBranch.FinallyRegions`) before subsequent `await` | Azure Cosmos DB .NET SDK | `v3.4.0` |
+| `FE0204` | Field-backed collection mutated on a different receiver instance (`this._x` vs `cloned._x`) | Azure Cosmos DB .NET SDK | `v3.4.0` |
+| `FE0434` | `SemaphoreSlim` without `AvailableWaitHandle` + `Dispose()` helper-method delegation | Azure Cosmos DB .NET SDK | `v3.4.0` |

@@ -117,6 +117,7 @@ public sealed class OwnedDisposableFieldAnalyzer : DiagnosticAnalyzer
     {
         var result = new List<IFieldSymbol>();
         var ctorNewAssigned = CollectFieldsInitializedWithNewInCtors(type);
+        bool accessesWaitHandle = TypeAccessesAvailableWaitHandle(type);
 
         foreach (ISymbol member in type.GetMembers())
         {
@@ -125,7 +126,7 @@ public sealed class OwnedDisposableFieldAnalyzer : DiagnosticAnalyzer
                 continue;
             }
 
-            if (!IsDisposableType(field.Type, iDisposable, iAsyncDisposable))
+            if (!IsDisposableType(field.Type, iDisposable, iAsyncDisposable, accessesWaitHandle))
             {
                 continue;
             }
@@ -138,6 +139,19 @@ public sealed class OwnedDisposableFieldAnalyzer : DiagnosticAnalyzer
         }
 
         return result;
+    }
+
+    private static bool TypeAccessesAvailableWaitHandle(INamedTypeSymbol type)
+    {
+        foreach (SyntaxReference syntaxRef in type.DeclaringSyntaxReferences)
+        {
+            if (syntaxRef.GetSyntax().ToString().Contains("AvailableWaitHandle", StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool FieldHasNewInitializer(IFieldSymbol field)
@@ -185,28 +199,88 @@ public sealed class OwnedDisposableFieldAnalyzer : DiagnosticAnalyzer
 
     private static string CollectDisposeMethodsSource(INamedTypeSymbol type)
     {
-        var parts = new List<string>();
+        var methodsByName = new Dictionary<string, List<SyntaxNode>>(StringComparer.Ordinal);
         foreach (ISymbol member in type.GetMembers())
         {
-            if (member is IMethodSymbol { Name: "Dispose" or "DisposeAsync" } method)
+            if (member is not IMethodSymbol { MethodKind: MethodKind.Ordinary } method)
             {
-                foreach (SyntaxReference syntaxRef in method.DeclaringSyntaxReferences)
-                {
-                    parts.Add(syntaxRef.GetSyntax().ToString());
-                }
+                continue;
+            }
+
+            if (!methodsByName.TryGetValue(method.Name, out List<SyntaxNode>? nodes))
+            {
+                nodes = [];
+                methodsByName[method.Name] = nodes;
+            }
+
+            foreach (SyntaxReference syntaxRef in method.DeclaringSyntaxReferences)
+            {
+                nodes.Add(syntaxRef.GetSyntax());
+            }
+        }
+
+        var parts = new List<string>();
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        var queue = new Queue<string>();
+        queue.Enqueue("Dispose");
+        queue.Enqueue("DisposeAsync");
+
+        while (queue.Count > 0)
+        {
+            string name = queue.Dequeue();
+            if (!visited.Add(name) || !methodsByName.TryGetValue(name, out List<SyntaxNode>? decls))
+            {
+                continue;
+            }
+
+            foreach (SyntaxNode decl in decls)
+            {
+                parts.Add(decl.ToString());
+                EnqueueCalledHelpers(decl, methodsByName, visited, queue);
             }
         }
 
         return string.Join("\n", parts);
     }
 
-    private static bool IsDisposableType(ITypeSymbol type, INamedTypeSymbol? iDisposable, INamedTypeSymbol? iAsyncDisposable)
+    private static void EnqueueCalledHelpers(
+        SyntaxNode decl,
+        Dictionary<string, List<SyntaxNode>> methodsByName,
+        HashSet<string> visited,
+        Queue<string> queue)
+    {
+        foreach (InvocationExpressionSyntax inv in decl.DescendantNodes().OfType<InvocationExpressionSyntax>())
+        {
+            string? calleeName = inv.Expression switch
+            {
+                IdentifierNameSyntax id => id.Identifier.ValueText,
+                MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax, Name: IdentifierNameSyntax id } => id.Identifier.ValueText,
+                _ => null,
+            };
+
+            if (calleeName is not null && !visited.Contains(calleeName) && methodsByName.ContainsKey(calleeName))
+            {
+                queue.Enqueue(calleeName);
+            }
+        }
+    }
+
+    private static bool IsDisposableType(
+        ITypeSymbol type,
+        INamedTypeSymbol? iDisposable,
+        INamedTypeSymbol? iAsyncDisposable,
+        bool accessesWaitHandle)
     {
         string origName = type.OriginalDefinition.ToDisplayString();
         if (origName is "System.Threading.Tasks.Task"
             or "System.Threading.Tasks.Task<TResult>"
             or "System.Threading.Tasks.ValueTask"
             or "System.Threading.Tasks.ValueTask<TResult>")
+        {
+            return false;
+        }
+
+        if (origName == "System.Threading.SemaphoreSlim" && !accessesWaitHandle)
         {
             return false;
         }

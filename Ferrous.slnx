@@ -7,6 +7,7 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/Ferrous/Ferrous.csproj" />
+    <Project Path="src/Ferrous.Analyzers/Ferrous.Analyzers.csproj" />
     <Project Path="src/Ferrous.Core/Ferrous.Core.csproj" />
     <Project Path="src/Ferrous.Guard/Ferrous.Guard.csproj" />
     <Project Path="src/Ferrous.Results/Ferrous.Results.csproj" />
@@ -25,6 +26,7 @@
     <Project Path="src/Ferrous.Http/Ferrous.Http.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Ferrous.Analyzers.Tests/Ferrous.Analyzers.Tests.csproj" />
     <Project Path="tests/Ferrous.Guard.Tests/Ferrous.Guard.Tests.csproj" />
     <Project Path="tests/Ferrous.Results.Tests/Ferrous.Results.Tests.csproj" />
     <Project Path="tests/Ferrous.Concurrency.Tests/Ferrous.Concurrency.Tests.csproj" />

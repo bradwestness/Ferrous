@@ -157,6 +157,59 @@ public sealed class PedanticV26AnalyzerTests
     }
 
     [Fact]
+    public void OwnedDisposableField_ExemptsSemaphoreSlimWithoutWaitHandle_AndFollowsDisposeHelpers()
+    {
+        const string okCode = """
+            using System;
+            using System.IO;
+            using System.Threading;
+            using System.Threading.Tasks;
+
+            public sealed class AsyncGate
+            {
+                private readonly SemaphoreSlim _sem = new(1, 1);
+
+                public async Task RunAsync()
+                {
+                    await _sem.WaitAsync();
+                    _sem.Release();
+                }
+            }
+
+            public sealed class HelperDisposer : IDisposable
+            {
+                private readonly MemoryStream _stream = new();
+
+                public void Dispose()
+                {
+                    this.CleanupResources();
+                }
+
+                private void CleanupResources()
+                {
+                    _stream.Dispose();
+                }
+            }
+            """;
+
+        CompileAssert.Succeeds(okCode);
+
+        const string waitHandleCode = """
+            using System.Threading;
+
+            public sealed class WaitHandleOwner
+            {
+                private readonly SemaphoreSlim _sem = new(1, 1);
+
+                public WaitHandle GetHandle() => _sem.AvailableWaitHandle;
+            }
+            """;
+
+        CompileResult result = CompileAssert.Fails(waitHandleCode, OwnedDisposableFieldAnalyzer.DiagnosticId);
+        Assert.Single(result.Diagnostics, static d => d.Id == FerrousDiagnostics.OwnedDisposableFieldNotDisposed);
+    }
+
+    [Fact]
     public async Task WildcardMatchArmAnalyzer_WhenEnabled_ReportsFE0435()
     {
         const string code = """

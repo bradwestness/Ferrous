@@ -9,7 +9,7 @@
     <IsTrimmable>false</IsTrimmable>
     <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
     <EnableAotAnalyzer>false</EnableAotAnalyzer>
-    <Description>The `dotnet fe` CLI tool: expand [DiscriminatedUnion] generated code, visualize [Typestate] graphs as Mermaid diagrams, initialize .editorconfig rules, and audit repositories for Rust-strict .NET hygiene.</Description>
+    <Description>The `dotnet fe` CLI tool: run zero-touch Ferrous Roslyn analysis on any project (`check`), expand [DiscriminatedUnion] generated code, visualize [Typestate] graphs, initialize .editorconfig/Directory.Build.props, generate API docs, and audit repositories for Rust-strict .NET hygiene.</Description>
   </PropertyGroup>
 
   <ItemGroup>
@@ -25,5 +25,18 @@
     <ProjectReference Include="..\Ferrous.Ownership\Ferrous.Ownership.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <ProjectReference Include="..\Ferrous.States\Ferrous.States.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <ProjectReference Include="..\Ferrous.Pedantic\Ferrous.Pedantic.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <ProjectReference Include="..\Ferrous.Concurrency.Analyzers\Ferrous.Concurrency.Analyzers.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <ProjectReference Include="..\Ferrous.Analyzers\Ferrous.Analyzers.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="..\Ferrous.Analyzers\bin\$(Configuration)\netstandard2.0\Ferrous.Analyzers.dll" Link="analyzers\Ferrous.Analyzers.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Pack="false" Visible="false" />
+    <Content Include="..\Ferrous.Annotations\bin\$(Configuration)\netstandard2.0\Ferrous.Annotations.dll" Link="analyzers\Ferrous.Annotations.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Pack="false" Visible="false" />
+    <Content Include="..\Ferrous.Ownership\bin\$(Configuration)\netstandard2.0\Ferrous.Ownership.dll" Link="analyzers\Ferrous.Ownership.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Pack="false" Visible="false" />
+    <Content Include="..\Ferrous.States\bin\$(Configuration)\netstandard2.0\Ferrous.States.dll" Link="analyzers\Ferrous.States.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Pack="false" Visible="false" />
+    <Content Include="..\Ferrous.Pedantic\bin\$(Configuration)\netstandard2.0\Ferrous.Pedantic.dll" Link="analyzers\Ferrous.Pedantic.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Pack="false" Visible="false" />
+    <Content Include="..\Ferrous.Concurrency.Analyzers\bin\$(Configuration)\netstandard2.0\Ferrous.Concurrency.Analyzers.dll" Link="analyzers\Ferrous.Concurrency.Analyzers.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Pack="false" Visible="false" />
+    <Content Include="..\Ferrous.Pedantic\buildTransitive\Ferrous.Pedantic.globalconfig" Link="analyzers\Ferrous.Pedantic.globalconfig" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Pack="false" Visible="false" />
+    <Content Include="..\Ferrous.Pedantic\buildTransitive\Ferrous.Pedantic.TestRelaxation.globalconfig" Link="analyzers\Ferrous.Pedantic.TestRelaxation.globalconfig" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Pack="false" Visible="false" />
   </ItemGroup>
 </Project>

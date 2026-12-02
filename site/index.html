@@ -53,8 +53,12 @@
         </p>
 
         <div class="install-box">
-          <code>dotnet add package Ferrous</code>
+          <code>dotnet tool install -g Ferrous.Tool &amp;&amp; dotnet fe check --pedantic</code>
         </div>
+        <p class="subtitle" style="font-size: 0.92rem; margin-top: -10px; margin-bottom: 24px;">
+          Then add IDE squiggles with zero runtime deps: <code>dotnet add package Ferrous.Analyzers</code>
+          &middot; Or adopt the full suite: <code>dotnet add package Ferrous</code>
+        </p>
 
         <div class="cta-row">
           <a class="btn btn-primary" href="api/">Browse API Reference &rarr;</a>
@@ -114,8 +118,9 @@
             <h3>Agentic Coding &amp; Strict CI</h3>
             <p>
               <code>&lt;FerrousPedantic&gt;true&lt;/FerrousPedantic&gt;</code> turns all <code>FE*</code> rules into build errors with
-              actionable <code>; help:</code> hints, while <code>dotnet fe audit --suppressions --format json|sarif</code>
-              prevents unjustified <code>#pragma warning disable FE*</code> shortcuts—paired with
+              actionable <code>; help:</code> hints. Ship zero runtime deps with <code>Ferrous.Analyzers</code>
+              (<code>DevelopmentDependency=true</code>) or run <code>dotnet fe check --pedantic</code> and
+              <code>dotnet fe audit --suppressions --format json|sarif</code> in CI—paired with
               <code>CompileAssert</code>, <code>PropAssert</code>, and <code>dotnet fe doc</code>.
             </p>
           </article>

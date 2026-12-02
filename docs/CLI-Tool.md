@@ -13,16 +13,24 @@ dotnet tool install -g Ferrous.Tool
 1. **Bootstrap Rust-strict settings in a repo:**
    ```bash
    dotnet fe init --strict
+   # Or configure zero-runtime-dependency Ferrous.Analyzers repo-wide:
+   dotnet fe init --analyzers-only --strict
    ```
-   Generates `.editorconfig` entries for all `FE0001`–`FE0508` rules (elevating warnings to `error` when `--strict` is passed) and creates/updates `Directory.Build.props` with `<Nullable>enable</Nullable>`, `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>`, `<AnalysisLevel>latest-recommended</AnalysisLevel>`, and `<FerrousPedantic>true</FerrousPedantic>` (also available without `--strict` via `--props`). Idempotent on re-runs.
+   Generates `.editorconfig` entries for all `FE0001`–`FE0508` rules (elevating warnings to `error` when `--strict` is passed) and creates/updates `Directory.Build.props` with `<Nullable>enable</Nullable>`, `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>`, `<AnalysisLevel>latest-recommended</AnalysisLevel>`, and `<FerrousPedantic>true</FerrousPedantic>` (also available without `--strict` via `--props`, or with `Ferrous.Analyzers` `PrivateAssets="all"` via `--analyzers-only`). Idempotent on re-runs.
 
-2. **Enforce build, supply-chain & NativeAOT hygiene in CI:**
+2. **Run Ferrous Roslyn analyzers on any repo without editing `.csproj` files:**
+   ```bash
+   dotnet fe check --pedantic --sarif ferrous.sarif
+   ```
+   Injects the bundled Ferrous Roslyn analyzers (`FE0001`, `FE0200`–`FE0204`, `FE0300`–`FE0303`, `FE0400`–`FE0446`, `FE0500`–`FE0508`) directly into `dotnet build` via MSBuild without modifying project files or adding package references. Pass `--embed-attributes` to also emit `internal` Ferrous attributes during the check.
+
+3. **Enforce build, supply-chain & NativeAOT hygiene in CI:**
    ```bash
    dotnet fe audit . --packages --allow-licenses MIT --lockfile --semver --aot --cve --suppressions --format json
    ```
    Verifies `<Nullable>enable</Nullable>`, `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>`, `<AnalysisLevel>`, pinned package versions, SPDX license allowlists, `packages.lock.json`, `<EnablePackageValidation>true</EnablePackageValidation>`, NativeAOT/trimming readiness, and `dotnet list package --vulnerable --deprecated`.
 
-3. **Build a zero-config, searchable API docs site (like `cargo doc`):**
+4. **Build a zero-config, searchable API docs site (like `cargo doc`):**
    ```bash
    dotnet fe doc ./src --output ./docs-site --title "My API Reference" --logo ./assets/icon.png --open
    ```
@@ -34,20 +42,20 @@ dotnet tool install -g Ferrous.Tool
 
    See Ferrous's own dogfooded site at [https://ferrous.westness.cc/api/](https://ferrous.westness.cc/api/).
 
-4. **Run executable doc-tests & unit tests together (like `cargo test`):**
+5. **Run executable doc-tests & unit tests together (like `cargo test`):**
    ```bash
    dotnet fe doctest ./src
    dotnet fe test .
    ```
    Extracts, compiles, and runs `/// <example><code>` XML doc blocks and fenced ` ```csharp ` Markdown blocks (supporting `no_run`, `ignore`, `compile_fail`, and `compile_fail(FE0200)`).
 
-5. **Generate & verify typestate diagrams:**
+6. **Generate & verify typestate diagrams:**
    ```bash
    dotnet fe graph src/ --format mermaid --write README.md
    ```
    Scans `[Typestate]` (`IsInitial`, `IsTerminal`) and `[ConsumesSelf]` declarations, emits a Mermaid `stateDiagram-v2`, optionally updates Markdown files in-place, and warns about unreachable or non-terminal dead-end states.
 
-6. **Inspect generated union & newtype code (like `cargo expand`):**
+7. **Inspect generated union & newtype code (like `cargo expand`):**
    ```bash
    dotnet fe expand src/PaymentEvent.cs --type PaymentEvent
    ```
@@ -61,7 +69,8 @@ dotnet tool install -g Ferrous.Tool
 | :--- | :--- |
 | `dotnet fe expand <path> [--type <Name>]` | Expand `[DiscriminatedUnion]` and `[Newtype]` source-generator output (including generated `System.Text.Json` converters) to stdout. |
 | `dotnet fe graph <path> [--format mermaid\|text] [--write <file>]` | Render `[Typestate]` state diagrams (including `IsInitial` and `IsTerminal`), optionally write them into Markdown docs between markers, and detect unreachable or dead-end states. |
-| `dotnet fe init [dir] [--strict] [--props]` | Write `FE0001`–`FE0508` `.editorconfig` rules (`--strict` elevates warnings to `error` and also configures `Directory.Build.props` with `TreatWarningsAsErrors=true`, `Nullable=enable`, `AnalysisLevel=latest-recommended`, and `FerrousPedantic=true`; `--props` configures `Directory.Build.props` without strict `.editorconfig` severities). |
+| `dotnet fe init [dir] [--strict] [--props] [--analyzers-only]` | Write `FE0001`–`FE0508` `.editorconfig` rules (`--strict` elevates warnings to `error` and also configures `Directory.Build.props` with `TreatWarningsAsErrors=true`, `Nullable=enable`, `AnalysisLevel=latest-recommended`, and `FerrousPedantic=true`; `--props` configures `Directory.Build.props` without strict `.editorconfig` severities; `--analyzers-only` also adds a `PrivateAssets="all"` reference to `Ferrous.Analyzers`). |
+| `dotnet fe check [path] [--pedantic] [--embed-attributes] [--sarif <file>] [-c <config>] [--no-restore] [--no-relax-tests]` | Inject bundled Ferrous Roslyn analyzers into `dotnet build` for any `.csproj` / `.sln` without modifying project files or taking a NuGet dependency. |
 | `dotnet fe audit [dir] [--packages] [--allow-licenses <SPDX,...>] [--lockfile] [--semver] [--aot] [--cve] [--suppressions] [--format text\|json\|sarif]` | Audit `.csproj` / `Directory.Build.props` for Rust-strict build hygiene, pinned package versions, SPDX license allowlists, lockfiles, SemVer validation, NativeAOT readiness, NuGet CVEs, and unjustified `FE*` suppressions (with JSON and SARIF 2.1.0 output). |
 | `dotnet fe doctest [path] [--no-md]` | Extract, compile, and run `/// <example><code>` XML doc blocks and fenced ` ```csharp ` Markdown doc-tests (`no_run`, `ignore`, `compile_fail(FE...)`). |
 | `dotnet fe test [path] [--no-dotnet-test] [--no-doctest]` | Run `dotnet test` and `dotnet fe doctest` together in a single command. |

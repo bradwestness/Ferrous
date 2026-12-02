@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.4.0] - 2026-12-02
+
+### Added
+- `Ferrous.Analyzers`: New zero-runtime-dependency (`DevelopmentDependency=true`) Roslyn analyzer and code-fix bundle (`Ferrous.Annotations`, `Ferrous.Ownership`, `Ferrous.States`, `Ferrous.Pedantic`, `Ferrous.Concurrency.Analyzers`, `Ferrous.CodeFixes`) with zero transitive dependencies in consumer `.nuspec` files, `<FerrousPedantic>true</FerrousPedantic>` preset support, and an opt-in `EmbeddedAttributesGenerator` (`<FerrousEmbedAttributes>true</FerrousEmbedAttributes>`) that emits `internal` copies of Ferrous analyzer attributes without referencing `Ferrous.Core`.
+- `Ferrous.Tool`:
+  - Added `dotnet fe check [path] [--pedantic] [--embed-attributes] [--sarif <file>] [-c <config>] [--no-restore] [--no-relax-tests]` to inject bundled Ferrous Roslyn analyzers into any `.csproj` / `.sln` via MSBuild without modifying project files or adding package references.
+  - Added `dotnet fe init --analyzers-only` to scaffold a zero-runtime-dependency `Directory.Build.props` referencing `Ferrous.Analyzers` with `PrivateAssets="all"`.
+
+### Fixed
+- `Ferrous.Concurrency.Analyzers` (`FE0502` / `LockAcrossAwaitAnalyzer`): Applied `ControlFlowBranch.FinallyRegions` when propagating lock state across CFG edges so locks released in a `try/finally` block before a subsequent `await` (surfaced via Azure Cosmos DB .NET SDK `CpuMonitor.cs`) are no longer flagged as held across `await`.
+- `Ferrous.Ownership` (`FE0204` / `CollectionMutationAnalyzer`): Verified receiver identity for field-backed collections in `foreach` loops so mutating the same field on a different instance (e.g., `foreach (var x in this._items) cloned._items.Add(x);`, surfaced via Azure Cosmos DB .NET SDK `PreviousImageRetentionPolicy.cs`) is no longer flagged.
+- `Ferrous.Pedantic` (`FE0434` / `OwnedDisposableFieldAnalyzer`): Exempted `SemaphoreSlim` fields when `AvailableWaitHandle` is never accessed (matching .NET/Stephen Toub guidance alongside `Task`/`Task<T>`) and followed same-type helper methods invoked from `Dispose()`/`DisposeAsync()` (surfaced via Azure Cosmos DB .NET SDK `TimerPool.cs`, `Connection.cs`, and `LoadBalancingPartition.cs`).
+
 ## [3.3.2] - 2026-12-01
 
 ### Fixed

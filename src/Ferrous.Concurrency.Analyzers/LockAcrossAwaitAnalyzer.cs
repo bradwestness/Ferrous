@@ -106,7 +106,7 @@ public sealed class LockAcrossAwaitAnalyzer : DiagnosticAnalyzer
         int blockCount = cfg.Blocks.Length;
         var inStates = new Dictionary<ISymbol, Location>[blockCount];
         var outStates = new Dictionary<ISymbol, Location>[blockCount];
-        var predecessors = new List<int>[blockCount];
+        var predecessors = new List<(int PredOrdinal, ImmutableArray<ControlFlowRegion> FinallyRegions)>[blockCount];
 
         for (int i = 0; i < blockCount; i++)
         {
@@ -118,14 +118,14 @@ public sealed class LockAcrossAwaitAnalyzer : DiagnosticAnalyzer
         for (int i = 0; i < blockCount; i++)
         {
             BasicBlock block = cfg.Blocks[i];
-            if (block.FallThroughSuccessor?.Destination is { } fall)
+            if (block.FallThroughSuccessor is { Destination: { } fall } fallBranch)
             {
-                predecessors[fall.Ordinal].Add(i);
+                predecessors[fall.Ordinal].Add((i, fallBranch.FinallyRegions));
             }
 
-            if (block.ConditionalSuccessor?.Destination is { } cond)
+            if (block.ConditionalSuccessor is { Destination: { } cond } condBranch)
             {
-                predecessors[cond.Ordinal].Add(i);
+                predecessors[cond.Ordinal].Add((i, condBranch.FinallyRegions));
             }
         }
 
@@ -137,9 +137,15 @@ public sealed class LockAcrossAwaitAnalyzer : DiagnosticAnalyzer
             {
                 BasicBlock block = cfg.Blocks[i];
                 var state = new Dictionary<ISymbol, Location>(SymbolEqualityComparer.Default);
-                foreach (int pred in predecessors[i])
+                foreach ((int pred, ImmutableArray<ControlFlowRegion> finallyRegions) in predecessors[i])
                 {
-                    foreach (KeyValuePair<ISymbol, Location> kv in outStates[pred])
+                    Dictionary<ISymbol, Location> edgeState = outStates[pred];
+                    if (!finallyRegions.IsEmpty && edgeState.Count > 0)
+                    {
+                        edgeState = ApplyFinallyRegions(cfg, finallyRegions, edgeState, owningMethod, context, effectMap);
+                    }
+
+                    foreach (KeyValuePair<ISymbol, Location> kv in edgeState)
                     {
                         if (!state.ContainsKey(kv.Key))
                         {
@@ -183,6 +189,35 @@ public sealed class LockAcrossAwaitAnalyzer : DiagnosticAnalyzer
                 ProcessOperation(block.BranchValue, state, report: true, owningMethod, context, reported, effectMap);
             }
         }
+    }
+
+    private static Dictionary<ISymbol, Location> ApplyFinallyRegions(
+        ControlFlowGraph cfg,
+        ImmutableArray<ControlFlowRegion> finallyRegions,
+        Dictionary<ISymbol, Location> sourceState,
+        IMethodSymbol owningMethod,
+        CompilationAnalysisContext context,
+        ConcurrentDictionary<IMethodSymbol, MethodLockEffect> effectMap)
+    {
+        var edgeState = new Dictionary<ISymbol, Location>(sourceState, SymbolEqualityComparer.Default);
+        foreach (ControlFlowRegion region in finallyRegions)
+        {
+            for (int ordinal = region.FirstBlockOrdinal; ordinal <= region.LastBlockOrdinal; ordinal++)
+            {
+                BasicBlock finallyBlock = cfg.Blocks[ordinal];
+                foreach (IOperation op in finallyBlock.Operations)
+                {
+                    ProcessOperation(op, edgeState, report: false, owningMethod, context, reported: null, effectMap);
+                }
+
+                if (finallyBlock.BranchValue is not null)
+                {
+                    ProcessOperation(finallyBlock.BranchValue, edgeState, report: false, owningMethod, context, reported: null, effectMap);
+                }
+            }
+        }
+
+        return edgeState;
     }
 
     private static void ProcessOperation(

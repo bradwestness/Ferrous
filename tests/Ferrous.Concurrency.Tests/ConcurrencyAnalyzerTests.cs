@@ -196,6 +196,24 @@ public sealed class ConcurrencyAnalyzerTests
                     _sem.Release();
                     await Task.Delay(1); // OK
                 }
+
+                public async Task GoodReleasedInFinallyBeforeAwaitAsync(bool shouldUpdate)
+                {
+                    if (shouldUpdate)
+                    {
+                        _rw.EnterWriteLock();
+                        try
+                        {
+                            _ = shouldUpdate;
+                        }
+                        finally
+                        {
+                            _rw.ExitWriteLock();
+                        }
+                    }
+
+                    await Task.Delay(1); // OK (released in finally before await)
+                }
             }
             """;
 

@@ -67,13 +67,13 @@ public sealed class CollectionMutationAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        WalkForEachBody(forEach.Body, collectionSymbol, forEach.Collection.Type, forEach.Syntax.GetLocation(), context);
+        WalkForEachBody(forEach.Body, collectionSymbol, forEach.Collection, forEach.Syntax.GetLocation(), context);
     }
 
     private static void WalkForEachBody(
         IOperation operation,
         ISymbol collectionSymbol,
-        ITypeSymbol? collectionType,
+        IOperation collectionOp,
         Location loopLocation,
         OperationAnalysisContext context)
     {
@@ -82,9 +82,10 @@ public sealed class CollectionMutationAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        if (TryGetCollectionMutation(operation, out ISymbol? target, out string? mutationName)
+        if (TryGetCollectionMutation(operation, out ISymbol? target, out IOperation? targetOp, out string? mutationName)
             && SymbolEqualityComparer.Default.Equals(target, collectionSymbol)
-            && !IsSafeDictionaryRemove(operation, collectionType)
+            && HaveMatchingReceiver(collectionOp, targetOp)
+            && !IsSafeDictionaryRemove(operation, collectionOp.Type)
             && !IsFollowedByExitStatement(operation))
         {
             context.ReportDiagnostic(Diagnostic.Create(
@@ -100,7 +101,7 @@ public sealed class CollectionMutationAnalyzer : DiagnosticAnalyzer
 
         foreach (IOperation child in operation.ChildOperations)
         {
-            WalkForEachBody(child, collectionSymbol, collectionType, loopLocation, context);
+            WalkForEachBody(child, collectionSymbol, collectionOp, loopLocation, context);
         }
     }
 
@@ -466,6 +467,13 @@ public sealed class CollectionMutationAnalyzer : DiagnosticAnalyzer
         IOperation operation,
         out ISymbol? collection,
         out string? mutationName)
+        => TryGetCollectionMutation(operation, out collection, out _, out mutationName);
+
+    private static bool TryGetCollectionMutation(
+        IOperation operation,
+        out ISymbol? collection,
+        out IOperation? targetOperation,
+        out string? mutationName)
     {
         if (operation is IInvocationOperation inv
             && inv.Instance is not null
@@ -473,6 +481,7 @@ public sealed class CollectionMutationAnalyzer : DiagnosticAnalyzer
             && ExtractCollectionSymbol(inv.Instance) is { } target)
         {
             collection = target;
+            targetOperation = inv.Instance;
             mutationName = $"{inv.TargetMethod.Name}()";
             return true;
         }
@@ -484,6 +493,7 @@ public sealed class CollectionMutationAnalyzer : DiagnosticAnalyzer
             && ExtractCollectionSymbol(staticInv.Arguments[0].Value) is { } listTarget)
         {
             collection = listTarget;
+            targetOperation = staticInv.Arguments[0].Value;
             mutationName = "CollectionsMarshal.SetCount()";
             return true;
         }
@@ -493,13 +503,45 @@ public sealed class CollectionMutationAnalyzer : DiagnosticAnalyzer
             && IsDictionaryType(propRef.Instance.Type))
         {
             collection = dictTarget;
+            targetOperation = propRef.Instance;
             mutationName = "indexer assignment";
             return true;
         }
 
         collection = null;
+        targetOperation = null;
         mutationName = null;
         return false;
+    }
+
+    private static bool HaveMatchingReceiver(IOperation collectionOp, IOperation? targetOp)
+    {
+        if (targetOp is null)
+        {
+            return true;
+        }
+
+        if (Unwrap(collectionOp) is not IFieldReferenceOperation colField
+            || Unwrap(targetOp) is not IFieldReferenceOperation targetField)
+        {
+            return true;
+        }
+
+        if (colField.Instance is null || targetField.Instance is null)
+        {
+            return colField.Instance is null && targetField.Instance is null;
+        }
+
+        IOperation colInst = Unwrap(colField.Instance);
+        IOperation targetInst = Unwrap(targetField.Instance);
+        if (colInst is IInstanceReferenceOperation && targetInst is IInstanceReferenceOperation)
+        {
+            return true;
+        }
+
+        ISymbol? colRecv = ExtractCollectionSymbol(colInst);
+        ISymbol? targetRecv = ExtractCollectionSymbol(targetInst);
+        return colRecv is not null && SymbolEqualityComparer.Default.Equals(colRecv, targetRecv);
     }
 
     private static bool IsDictionaryType(ITypeSymbol? type)
