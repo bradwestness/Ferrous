@@ -20,6 +20,7 @@ The overall goal of **Ferrous** is to bring **full Rust-like compile-time safety
 `Ferrous` is a family of zero-allocation .NET runtime primitives, Roslyn source generators, and static analyzers inspired by Rust:
 
 - `src/Ferrous` — Top-level NuGet metapackage (`IncludeBuildOutput=false`) pulling in all `Ferrous.*` packages with `PrivateAssets="none"` so analyzers/generators flow transitively.
+- `src/Ferrous.Analyzers` — Zero-runtime-dependency (`DevelopmentDependency=true`) Roslyn analyzer & code-fix bundle (`Ferrous.Annotations`, `Ferrous.Ownership`, `Ferrous.States`, `Ferrous.Pedantic`, `Ferrous.Concurrency.Analyzers`, `Ferrous.CodeFixes`) plus opt-in `EmbeddedAttributesGenerator` (`<FerrousEmbedAttributes>true</FerrousEmbedAttributes>`).
 - `src/Ferrous.Core` — Shared attribute contracts (`[MustUse]`, `[DiscriminatedUnion]`, `[Newtype]`, `[Consuming]`, `[ConsumesSelf]`, `[Borrow]`, `[BorrowMut]`, `[Typestate]`, `[ThreadConfined]`, `[NoDefault]`, `[NoAlloc]`, `[Checked]`, `[Closed]`, `[Immutable]`), multi-targeted `netstandard2.0;net10.0;net11.0`.
 - `src/Ferrous.Guard` — Stack-allocated `ref struct` scope guards (`ScopeGuard`, `ScopeGuard<TState>`).
 - `src/Ferrous.Results` — Allocation-free `readonly struct` `Result<T, TError>`, `Option<T>`, and `CheckedMath`.
@@ -31,7 +32,7 @@ The overall goal of **Ferrous** is to bring **full Rust-like compile-time safety
 - `src/Ferrous.States` — Roslyn analyzer (`FE0300`–`FE0303`) enforcing linear `[Typestate]` (`IsInitial`/`IsTerminal`) protocols (`netstandard2.0`).
 - `src/Ferrous.Pedantic` — Clippy-style pedantic analyzers (`FE0400`–`FE0419`) + `<FerrousPedantic>true</FerrousPedantic>` strict preset (`netstandard2.0`).
 - `src/Ferrous.CodeFixes` — Roslyn IDE quick-fixes (`FE0001`, `FE0301`, `FE0400`, `FE0401`, `FE0403`, `netstandard2.0`).
-- `src/Ferrous.Tool` — `dotnet fe` CLI tool (`expand`, `graph`, `init`, `audit`).
+- `src/Ferrous.Tool` — `dotnet fe` CLI tool (`check`, `expand`, `graph`, `init`, `audit`, `doctest`, `test`, `doc`, `migrate`, `bench`).
 
 ## Repository Invariants
 
@@ -52,12 +53,18 @@ The overall goal of **Ferrous** is to bring **full Rust-like compile-time safety
    - Whenever a diagnostic has a secondary causal site (such as a move/consumption site in `Ferrous.Ownership`), attach it via `additionalLocations` in `Diagnostic.Create(...)` and reference the line/symbol in the message.
    - Every `DiagnosticDescriptor` MUST set `helpLinkUri` to the corresponding Ferrous Wiki guide (`https://github.com/bradwestness/Ferrous/wiki/<Page>`).
    - Keep `AnalyzerReleases.Shipped.md` / `AnalyzerReleases.Unshipped.md` up to date for all rules.
-7. **Documentation:**
-   - Wiki pages live in `docs/` and auto-sync to the GitHub Wiki via `.github/workflows/publish-wiki.yml`.
-   - Every package under `src/Ferrous.*/` should have its own concise `README.md` (packed via `src/Directory.Build.props`, falling back to the root `README.md` for the `Ferrous` metapackage).
-   - Keep the root `README.md` updated with examples and status as each phase is implemented, using absolute `https://github.com/bradwestness/Ferrous/...` URLs for NuGet.org compatibility.
-   - Update `CHANGELOG.md` under `## [Unreleased]` for notable changes.
-   - Keep `ROADMAP.md` forward-looking: remove shipped items (they live in `CHANGELOG.md`) and promote upcoming items up through **Now / Next / Later** rather than leaving checked-off items behind.
+## Repository Hygiene & Bookkeeping Sweep
+
+After every notable feature, API change, milestone, or bug fix, run a bookkeeping sweep so all user-facing and planning artifacts stay in sync in the same commit/PR:
+
+1. **`CHANGELOG.md`** — Add a concise entry under `## [Unreleased]` following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) (move entries under a dated `## [x.y.z] - YYYY-MM-DD` heading when cutting a release). This is the single historical record of completed work.
+2. **`ROADMAP.md` (Analyze & Refresh)** — Keep `ROADMAP.md` strictly forward-looking in **Now / Next / Later** order (prioritized by value/impact):
+   - **Remove** items once shipped (they belong in `CHANGELOG.md`, never as checked-off boxes in `ROADMAP.md`).
+   - **Analyze** the library after implementing a set of changes for **new opportunities unlocked by what just landed** (e.g., new analyzer rules, CLI workflows, cross-package integrations, ergonomic gaps, or `.NET 11+` / C# 15+ light-ups).
+   - **Refresh & re-prioritize** **Now / Next / Later** with those newly discovered opportunities and promote remaining items accordingly.
+3. **`docs/` (GitHub Wiki)** — Update relevant pages in `docs/` (and `docs/_Sidebar.md` if pages are added/renamed/removed). `publish-wiki.yml` syncs `docs/` to the GitHub Wiki with `rsync --delete`.
+4. **`README.md` & Package READMEs** — Keep the root `README.md` (adoption paths, examples, package table) and per-package `src/Ferrous.*/README.md` files accurate, using pure Markdown and absolute `https://github.com/bradwestness/Ferrous/...` URLs for NuGet.org compatibility.
+5. **`site/` (`https://ferrous.westness.cc`)** — Update `site/index.html` and `site/music-store/index.html` whenever headline capabilities, install flows, or CLI workflows change.
 
 ## Standard Verification Commands
 
@@ -67,3 +74,5 @@ dotnet build -c Release
 dotnet test -c Release
 dotnet pack -c Release -o ./artifacts
 ```
+
+*(Note on Fedora Silverblue/Bazzite where `/home` symlinks to `/var/home`: run `cd "$(pwd -P)"` to the canonical path before `dotnet build` / `dotnet test` if MSBuild reports duplicate dgspec or missing `obj/.../ref/` paths.)*
