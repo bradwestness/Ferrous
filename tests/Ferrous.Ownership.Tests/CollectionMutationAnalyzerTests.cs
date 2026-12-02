@@ -98,7 +98,19 @@ public sealed class CollectionMutationAnalyzerTests
                         if (item == 0)
                         {
                             items.Remove(item);
+                            items.Add(1);
                             break;
+                        }
+                    }
+                }
+
+                public static void SafeDictionaryRemove(Dictionary<string, int> map)
+                {
+                    foreach (KeyValuePair<string, int> kv in map)
+                    {
+                        if (kv.Value == 0)
+                        {
+                            map.Remove(kv.Key);
                         }
                     }
                 }

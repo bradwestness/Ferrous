@@ -67,12 +67,13 @@ public sealed class CollectionMutationAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        WalkForEachBody(forEach.Body, collectionSymbol, forEach.Syntax.GetLocation(), context);
+        WalkForEachBody(forEach.Body, collectionSymbol, forEach.Collection.Type, forEach.Syntax.GetLocation(), context);
     }
 
     private static void WalkForEachBody(
         IOperation operation,
         ISymbol collectionSymbol,
+        ITypeSymbol? collectionType,
         Location loopLocation,
         OperationAnalysisContext context)
     {
@@ -83,6 +84,7 @@ public sealed class CollectionMutationAnalyzer : DiagnosticAnalyzer
 
         if (TryGetCollectionMutation(operation, out ISymbol? target, out string? mutationName)
             && SymbolEqualityComparer.Default.Equals(target, collectionSymbol)
+            && !IsSafeDictionaryRemove(operation, collectionType)
             && !IsFollowedByExitStatement(operation))
         {
             context.ReportDiagnostic(Diagnostic.Create(
@@ -98,8 +100,15 @@ public sealed class CollectionMutationAnalyzer : DiagnosticAnalyzer
 
         foreach (IOperation child in operation.ChildOperations)
         {
-            WalkForEachBody(child, collectionSymbol, loopLocation, context);
+            WalkForEachBody(child, collectionSymbol, collectionType, loopLocation, context);
         }
+    }
+
+    private static bool IsSafeDictionaryRemove(IOperation operation, ITypeSymbol? collectionType)
+    {
+        return operation is IInvocationOperation { TargetMethod.Name: "Remove" }
+            && collectionType is INamedTypeSymbol { Name: "Dictionary", Arity: 2 } dictType
+            && dictType.ContainingNamespace?.ToDisplayString() == "System.Collections.Generic";
     }
 
     private static bool IsFollowedByExitStatement(IOperation mutationOp)
@@ -119,10 +128,17 @@ public sealed class CollectionMutationAnalyzer : DiagnosticAnalyzer
         {
             if (ReferenceEquals(block.Operations[i], stmt))
             {
-                IOperation next = block.Operations[i + 1];
-                return next is IBranchOperation { BranchKind: BranchKind.Break }
-                    or IReturnOperation
-                    or IThrowOperation;
+                for (int j = i + 1; j < block.Operations.Length; j++)
+                {
+                    if (block.Operations[j] is IBranchOperation { BranchKind: BranchKind.Break }
+                        or IReturnOperation
+                        or IThrowOperation)
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
             }
         }
 

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `Ferrous.Concurrency.Analyzers` (`FE0507` / `ValueTaskSafetyAnalyzer`):
+  - Handled `IDeconstructionAssignmentOperation` (`foreach (var (i, task) in items) await task;`, YARP sweep) and `RefKind.Out` arguments (`if (BeginRead(out var vt)) await vt;` in loops, Kestrel sweep) so freshly assigned `ValueTask` locals reset cleanly across loop iterations.
+  - Recognized the `else` branch of `if (!vt.IsCompletedSuccessfully)` (Kestrel `MessageBody.cs` pattern) as a valid completion guard before `.Result` / `.GetAwaiter().GetResult()`.
+- `Ferrous.Ownership` (`FE0204` / `CollectionMutationAnalyzer`):
+  - Exempted concrete `Dictionary<TKey, TValue>.Remove(...)` inside `foreach` loops (supported without enumerator invalidation since .NET Core 3.0; EF Core & Orleans sweeps).
+  - Recognized multi-statement mutate-then-`break`/`return`/`throw` blocks inside `foreach` (Kestrel `MetricsExtensions.cs` pattern).
+
 ## [3.3.1] - 2026-12-01
 
 ### Added

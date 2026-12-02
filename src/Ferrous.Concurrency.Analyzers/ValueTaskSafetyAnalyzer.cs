@@ -163,11 +163,20 @@ public sealed class ValueTaskSafetyAnalyzer : DiagnosticAnalyzer
     {
         for (SyntaxNode? cur = node.Parent; cur is not null; cur = cur.Parent)
         {
-            if (cur is IfStatementSyntax ifStmt
-                && ifStmt.Statement.Span.Contains(node.Span)
-                && ConditionChecksCompleted(ifStmt.Condition, targetText))
+            if (cur is IfStatementSyntax ifStmt)
             {
-                return true;
+                if (ifStmt.Statement.Span.Contains(node.Span)
+                    && ConditionChecksCompleted(ifStmt.Condition, targetText))
+                {
+                    return true;
+                }
+
+                if (ifStmt.Else is not null
+                    && ifStmt.Else.Statement.Span.Contains(node.Span)
+                    && ConditionChecksNegatedCompleted(ifStmt.Condition, targetText))
+                {
+                    return true;
+                }
             }
 
             if (cur is ConditionalExpressionSyntax ternary
@@ -430,6 +439,20 @@ public sealed class ValueTaskSafetyAnalyzer : DiagnosticAnalyzer
             return;
         }
 
+        if (op is IDeconstructionAssignmentOperation deconstruct)
+        {
+            SimulateOperation(deconstruct.Value, consumed, vt, vtT, report, context, reported);
+            ClearDeconstructedTargets(deconstruct.Target, consumed, vt, vtT);
+            return;
+        }
+
+        if (op is IArgumentOperation { Parameter.RefKind: RefKind.Out } outArg
+            && ExtractValueTaskSymbol(outArg.Value, vt, vtT) is { } outSym)
+        {
+            consumed.Remove(outSym);
+            return;
+        }
+
         if (op is IAwaitOperation awaitOp)
         {
             SimulateOperation(awaitOp.Operation, consumed, vt, vtT, report, context, reported);
@@ -451,6 +474,24 @@ public sealed class ValueTaskSafetyAnalyzer : DiagnosticAnalyzer
         foreach (IOperation child in op.ChildOperations)
         {
             SimulateOperation(child, consumed, vt, vtT, report, context, reported);
+        }
+    }
+
+    private static void ClearDeconstructedTargets(
+        IOperation target,
+        Dictionary<ISymbol, Location> consumed,
+        INamedTypeSymbol? vt,
+        INamedTypeSymbol? vtT)
+    {
+        if (ExtractValueTaskSymbol(target, vt, vtT) is { } sym)
+        {
+            consumed.Remove(sym);
+            return;
+        }
+
+        foreach (IOperation child in target.ChildOperations)
+        {
+            ClearDeconstructedTargets(child, consumed, vt, vtT);
         }
     }
 
@@ -483,9 +524,9 @@ public sealed class ValueTaskSafetyAnalyzer : DiagnosticAnalyzer
     private static ISymbol? ExtractAwaitedValueTaskSymbol(IOperation op, INamedTypeSymbol? vt, INamedTypeSymbol? vtT)
     {
         IOperation cur = op;
-        while (cur is IConversionOperation conv)
+        while (cur is IConversionOperation or IDeclarationExpressionOperation)
         {
-            cur = conv.Operand;
+            cur = cur is IConversionOperation conv ? conv.Operand : ((IDeclarationExpressionOperation)cur).Expression;
         }
 
         if (cur is IInvocationOperation { TargetMethod.Name: "ConfigureAwait", Instance: not null } cfg)
@@ -499,9 +540,9 @@ public sealed class ValueTaskSafetyAnalyzer : DiagnosticAnalyzer
     private static ISymbol? ExtractValueTaskSymbol(IOperation op, INamedTypeSymbol? vt, INamedTypeSymbol? vtT)
     {
         IOperation cur = op;
-        while (cur is IConversionOperation conv)
+        while (cur is IConversionOperation or IDeclarationExpressionOperation)
         {
-            cur = conv.Operand;
+            cur = cur is IConversionOperation conv ? conv.Operand : ((IDeclarationExpressionOperation)cur).Expression;
         }
 
         return cur switch

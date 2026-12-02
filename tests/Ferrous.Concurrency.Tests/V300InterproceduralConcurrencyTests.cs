@@ -311,6 +311,49 @@ public sealed class V300InterproceduralConcurrencyTests
                 }
 
                 private static async ValueTask<int> AwaitAsync(ValueTask<int> task) => (await task) + 1;
+
+                public static async Task<int> ForEachTupleDeconstruction(System.Collections.Generic.List<(int Id, ValueTask<int> Task)> items)
+                {
+                    int sum = 0;
+                    foreach (var (id, task) in items)
+                    {
+                        sum += id + await task;
+                    }
+
+                    return sum;
+                }
+
+                public static ValueTask<int> ElseBranchCompletedGuard(ValueTask<int> task)
+                {
+                    if (!task.IsCompletedSuccessfully)
+                    {
+                        return AwaitAsync(task);
+                    }
+                    else
+                    {
+                        return ValueTask.FromResult(task.GetAwaiter().GetResult());
+                    }
+                }
+
+                public static async Task<int> OutVarInLoop(int count)
+                {
+                    int sum = 0;
+                    for (int i = 0; i < count; i++)
+                    {
+                        if (TryBegin(i, out ValueTask<int> vt))
+                        {
+                            sum += await vt;
+                        }
+                    }
+
+                    return sum;
+                }
+
+                private static bool TryBegin(int value, out ValueTask<int> vt)
+                {
+                    vt = ValueTask.FromResult(value);
+                    return true;
+                }
             }
             """;
 
