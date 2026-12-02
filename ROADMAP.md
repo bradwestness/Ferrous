@@ -8,8 +8,8 @@
 
 ## Now (Real-World Precision & Coverage Hardening)
 
-- **Zero-Touch External OSS Analyzer Sweep:**
-  - Run the Ferrous analyzer suite (`<FerrousPedantic>true</FerrousPedantic>`, `FE04xx`, `FE05xx`) via zero-touch MSBuild analyzer injection (`CustomAfterMicrosoftCommonTargets` + SARIF output) against high-profile, concurrency- and memory-heavy .NET repositories (e.g., Garnet, Kestrel, Orleans, Polly) to mine real-world false positives and turn every edge case into exact-span regression tests.
+- **Ongoing External OSS Analyzer Sweeps:**
+  - Expand the [14-repo Zero-Touch OSS Analyzer Sweep](docs/OSS-Analyzer-Sweep.md) (Polly, Markdig, Garnet, Npgsql, Orleans, Quartz.NET, Akka.NET, MassTransit, YARP, EF Core, Kestrel, gRPC, RabbitMQ, LiteDB) as new analyzer rules land, turning every edge case into exact-span regression tests.
 - **Real-World Precision & Coverage Hardening:**
   - Stress-test the analyzer suite and runtime primitives against `FerrousMusicStore`, `samples/Ferrous.OrderBook`, and external production .NET codebases to eliminate edge-case false positives in agentic coding loops.
   - Maintain ≥ 90% line coverage across every package with exact-span (`CompileAssert.VerifySpans`) tests.

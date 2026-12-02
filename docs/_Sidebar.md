@@ -29,6 +29,7 @@
 - [[Pedantic Analyzers|Pedantic-Analyzers]]
 - [[Testing & Docs|Testing-and-Docs]]
 - [[CLI Tool|CLI-Tool]]
+- [[OSS Analyzer Sweep|OSS-Analyzer-Sweep]]
 
 ### Project
 

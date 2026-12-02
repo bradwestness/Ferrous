@@ -1,0 +1,122 @@
+# Zero-Touch External OSS Analyzer Sweep
+
+Ferrous's concurrency, ownership, memory-safety, and pedantic analyzers (`FE02xx`, `FE04xx`, `FE05xx`) work out of the box on **plain, unannotated C#**—no Ferrous attributes or package references required.
+
+To validate analyzer stability (zero `AD0001` crashes) and precision (eliminating real-world false positives) across production .NET codebases, Ferrous uses an **out-of-tree, zero-touch MSBuild analyzer injection sweep** against high-profile open-source .NET repositories.
+
+---
+
+## How the Zero-Touch Sweep Works
+
+External repositories are shallow-cloned into a temporary directory (`/tmp/ferrous-oss-sweep/`) so `Ferrous` never vendors external code, and target `.csproj` files are never modified.
+
+### 1. Build Ferrous Analyzers Once
+
+```bash
+dotnet build Ferrous.slnx -c Release
+```
+
+### 2. Create a Warning-Only GlobalConfig + MSBuild Injection Targets
+
+Create `/tmp/ferrous-oss-sweep/ferrous-sweep.globalconfig` (lowering `<FerrousPedantic>true</FerrousPedantic>` rules from `error` to `warning` so target builds complete and emit full SARIF reports):
+
+```ini
+is_global = true
+global_level = 100
+# Copy all dotnet_diagnostic.FE*.severity entries from
+# src/Ferrous.Pedantic/buildTransitive/Ferrous.Pedantic.globalconfig with `= warning`
+```
+
+Create `/tmp/ferrous-oss-sweep/inject-ferrous.targets`:
+
+```xml
+<Project>
+  <PropertyGroup>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <MSBuildTreatWarningsAsErrors>false</MSBuildTreatWarningsAsErrors>
+    <!-- Avoids SHA-1 StrongName OpenSSL errors on strict Linux crypto policies while preserving InternalsVisibleTo keys -->
+    <PublicSign Condition="'$(SignAssembly)' == 'true'">true</PublicSign>
+  </PropertyGroup>
+  <ItemGroup>
+    <Analyzer Include="/path/to/Ferrous/src/Ferrous.Annotations/bin/Release/netstandard2.0/Ferrous.Annotations.dll" />
+    <Analyzer Include="/path/to/Ferrous/src/Ferrous.Concurrency.Analyzers/bin/Release/netstandard2.0/Ferrous.Concurrency.Analyzers.dll" />
+    <Analyzer Include="/path/to/Ferrous/src/Ferrous.Ownership/bin/Release/netstandard2.0/Ferrous.Ownership.dll" />
+    <Analyzer Include="/path/to/Ferrous/src/Ferrous.Pedantic/bin/Release/netstandard2.0/Ferrous.Pedantic.dll" />
+    <Analyzer Include="/path/to/Ferrous/src/Ferrous.States/bin/Release/netstandard2.0/Ferrous.States.dll" />
+    <GlobalAnalyzerConfigFiles Include="/tmp/ferrous-oss-sweep/ferrous-sweep.globalconfig" />
+  </ItemGroup>
+</Project>
+```
+
+### 3. Build Target Projects with SARIF Output
+
+```bash
+git clone --depth 1 https://github.com/microsoft/garnet.git /tmp/ferrous-oss-sweep/garnet
+
+dotnet build /tmp/ferrous-oss-sweep/garnet/libs/server/Garnet.server.csproj \
+  -f net10.0 -c Release \
+  -p:CustomAfterMicrosoftCommonTargets=/tmp/ferrous-oss-sweep/inject-ferrous.targets \
+  -p:ErrorLog=/tmp/ferrous-oss-sweep/garnet.sarif,version=2.1 \
+  -v:quiet
+```
+
+> **Note for `dotnet/aspnetcore` (Kestrel):** Run `dotnet msbuild eng/tools/GenerateFiles/GenerateFiles.csproj /t:GenerateDirectoryBuildFiles` first on the `release/11.0` branch to materialize `artifacts/bin/GenerateFiles/Directory.Build.*` before building `Kestrel.Core` or `Kestrel.Transport.Sockets`.
+
+### 4. Triage & Clean Up
+
+Parse the `.sarif` reports by `ruleId`, inspect high-signal concurrency/memory/ownership diagnostics (`FE0204`, `FE0436`, `FE0439`–`FE0443`, `FE0502`–`FE0508`), convert any false positives into exact-span regression tests in `tests/`, and delete `/tmp/ferrous-oss-sweep/`.
+
+---
+
+## 14-Repository Corpus Results
+
+All 14 repositories below were swept with **0 `AD0001` crashes** in any Ferrous analyzer across `netstandard2.0`, `net8.0`, `net10.0`, and `net11.0`:
+
+| Repository | Project Swept | TFM | Total `FE*` | Ferrous `AD0001` | Key Outcome |
+| --- | --- | --- | ---: | ---: | --- |
+| **Polly** (`App-vNext/Polly`) | `Polly.Core` | `net10.0` | 50 | 0 | Hardened `FE0436` (early-return base case) & `FE0507` (`.Preserve()`) |
+| **Markdig** (`xoofx/markdig`) | `Markdig` | `net10.0` | 288 | 0 | Confirmed `FE0436` early-return base case pattern |
+| **Microsoft Garnet** (`microsoft/garnet`) | `Garnet.server` | `net10.0` | 2,041 | 0 | **Real bug found (`FE0502`)**: PR [#2456](https://github.com/microsoft/garnet/pull/2456); hardened `FE0439` range slicing |
+| **Npgsql** (`npgsql/npgsql`) | `Npgsql` | `net10.0` | 769 | 0 | **Real bugs found (`FE0443`)**: PR [#6784](https://github.com/npgsql/npgsql/pull/6784) (8 dropped `ConnectorId` log args) |
+| **Microsoft Orleans** (`dotnet/orleans`) | `Orleans.Runtime` | `net11.0` | 399 | 0 | Hardened `FE0436` (`nameof(Property)` / `INameOfOperation`) & `FE0204` (`Dictionary.Remove`) |
+| **Quartz.NET** (`quartznet/quartznet`) | `Quartz` | `net11.0` | 725 | 0 | Hardened `FE0507` (`if (!vt.IsCompletedSuccessfully) return;`) |
+| **Akka.NET** (`akkadotnet/akka.net`) | `Akka` | `net10.0` | 363 | 0 | Verified zero crashes on heavy actor/socket state machines |
+| **MassTransit** (`MassTransit/MassTransit`) | `MassTransit` | `net10.0` | 665 | 0 | Verified clean CFG analysis across async middleware & sagas |
+| **YARP** (`dotnet/yarp`) | `Yarp.ReverseProxy` | `net10.0` | 148 | 0 | Hardened `FE0507` (`foreach (var (i, task) in list)` deconstruction reset) |
+| **EF Core** (`dotnet/efcore`) | `EFCore` (`release/11.0`) | `net11.0` | 2,181 | 0 | Confirmed `FE0204` (`Dictionary.Remove` during `foreach`) |
+| **Kestrel** (`dotnet/aspnetcore`) | `Kestrel.Core` + `Transport.Sockets` | `net11.0` | 610 | 0 | Hardened `FE0507` (`out var` in loops, `else` branch guard) & `FE0204` (multi-stmt `break`) |
+| **gRPC for .NET** (`grpc/grpc-dotnet`) | `Grpc.Net.Client` | `net10.0` | 102 | 0 | 0 new false positives on hardened rules |
+| **RabbitMQ.Client** (`rabbitmq/rabbitmq-dotnet-client`) | `RabbitMQ.Client` | `net8.0` | 314 | 0 | 0 new false positives on hardened rules |
+| **LiteDB** (`mbdavid/LiteDB`) | `LiteDB` | `netstandard2.0` | 469 | 0 | 0 new false positives on hardened rules |
+
+---
+
+## Upstream Bugs Found & Contributed
+
+1. **Microsoft Garnet — SemaphoreSlim Leak & Deadlock (`FE0502`)**
+   * **Issue / PR:** [microsoft/garnet#2455](https://github.com/microsoft/garnet/issues/2455) · [microsoft/garnet#2456](https://github.com/microsoft/garnet/pull/2456)
+   * **Finding:** In `VectorManager.RunCleanupTaskAsync()`, `cleanupGate.WaitAsync()` was acquired before `if (!cleanupTaskChannel.TryRead(out _)) continue;`, which sat outside `try { ... } finally { _ = cleanupGate.Release(); }`. Taking the `continue` path permanently leaked `cleanupGate` and deadlocked subsequent `PauseCleanupAsync()` calls.
+   * **Verification:** Added a deterministic NUnit regression test (`CleanupTask_ReleasesCleanupGateWhenTryReadReturnsFalse`) verified to deadlock without the fix and pass in ~300 ms with the fix.
+
+2. **Npgsql — 8 Silently Dropped `ConnectorId` Structured-Log Arguments (`FE0443`)**
+   * **PR:** [npgsql/npgsql#6784](https://github.com/npgsql/npgsql/pull/6784)
+   * **Finding:** Eight `LoggerExtensions.Log*(..., Id)` calls in `NpgsqlConnector.cs` and `NpgsqlDataReader.cs` passed `Id` / `Connector.Id` with 0 template placeholders, boxing `Id` into `object[]` and silently discarding it from both formatted messages and structured log state.
+   * **Fix:** Converted all 8 call sites to `[LoggerMessage]` methods in `LogMessages.cs` with `int ConnectorId` + regression test in `LoggingTests.cs`.
+
+---
+
+## Ferrous Precision Improvements Surfaced
+
+Every false positive discovered during the 14-repo sweep was fixed and locked down with regression tests:
+
+| Rule | Pattern Surfaced | Source Repo(s) | Shipped In |
+| --- | --- | --- | --- |
+| `FE0436` | Early-return/throw base-case guards before tail recursion | Polly, Markdig | `v3.3.1` |
+| `FE0436` | `nameof(Property)` inside property accessor (`INameOfOperation`) | Orleans | `v3.3.1` |
+| `FE0439` | Immediately sliced pooled views (`arr.AsMemory()[..len]`, `.Slice(...)`) | Garnet | `v3.3.1` |
+| `FE0507` | `task.Preserve().GetAwaiter().GetResult()` | Polly | `v3.3.1` |
+| `FE0507` | Early-return completion guard (`if (!vt.IsCompletedSuccessfully) return;`) | Quartz.NET | `v3.3.1` |
+| `FE0507` | `foreach` tuple-deconstruction reset (`IDeconstructionAssignmentOperation`) | YARP | `Unreleased` |
+| `FE0507` | `out var vt` reassignment in loops (`RefKind.Out` + `IDeclarationExpressionOperation`) | Kestrel | `Unreleased` |
+| `FE0507` | `else` branch of `if (!vt.IsCompletedSuccessfully)` | Kestrel | `Unreleased` |
+| `FE0204` | Concrete `Dictionary<K, V>.Remove(...)` in `foreach` + multi-stmt mutate-then-`break` | EF Core, Orleans, Kestrel | `Unreleased` |
