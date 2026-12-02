@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.4.1] - 2026-12-02
+
+### Added
+- `Ferrous.Tool` (`dotnet fe check`):
+  - Added `--warn-only` to override `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>` so multi-project repos build all projects to completion during a sweep.
+  - Upgraded `--sarif <file>` to emit per-project/per-TFM SARIF logs and merge all `runs` into a single SARIF 2.1.0 output file (preventing parallel build collisions in multi-project and multi-targeted solutions).
+
 ## [3.4.0] - 2026-12-02
 
 ### Added

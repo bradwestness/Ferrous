@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Security;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Ferrous.Results;
 
 namespace Ferrous.Tool.Commands;
@@ -9,6 +11,7 @@ namespace Ferrous.Tool.Commands;
 internal sealed record CheckOptions(
     string TargetPath,
     bool Pedantic,
+    bool WarnOnly,
     bool EmbedAttributes,
     bool NoRestore,
     bool RelaxTests,
@@ -17,6 +20,8 @@ internal sealed record CheckOptions(
 
 internal static class CheckCommand
 {
+    private static readonly JsonSerializerOptions SarifJsonOptions = new() { WriteIndented = true };
+
     private static readonly string[] BundledAnalyzerNames =
     [
         "Ferrous.Analyzers",
@@ -47,12 +52,27 @@ internal static class CheckCommand
             Path.GetTempPath(),
             $"ferrous-check-{Guid.NewGuid():N}.targets");
 
+        string? sarifTempDir = string.IsNullOrWhiteSpace(options.SarifPath)
+            ? null
+            : Path.Combine(Path.GetTempPath(), $"ferrous-sarif-{Guid.NewGuid():N}");
+
         try
         {
-            string targetsXml = BuildInjectionTargetsContent(analyzersDir, options);
+            if (sarifTempDir is not null)
+            {
+                Directory.CreateDirectory(sarifTempDir);
+            }
+
+            string targetsXml = BuildInjectionTargetsContent(analyzersDir, options, sarifTempDir);
             File.WriteAllText(targetsPath, targetsXml);
 
             (bool success, string output) = ExecuteDotnetBuild(options, targetsPath);
+
+            if (sarifTempDir is not null && !string.IsNullOrWhiteSpace(options.SarifPath))
+            {
+                MergeSarifFiles(sarifTempDir, Path.GetFullPath(options.SarifPath));
+            }
+
             return success
                 ? Result.Ok<string, string>(output)
                 : Result.Err<string, string>(output);
@@ -63,6 +83,11 @@ internal static class CheckCommand
             {
                 File.Delete(targetsPath);
             }
+
+            if (sarifTempDir is not null && Directory.Exists(sarifTempDir))
+            {
+                Directory.Delete(sarifTempDir, recursive: true);
+            }
         }
     }
 
@@ -70,6 +95,7 @@ internal static class CheckCommand
     {
         string? targetPath = null;
         bool pedantic = false;
+        bool warnOnly = false;
         bool embedAttributes = false;
         bool noRestore = false;
         bool relaxTests = true;
@@ -83,6 +109,10 @@ internal static class CheckCommand
                 arg.Equals("--strict", StringComparison.OrdinalIgnoreCase))
             {
                 pedantic = true;
+            }
+            else if (arg.Equals("--warn-only", StringComparison.OrdinalIgnoreCase))
+            {
+                warnOnly = true;
             }
             else if (arg.Equals("--embed-attributes", StringComparison.OrdinalIgnoreCase))
             {
@@ -116,6 +146,7 @@ internal static class CheckCommand
         return new CheckOptions(
             TargetPath: targetPath ?? Directory.GetCurrentDirectory(),
             Pedantic: pedantic,
+            WarnOnly: warnOnly,
             EmbedAttributes: embedAttributes,
             NoRestore: noRestore,
             RelaxTests: relaxTests,
@@ -123,26 +154,15 @@ internal static class CheckCommand
             SarifPath: sarifPath);
     }
 
-    internal static string BuildInjectionTargetsContent(string analyzersDir, CheckOptions options)
+    internal static string BuildInjectionTargetsContent(
+        string analyzersDir,
+        CheckOptions options,
+        string? sarifTempDir)
     {
         var sb = new StringBuilder();
         sb.AppendLine("<Project>");
 
-        if (options.Pedantic || options.EmbedAttributes)
-        {
-            sb.AppendLine("  <PropertyGroup>");
-            if (options.Pedantic)
-            {
-                sb.AppendLine("    <FerrousPedantic>true</FerrousPedantic>");
-            }
-
-            if (options.EmbedAttributes)
-            {
-                sb.AppendLine("    <FerrousEmbedAttributes>true</FerrousEmbedAttributes>");
-            }
-
-            sb.AppendLine("  </PropertyGroup>");
-        }
+        AppendInjectedProperties(sb, options, sarifTempDir);
 
         if (options.EmbedAttributes)
         {
@@ -180,13 +200,84 @@ internal static class CheckCommand
             args.Add(options.Configuration);
         }
 
-        if (!string.IsNullOrWhiteSpace(options.SarifPath))
+        return args;
+    }
+
+    internal static void MergeSarifFiles(string sarifTempDir, string outputPath)
+    {
+        var mergedRuns = new JsonArray();
+        string[] files = [.. Directory.EnumerateFiles(sarifTempDir, "*.sarif").OrderBy(static p => p, StringComparer.Ordinal)];
+
+        foreach (string file in files)
         {
-            string fullSarifPath = Path.GetFullPath(options.SarifPath);
-            args.Add($"-p:ErrorLog={fullSarifPath},version=2.1");
+            JsonNode? parsed = JsonNode.Parse(File.ReadAllText(file));
+            if (parsed?["runs"] is not JsonArray runs)
+            {
+                continue;
+            }
+
+            foreach (JsonNode? run in runs)
+            {
+                if (run is not null)
+                {
+                    mergedRuns.Add(run.DeepClone());
+                }
+            }
         }
 
-        return args;
+        var root = new JsonObject
+        {
+            ["$schema"] = "https://json.schemastore.org/sarif-2.1.0.json",
+            ["version"] = "2.1.0",
+            ["runs"] = mergedRuns,
+        };
+
+        string? parentDir = Path.GetDirectoryName(outputPath);
+        if (!string.IsNullOrEmpty(parentDir))
+        {
+            Directory.CreateDirectory(parentDir);
+        }
+
+        File.WriteAllText(outputPath, root.ToJsonString(SarifJsonOptions));
+    }
+
+    private static void AppendInjectedProperties(
+        StringBuilder sb,
+        CheckOptions options,
+        string? sarifTempDir)
+    {
+        bool emitPedantic = options.Pedantic && !options.WarnOnly;
+        if (!emitPedantic && !options.WarnOnly && !options.EmbedAttributes && sarifTempDir is null)
+        {
+            return;
+        }
+
+        sb.AppendLine("  <PropertyGroup>");
+        if (emitPedantic)
+        {
+            sb.AppendLine("    <FerrousPedantic>true</FerrousPedantic>");
+        }
+
+        if (options.WarnOnly)
+        {
+            sb.AppendLine("    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>");
+            sb.AppendLine("    <MSBuildTreatWarningsAsErrors>false</MSBuildTreatWarningsAsErrors>");
+        }
+
+        if (options.EmbedAttributes)
+        {
+            sb.AppendLine("    <FerrousEmbedAttributes>true</FerrousEmbedAttributes>");
+        }
+
+        if (sarifTempDir is not null)
+        {
+            string sarifPattern = Path.Combine(sarifTempDir, "$(MSBuildProjectName).$(TargetFramework).sarif");
+            sb.AppendLine(
+                CultureInfo.InvariantCulture,
+                $"    <ErrorLog>{EscapeXml(sarifPattern)},version=2.1</ErrorLog>");
+        }
+
+        sb.AppendLine("  </PropertyGroup>");
     }
 
     private static void AppendAnalyzerInjectionTarget(StringBuilder sb, string analyzersDir, CheckOptions options)
@@ -211,7 +302,7 @@ internal static class CheckCommand
         }
 
         string pedanticConfig = Path.Combine(analyzersDir, "Ferrous.Pedantic.globalconfig");
-        if (options.Pedantic && File.Exists(pedanticConfig))
+        if (options.Pedantic && !options.WarnOnly && File.Exists(pedanticConfig))
         {
             sb.AppendLine(
                 CultureInfo.InvariantCulture,

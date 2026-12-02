@@ -16,10 +16,10 @@ You can now run a zero-touch sweep on any `.csproj` or `.sln` in a single comman
 
 ```bash
 dotnet tool install -g Ferrous.Tool
-dotnet fe check /tmp/ferrous-oss-sweep/repo/src/Project.csproj --sarif /tmp/ferrous-oss-sweep/out.sarif
+dotnet fe check /tmp/ferrous-oss-sweep/repo/src/Project.csproj --warn-only --sarif /tmp/ferrous-oss-sweep/out.sarif
 ```
 
-`dotnet fe check` bundles all Ferrous Roslyn analyzers and injects them into `dotnet build` automatically via `CustomAfterMicrosoftCommonTargets` without modifying any project files (pass `--pedantic` to escalate `FE*` warnings to build errors).
+`dotnet fe check` bundles all Ferrous Roslyn analyzers and injects them into `dotnet build` automatically via `CustomAfterMicrosoftCommonTargets` without modifying any project files. Use `--warn-only` on multi-project repos that set `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>` so every project builds to completion and `--sarif` merges all per-project/per-TFM runs into a single SARIF 2.1.0 file (or pass `--pedantic` in CI to escalate `FE*` warnings to build errors).
 
 ### Manual Warning-Only Sweep (For Multi-Project Repos with `TreatWarningsAsErrors=true`)
 

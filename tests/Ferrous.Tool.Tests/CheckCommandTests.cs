@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Ferrous.Tool;
 using Xunit;
 
@@ -171,6 +172,94 @@ public sealed class CheckCommandTests
             int firstIdx = props2.IndexOf("Ferrous.Analyzers", StringComparison.Ordinal);
             int lastIdx = props2.LastIndexOf("Ferrous.Analyzers", StringComparison.Ordinal);
             Assert.Equal(firstIdx, lastIdx);
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void Check_MultiProjectWithTreatWarningsAsErrors_WarnOnlyBuildsAllAndMergesSarif()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), $"ferrous-check-multi-{Guid.NewGuid():N}");
+        string libADir = Path.Combine(dir, "LibA");
+        string libBDir = Path.Combine(dir, "LibB");
+        Directory.CreateDirectory(libADir);
+        Directory.CreateDirectory(libBDir);
+        try
+        {
+            File.WriteAllText(Path.Combine(libADir, "LibA.csproj"), """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net10.0</TargetFramework>
+                    <Nullable>enable</Nullable>
+                    <ImplicitUsings>enable</ImplicitUsings>
+                    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+                  </PropertyGroup>
+                </Project>
+                """);
+
+            File.WriteAllText(Path.Combine(libADir, "SharedState.cs"), """
+                namespace LibA;
+
+                public static class SharedState
+                {
+                    public static int Counter;
+                }
+                """);
+
+            string libBProj = Path.Combine(libBDir, "LibB.csproj");
+            File.WriteAllText(libBProj, """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net10.0</TargetFramework>
+                    <Nullable>enable</Nullable>
+                    <ImplicitUsings>enable</ImplicitUsings>
+                    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+                  </PropertyGroup>
+                  <ItemGroup>
+                    <ProjectReference Include="..\LibA\LibA.csproj" />
+                  </ItemGroup>
+                </Project>
+                """);
+
+            File.WriteAllText(Path.Combine(libBDir, "Consumer.cs"), """
+                namespace LibB;
+
+                public sealed class Consumer
+                {
+                    public async void RunAsync()
+                    {
+                        _ = LibA.SharedState.Counter;
+                        await Task.Yield();
+                    }
+                }
+                """);
+
+            string mergedSarif = Path.Combine(dir, "out", "merged.sarif");
+            using var stdout = new StringWriter();
+            using var stderr = new StringWriter();
+            int exit = FerrousCli.Run(
+                ["check", libBProj, "--warn-only", "--sarif", mergedSarif],
+                stdout,
+                stderr);
+
+            Assert.Equal(0, exit);
+            Assert.True(File.Exists(mergedSarif));
+
+            string sarifText = File.ReadAllText(mergedSarif);
+            Assert.Contains("FE0501", sarifText, StringComparison.Ordinal);
+            Assert.Contains("FE0407", sarifText, StringComparison.Ordinal);
+
+            JsonNode? doc = JsonNode.Parse(sarifText);
+            Assert.NotNull(doc);
+            Assert.Equal("2.1.0", doc["version"]?.GetValue<string>());
+            JsonArray runs = Assert.IsType<JsonArray>(doc["runs"]);
+            Assert.True(runs.Count >= 2, $"Expected at least 2 merged SARIF runs, got {runs.Count}.");
         }
         finally
         {
