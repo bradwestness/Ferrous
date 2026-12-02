@@ -208,6 +208,7 @@ public sealed class FerrousDocsAndAuditTests
             string newtypeHtml = File.ReadAllText(Path.Combine(outDir, "Acme.Domain.OrderId.html"));
             Assert.Contains("Newtype Wrapper", newtypeHtml, StringComparison.Ordinal);
             Assert.Contains("int", newtypeHtml, StringComparison.Ordinal);
+            Assert.Matches(@"Ferrous</a> v\d+\.\d+\.\d+", newtypeHtml);
         }
         finally
         {

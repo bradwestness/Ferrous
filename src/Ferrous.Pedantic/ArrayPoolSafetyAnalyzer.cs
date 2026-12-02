@@ -385,6 +385,7 @@ public sealed class ArrayPoolSafetyAnalyzer : DiagnosticAnalyzer
         if (inv.TargetMethod.Name is "AsSpan" or "AsMemory"
             && inv.TargetMethod.ContainingType?.ToDisplayString() == "System.MemoryExtensions"
             && inv.Arguments.Length == 1
+            && !IsImmediatelySliced(inv)
             && Unwrap(inv.Arguments[0].Value) is ILocalReferenceOperation unslicedBuf
             && state.TryGetValue(unslicedBuf.Local, out BufferState unslicedState)
             && unslicedState.Status == BufferStatus.Rented
@@ -443,6 +444,28 @@ public sealed class ArrayPoolSafetyAnalyzer : DiagnosticAnalyzer
         }
 
         return null;
+    }
+
+    private static bool IsImmediatelySliced(IInvocationOperation inv)
+    {
+        IOperation? parent = inv.Parent;
+        while (parent is IConversionOperation or IParenthesizedOperation)
+        {
+            parent = parent.Parent;
+        }
+
+        if (parent is IInvocationOperation { TargetMethod.Name: "Slice" })
+        {
+            return true;
+        }
+
+        if (parent is IPropertyReferenceOperation { Arguments.Length: 1 } propRef
+            && propRef.Arguments[0].Value.Type?.Name == "Range")
+        {
+            return true;
+        }
+
+        return inv.Syntax.Parent is Microsoft.CodeAnalysis.CSharp.Syntax.ElementAccessExpressionSyntax;
     }
 
     private static void MarkReturned(ILocalSymbol rootBuffer, Location returnLoc, Dictionary<ILocalSymbol, BufferState> state)

@@ -143,6 +143,11 @@ public sealed class ValueTaskSafetyAnalyzer : DiagnosticAnalyzer
             return;
         }
 
+        if (getAwaiter.Instance is IInvocationOperation { TargetMethod.Name: "Preserve" })
+        {
+            return;
+        }
+
         if (IsGuardedByIsCompleted(inv.Syntax, getAwaiter.Instance.Syntax.ToString()))
         {
             return;
@@ -172,6 +177,11 @@ public sealed class ValueTaskSafetyAnalyzer : DiagnosticAnalyzer
                 return true;
             }
 
+            if (cur is BlockSyntax block && HasPriorNegatedCompletedExit(block, node, targetText))
+            {
+                return true;
+            }
+
             if (cur is BaseMethodDeclarationSyntax or LocalFunctionStatementSyntax or AnonymousFunctionExpressionSyntax)
             {
                 break;
@@ -179,6 +189,49 @@ public sealed class ValueTaskSafetyAnalyzer : DiagnosticAnalyzer
         }
 
         return false;
+    }
+
+    private static bool HasPriorNegatedCompletedExit(BlockSyntax block, SyntaxNode node, string targetText)
+    {
+        foreach (StatementSyntax stmt in block.Statements)
+        {
+            if (stmt.Span.Contains(node.Span) || stmt.SpanStart >= node.SpanStart)
+            {
+                break;
+            }
+
+            if (stmt is IfStatementSyntax priorIf
+                && ConditionChecksNegatedCompleted(priorIf.Condition, targetText)
+                && AlwaysExits(priorIf.Statement))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool ConditionChecksNegatedCompleted(ExpressionSyntax condition, string targetText)
+    {
+        string text = condition.ToString();
+        if (!text.Contains($"{targetText}.IsCompleted", System.StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        return text.StartsWith("!", System.StringComparison.Ordinal)
+            || text.Contains("== false", System.StringComparison.Ordinal)
+            || text.Contains("is false", System.StringComparison.Ordinal);
+    }
+
+    private static bool AlwaysExits(StatementSyntax statement)
+    {
+        return statement switch
+        {
+            ReturnStatementSyntax or ThrowStatementSyntax => true,
+            BlockSyntax b when b.Statements.Count > 0 => AlwaysExits(b.Statements[b.Statements.Count - 1]),
+            _ => false,
+        };
     }
 
     private static bool ConditionChecksCompleted(ExpressionSyntax condition, string targetText)

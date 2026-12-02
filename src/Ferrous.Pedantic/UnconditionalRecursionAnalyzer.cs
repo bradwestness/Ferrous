@@ -67,7 +67,7 @@ public sealed class UnconditionalRecursionAnalyzer : DiagnosticAnalyzer
     {
         switch (operation)
         {
-            // Conditional / branching / deferred constructs can prevent recursion on some paths.
+            // Conditional / branching / deferred / compile-time-name constructs cannot recurse unconditionally.
             case IConditionalOperation
                 or ISwitchOperation
                 or ISwitchExpressionOperation
@@ -75,7 +75,8 @@ public sealed class UnconditionalRecursionAnalyzer : DiagnosticAnalyzer
                 or ITryOperation
                 or IAnonymousFunctionOperation
                 or ILocalFunctionOperation
-                or ICoalesceOperation:
+                or ICoalesceOperation
+                or INameOfOperation:
                 return null;
 
             case IBinaryOperation { OperatorKind: BinaryOperatorKind.ConditionalAnd or BinaryOperatorKind.ConditionalOr } bin:
@@ -96,14 +97,38 @@ public sealed class UnconditionalRecursionAnalyzer : DiagnosticAnalyzer
                 return found;
             }
 
-            // If a prior statement in a block exits unconditionally (return/throw), subsequent statements are unreachable.
-            if (operation is IBlockOperation && child is IReturnOperation or IThrowOperation)
+            // If a prior statement in a block may exit the enclosing callable (e.g., an early-return base case),
+            // subsequent statements are not unconditional.
+            if (operation is IBlockOperation && MayExitEnclosingCallable(child))
             {
                 return null;
             }
         }
 
         return null;
+    }
+
+    private static bool MayExitEnclosingCallable(IOperation operation)
+    {
+        if (operation is IReturnOperation or IThrowOperation)
+        {
+            return true;
+        }
+
+        if (operation is IAnonymousFunctionOperation or ILocalFunctionOperation)
+        {
+            return false;
+        }
+
+        foreach (IOperation child in operation.ChildOperations)
+        {
+            if (MayExitEnclosingCallable(child))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool IsSelfInvocation(IInvocationOperation inv, IMethodSymbol owner)

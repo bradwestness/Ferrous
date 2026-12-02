@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.3.1] - 2026-12-01
+
+### Added
+- `Ferrous.Tool`: Generated API documentation pages (`dotnet fe doc`) now include the Ferrous tool version (`vX.Y.Z`) in the page footer, and `.github/workflows/publish-docs.yml` stamps the latest release tag version when building the docs site.
+- `samples/Ferrous.OrderBook`: High-throughput concurrent order matching engine and market-data fan-out sample (`net10.0;net11.0`, `<FerrousPedantic>true</FerrousPedantic>`) exercising `TaskScope`, `TypedChannel`, `OnceLock<T>`, `RwLock<T>`, `AsyncRwLock<T>`, `Mutex<T>`, `AsyncMutex<T>`, `ScopeGuard`, `Result<T, E>`, `CheckedMath`, `[Newtype]`, and `[DiscriminatedUnion]` with a built-in load generator and post-run invariant verifier.
+- `Ferrous.Concurrency.Tests`: Added dual-TFM (`net10.0` + `net11.0` `runtime-async=on`) `ConcurrencyChaosTests` covering `AsyncRwLock<T>` writer fairness and cancellation storms, `AsyncMutex<T>` contention/disposal, `TaskScope` lock-ordering and concurrent cancel/dispose races, `TypedChannel` MPMC backpressure, and `OnceLock<T>` concurrent factory exception recovery.
+
+### Changed
+- `Ferrous.Concurrency`:
+  - Rebuilt `AsyncRwLock<T>` (`src/Ferrous.Concurrency/AsyncRwLock.cs`) with a zero-allocation uncontended fast path, non-blocking release (eliminating synchronous `SemaphoreSlim.Wait` in `ReleaseRead`), FIFO writer-fair waiter queue, and clean `ObjectDisposedException` wake-up for pending waiters on `Dispose()`.
+  - Hardened `TaskScope` so `Spawn()` invokes user work outside `_gate` (preventing AB/BA lock-ordering deadlocks with `Cancel()`), synchronized `Cancel()` and `DisposeAsync()` against concurrent disposal races, and made `DisposeAsync()` strictly idempotent.
+  - Made `AsyncMutex<T>.Dispose()` and `RwLock<T>.Dispose()` strictly thread-safe and idempotent via `Interlocked.Exchange` / `Volatile.Read`.
+
+### Fixed
+- `Ferrous.Pedantic` (`FE0436` / `UnconditionalRecursionAnalyzer`): Recognized early-return/throw base-case guards inside preceding statements in a block (Polly & Markdig sweep) and ignored `nameof(...)` (`INameOfOperation`, Orleans sweep) so valid recursive methods and `nameof(Property)` accessors are not flagged as unconditional recursion.
+- `Ferrous.Pedantic` (`FE0439` / `ArrayPoolSafetyAnalyzer`): Recognized immediately sliced pooled views (`arr.AsMemory()[..len]`, `arr.AsSpan().Slice(...)`, surfaced via Garnet sweep) as bounded slices.
+- `Ferrous.Concurrency.Analyzers` (`FE0507` / `ValueTaskSafetyAnalyzer`): Exempted `task.Preserve().GetAwaiter().GetResult()` (Polly sweep) and recognized preceding early-return/throw guards (`if (!vt.IsCompletedSuccessfully) return ...;`, Quartz.NET sweep) before `.Result` / `.GetAwaiter().GetResult()`.
+
 ## [3.3.0] - 2026-12-01
 
 ### Added

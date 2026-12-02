@@ -2,6 +2,9 @@
   <Folder Name="/benchmarks/">
     <Project Path="benchmarks/Ferrous.Benchmarks/Ferrous.Benchmarks.csproj" />
   </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/Ferrous.OrderBook/Ferrous.OrderBook.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/Ferrous/Ferrous.csproj" />
     <Project Path="src/Ferrous.Core/Ferrous.Core.csproj" />

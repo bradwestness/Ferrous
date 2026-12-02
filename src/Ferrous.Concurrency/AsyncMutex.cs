@@ -11,7 +11,7 @@ public sealed class AsyncMutex<T> : IDisposable
 {
     private readonly SemaphoreSlim _semaphore = new(1, 1);
     private T _value;
-    private bool _disposed;
+    private int _disposed;
 
     /// <summary>
     /// Initializes a new <see cref="AsyncMutex{T}"/> owning <paramref name="initialValue"/>.
@@ -31,7 +31,7 @@ public sealed class AsyncMutex<T> : IDisposable
     [MustUse("Await and dispose the AsyncMutexGuard (e.g., with 'using var guard = await mutex.LockAsync();').")]
     public ValueTask<AsyncMutexGuard<T>> LockAsync(CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
 
         if (!cancellationToken.IsCancellationRequested && _semaphore.Wait(0, CancellationToken.None))
         {
@@ -59,7 +59,7 @@ public sealed class AsyncMutex<T> : IDisposable
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryLock(out AsyncMutexGuard<T> guard)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
 
         if (_semaphore.Wait(0))
         {
@@ -76,9 +76,8 @@ public sealed class AsyncMutex<T> : IDisposable
     /// </summary>
     public void Dispose()
     {
-        if (!_disposed)
+        if (Interlocked.Exchange(ref _disposed, 1) == 0)
         {
-            _disposed = true;
             _semaphore.Dispose();
         }
     }

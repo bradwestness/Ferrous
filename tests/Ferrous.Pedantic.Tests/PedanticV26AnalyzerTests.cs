@@ -189,4 +189,42 @@ public sealed class PedanticV26AnalyzerTests
 
         Assert.Single(diagnostics, static d => d.Id == WildcardMatchArmAnalyzer.DiagnosticId);
     }
+
+    [Fact]
+    public void UnconditionalRecursion_EarlyReturnBaseCase_DoesNotReportFE0436()
+    {
+        const string code = """
+            public static class RecursionCases
+            {
+                // Valid recursion: early-return base case guards the tail call (Polly / Markdig pattern)
+                public static int WithBaseCase(int n)
+                {
+                    if (n <= 0)
+                    {
+                        return 0;
+                    }
+
+                    return 1 + WithBaseCase(n - 1);
+                }
+
+                // Valid property accessor: nameof(Timers) is a compile-time string, not a recursive read (Orleans pattern)
+                public static string Timers => GetName(nameof(Timers));
+
+                private static string GetName(string key) => key;
+
+                // Still unconditional: prior 'if' does not exit the method
+                public static int WithoutExit(int n)
+                {
+                    if (n > 0)
+                    {
+                        _ = n.ToString();
+                    }
+
+                    return [|WithoutExit(n - 1)|];
+                }
+            }
+            """;
+
+        CompileAssert.VerifySpans(code, FerrousDiagnostics.UnconditionalRecursion);
+    }
 }

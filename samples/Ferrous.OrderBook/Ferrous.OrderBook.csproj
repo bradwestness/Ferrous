@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <FerrousPedantic>true</FerrousPedantic>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Ferrous.Core\Ferrous.Core.csproj" />
+    <ProjectReference Include="..\..\src\Ferrous.Guard\Ferrous.Guard.csproj" />
+    <ProjectReference Include="..\..\src\Ferrous.Results\Ferrous.Results.csproj" />
+    <ProjectReference Include="..\..\src\Ferrous.Concurrency\Ferrous.Concurrency.csproj" />
+    <ProjectReference Include="..\..\src\Ferrous.Annotations\Ferrous.Annotations.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <ProjectReference Include="..\..\src\Ferrous.Unions\Ferrous.Unions.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <ProjectReference Include="..\..\src\Ferrous.Ownership\Ferrous.Ownership.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <ProjectReference Include="..\..\src\Ferrous.States\Ferrous.States.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <ProjectReference Include="..\..\src\Ferrous.Pedantic\Ferrous.Pedantic.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <ProjectReference Include="..\..\src\Ferrous.Concurrency.Analyzers\Ferrous.Concurrency.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

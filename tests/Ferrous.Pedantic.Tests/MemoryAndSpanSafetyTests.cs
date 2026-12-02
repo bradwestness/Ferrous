@@ -204,4 +204,33 @@ public sealed class MemoryAndSpanSafetyTests
         CompileResult res = CompileAssert.Fails(spanSliceAndCopy, FerrousDiagnostics.UncheckedIndexing, FerrousDiagnostics.ThrowingBclCallInNoThrow, FerrousDiagnostics.ThreadConfinedCapture);
         Assert.Single(res.Diagnostics, static d => d.Id == FerrousDiagnostics.ThreadConfinedCapture);
     }
+
+    [Fact]
+    public void ArrayPool_AsMemoryWithRangeOrSlice_DoesNotReportFE0439()
+    {
+        const string code = """
+            using System;
+            using System.Buffers;
+
+            public static class PooledSliceCases
+            {
+                public static int SliceWithRangeAndMethod(int count)
+                {
+                    byte[] arr = ArrayPool<byte>.Shared.Rent(count);
+                    try
+                    {
+                        Memory<byte> mem = arr.AsMemory()[..count];
+                        Span<byte> span = arr.AsSpan().Slice(0, count);
+                        return mem.Length + span.Length;
+                    }
+                    finally
+                    {
+                        ArrayPool<byte>.Shared.Return(arr);
+                    }
+                }
+            }
+            """;
+
+        CompileAssert.Succeeds(code);
+    }
 }

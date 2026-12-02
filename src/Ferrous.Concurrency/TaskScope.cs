@@ -16,6 +16,10 @@ public sealed class TaskScope : IAsyncDisposable
     private readonly Lock _gate = new();
     private readonly List<Task> _tasks = [];
     private Exception? _firstFailure;
+    private int _spawningCount;
+    private int _activeCancels;
+    private int _disposeStarted;
+    private bool _cancelRequested;
     private bool _disposed;
     private bool _awaited;
 
@@ -71,12 +75,31 @@ public sealed class TaskScope : IAsyncDisposable
     public Task Spawn(Func<CancellationToken, Task> work)
     {
         ArgumentNullException.ThrowIfNull(work);
+        CancellationToken token;
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            Task tracked = RunTrackedAsync(work);
-            _tasks.Add(tracked);
+            token = _cts.Token;
+            _spawningCount++;
+        }
+
+        Task? tracked = null;
+        try
+        {
+            tracked = RunTrackedAsync(work, token);
             return tracked;
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                if (tracked is not null)
+                {
+                    _tasks.Add(tracked);
+                }
+
+                _spawningCount--;
+            }
         }
     }
 
@@ -91,12 +114,31 @@ public sealed class TaskScope : IAsyncDisposable
     public Task<T> Spawn<T>(Func<CancellationToken, Task<T>> work)
     {
         ArgumentNullException.ThrowIfNull(work);
+        CancellationToken token;
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            Task<T> tracked = RunTrackedAsync(work);
-            _tasks.Add(tracked);
+            token = _cts.Token;
+            _spawningCount++;
+        }
+
+        Task<T>? tracked = null;
+        try
+        {
+            tracked = RunTrackedAsync(work, token);
             return tracked;
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                if (tracked is not null)
+                {
+                    _tasks.Add(tracked);
+                }
+
+                _spawningCount--;
+            }
         }
     }
 
@@ -105,9 +147,30 @@ public sealed class TaskScope : IAsyncDisposable
     /// </summary>
     public void Cancel()
     {
-        if (!_disposed && !_cts.IsCancellationRequested)
+        CancellationTokenSource? ctsToCancel = null;
+        lock (_gate)
         {
-            _cts.Cancel();
+            if (!_disposed && !_cancelRequested)
+            {
+                _cancelRequested = true;
+                _activeCancels++;
+                ctsToCancel = _cts;
+            }
+        }
+
+        if (ctsToCancel is not null)
+        {
+            try
+            {
+                ctsToCancel.Cancel();
+            }
+            finally
+            {
+                lock (_gate)
+                {
+                    _activeCancels--;
+                }
+            }
         }
     }
 
@@ -134,7 +197,7 @@ public sealed class TaskScope : IAsyncDisposable
     /// </summary>
     public async ValueTask DisposeAsync()
     {
-        if (_disposed)
+        if (Interlocked.Exchange(ref _disposeStarted, 1) != 0)
         {
             return;
         }
@@ -144,12 +207,7 @@ public sealed class TaskScope : IAsyncDisposable
             Cancel();
         }
 
-        await DrainAllTasksAsync().ConfigureAwait(false);
-
-        lock (_gate)
-        {
-            _disposed = true;
-        }
+        await DrainAllTasksAsync(markDisposedWhenEmpty: true).ConfigureAwait(false);
 
         _cts.Dispose();
 
@@ -163,13 +221,13 @@ public sealed class TaskScope : IAsyncDisposable
         }
     }
 
-    private async Task RunTrackedAsync(Func<CancellationToken, Task> work)
+    private async Task RunTrackedAsync(Func<CancellationToken, Task> work, CancellationToken token)
     {
         try
         {
-            await work(_cts.Token).ConfigureAwait(false);
+            await work(token).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
             return;
         }
@@ -180,13 +238,13 @@ public sealed class TaskScope : IAsyncDisposable
         }
     }
 
-    private async Task<T> RunTrackedAsync<T>(Func<CancellationToken, Task<T>> work)
+    private async Task<T> RunTrackedAsync<T>(Func<CancellationToken, Task<T>> work, CancellationToken token)
     {
         try
         {
-            return await work(_cts.Token).ConfigureAwait(false);
+            return await work(token).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
             throw;
         }
@@ -200,30 +258,42 @@ public sealed class TaskScope : IAsyncDisposable
     private void RecordFailureAndCancelSiblings(Exception ex)
     {
         Interlocked.CompareExchange(ref _firstFailure, ex, null);
-        lock (_gate)
-        {
-            if (!_disposed && !_cts.IsCancellationRequested)
-            {
-                _cts.Cancel();
-            }
-        }
+        Cancel();
     }
 
-    private async ValueTask DrainAllTasksAsync()
+    private async ValueTask DrainAllTasksAsync(bool markDisposedWhenEmpty = false)
     {
         int processed = 0;
         while (true)
         {
-            Task[] batch;
+            Task[]? batch = null;
+            bool waitForSpawners = false;
             lock (_gate)
             {
-                if (processed >= _tasks.Count)
+                if (processed < _tasks.Count)
                 {
+                    batch = [.. _tasks.Skip(processed)];
+                    processed = _tasks.Count;
+                }
+                else if (_spawningCount > 0 || (markDisposedWhenEmpty && _activeCancels > 0))
+                {
+                    waitForSpawners = true;
+                }
+                else
+                {
+                    if (markDisposedWhenEmpty)
+                    {
+                        _disposed = true;
+                    }
+
                     break;
                 }
+            }
 
-                batch = [.. _tasks.Skip(processed)];
-                processed = _tasks.Count;
+            if (waitForSpawners || batch is null)
+            {
+                await Task.Yield();
+                continue;
             }
 
             foreach (Task task in batch)
@@ -232,7 +302,7 @@ public sealed class TaskScope : IAsyncDisposable
                 {
                     await task.ConfigureAwait(false);
                 }
-                catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+                catch (OperationCanceledException) when (_cancelRequested || _cts.IsCancellationRequested)
                 {
                     continue;
                 }

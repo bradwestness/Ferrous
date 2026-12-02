@@ -282,6 +282,43 @@ public sealed class V300InterproceduralConcurrencyTests
     }
 
     [Fact]
+    public async Task ValueTask_PreserveGetAwaiterGetResult_DoesNotReportFE0507()
+    {
+        const string code = """
+            using System.Threading.Tasks;
+
+            public static class ValueTaskPreserveHelper
+            {
+                public static int SyncWait(ValueTask<int> task)
+                {
+                    if (task.IsCompleted)
+                    {
+                        return task.Result;
+                    }
+
+                    return task.Preserve().GetAwaiter().GetResult();
+                }
+
+                public static ValueTask<int> EarlyReturnGuard(ValueTask<int> task)
+                {
+                    if (!task.IsCompletedSuccessfully)
+                    {
+                        return AwaitAsync(task);
+                    }
+
+                    int value = task.Result;
+                    return ValueTask.FromResult(value + 1);
+                }
+
+                private static async ValueTask<int> AwaitAsync(ValueTask<int> task) => (await task) + 1;
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diags = await AnalyzeAsync(code, new ValueTaskSafetyAnalyzer());
+        Assert.DoesNotContain(diags, d => d.Id == FerrousDiagnostics.ValueTaskSafetyViolation);
+    }
+
+    [Fact]
     public async Task LockOrderDeadlock_RwLockAndThreadingLock_CoversAdditionalLockTypes()
     {
         const string code = """
