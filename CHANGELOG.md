@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.3.2] - 2026-12-01
+
 ### Fixed
 - `Ferrous.Concurrency.Analyzers` (`FE0507` / `ValueTaskSafetyAnalyzer`):
   - Handled `IDeconstructionAssignmentOperation` (`foreach (var (i, task) in items) await task;`, YARP sweep) and `RefKind.Out` arguments (`if (BeginRead(out var vt)) await vt;` in loops, Kestrel sweep) so freshly assigned `ValueTask` locals reset cleanly across loop iterations.

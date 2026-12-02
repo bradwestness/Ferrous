@@ -116,7 +116,7 @@ Every false positive discovered during the 14-repo sweep was fixed and locked do
 | `FE0439` | Immediately sliced pooled views (`arr.AsMemory()[..len]`, `.Slice(...)`) | Garnet | `v3.3.1` |
 | `FE0507` | `task.Preserve().GetAwaiter().GetResult()` | Polly | `v3.3.1` |
 | `FE0507` | Early-return completion guard (`if (!vt.IsCompletedSuccessfully) return;`) | Quartz.NET | `v3.3.1` |
-| `FE0507` | `foreach` tuple-deconstruction reset (`IDeconstructionAssignmentOperation`) | YARP | `Unreleased` |
-| `FE0507` | `out var vt` reassignment in loops (`RefKind.Out` + `IDeclarationExpressionOperation`) | Kestrel | `Unreleased` |
-| `FE0507` | `else` branch of `if (!vt.IsCompletedSuccessfully)` | Kestrel | `Unreleased` |
-| `FE0204` | Concrete `Dictionary<K, V>.Remove(...)` in `foreach` + multi-stmt mutate-then-`break` | EF Core, Orleans, Kestrel | `Unreleased` |
+| `FE0507` | `foreach` tuple-deconstruction reset (`IDeconstructionAssignmentOperation`) | YARP | `v3.3.2` |
+| `FE0507` | `out var vt` reassignment in loops (`RefKind.Out` + `IDeclarationExpressionOperation`) | Kestrel | `v3.3.2` |
+| `FE0507` | `else` branch of `if (!vt.IsCompletedSuccessfully)` | Kestrel | `v3.3.2` |
+| `FE0204` | Concrete `Dictionary<K, V>.Remove(...)` in `foreach` + multi-stmt mutate-then-`break` | EF Core, Orleans, Kestrel | `v3.3.2` |
