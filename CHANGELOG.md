@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `Ferrous.Concurrency.Analyzers` (`FE0502` / `LockAcrossAwaitAnalyzer`): Restricted tracking to synchronous / thread-affine lock primitives (`Monitor`, `ReaderWriterLockSlim`, `SpinLock`, `Mutex`, `System.Threading.Lock`, and lease wrappers releasing them), removing false positives on async-safe `SemaphoreSlim` gates and async lease wrappers. Also tracked `using` lease disposal across CFG `finally` regions so synchronous locks released by `using` scopes do not leak onto subsequent `await`s.
+- `Ferrous.Concurrency.Analyzers` (`FE0508` / `UncancellableAsyncLoopAnalyzer`): Recognized non-default `CancellationToken` arguments (including linked/derived tokens from `CancellationTokenSource.CreateLinkedTokenSource`) forwarded to awaited calls inside infinite async loops while continuing to flag `CancellationToken.None` and `default`.
+- `Ferrous.Ownership` (`FE0204` / `CollectionMutationAnalyzer`): Exempted `HashSet<T>.Remove(...)` (supported without enumerator invalidation since .NET Core 3.0 alongside `Dictionary<TKey, TValue>.Remove(...)`) as well as `System.Collections.Concurrent.*` and `System.Collections.Immutable.*` types during `foreach` iteration, while continuing to flag `List<T>`, `Queue<T>`, `Stack<T>`, `SortedSet<T>`, and non-`Remove` mutations on `HashSet<T>`/`Dictionary<TKey, TValue>`.
+- `Ferrous.Pedantic` (`FE0408` / `AsyncPedanticChecker`): Suppressed false positives on discarded task-returning helper calls when the callee stores the returned task/`TaskCompletionSource` in a field, property, or collection, attaches a `ContinueWith(..., TaskContinuationOptions.OnlyOnFaulted)` continuation, or delegates to an observing helper; bare `Task.Run(...)` and unobserved async calls continue to report `FE0408`.
+- `Ferrous.Pedantic` (`FE0429` / `UncheckedEnumCastAnalyzer`): Suppressed false positives when casting a `private` integral backing field (directly or via `Volatile.Read` / `Interlocked.Exchange` / `Interlocked.CompareExchange`) whose initializer and every write in the declaring type are casts from that same enum type.
+- `Ferrous.Pedantic` (`FE0434` / `OwnedDisposableFieldAnalyzer`): Honoured existing `[SuppressMessage]` attributes targeting `CA2213` or `S2930` on the field, containing type, or `Dispose`/`DisposeAsync` methods.
+
 ## [3.4.1] - 2026-12-02
 
 ### Added

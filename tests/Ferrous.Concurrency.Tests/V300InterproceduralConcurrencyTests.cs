@@ -95,10 +95,10 @@ public sealed class V300InterproceduralConcurrencyTests
 
             public sealed class Worker
             {
-                private readonly SemaphoreSlim _sem = new(1, 1);
+                private readonly ReaderWriterLockSlim _rw = new();
 
-                private void Acquire() => _sem.Wait();
-                private void Release() => _sem.Release();
+                private void Acquire() => _rw.EnterWriteLock();
+                private void Release() => _rw.ExitWriteLock();
 
                 public async Task BadAsync()
                 {

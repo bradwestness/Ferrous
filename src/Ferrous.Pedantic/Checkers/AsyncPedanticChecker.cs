@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Operations;
@@ -33,7 +34,48 @@ internal static class AsyncPedanticChecker
         }
     }
 
-    public static void AnalyzeUnawaitedTask(OperationAnalysisContext context, DiagnosticDescriptor unawaitedTaskRule)
+    public static void RecordMethodTaskObservation(
+        OperationBlockAnalysisContext context,
+        TaskObservationTracker tracker)
+    {
+        if (context.OwningSymbol is not IMethodSymbol method)
+        {
+            return;
+        }
+
+        IMethodSymbol origMethod = method.OriginalDefinition;
+        foreach (IOperation block in context.OperationBlocks)
+        {
+            foreach (IOperation op in block.DescendantsAndSelf())
+            {
+                if (IsTaskStoreOperation(op))
+                {
+                    tracker.MarkObserving(origMethod);
+                    return;
+                }
+
+                if (op is IInvocationOperation inv)
+                {
+                    if (IsFaultObservingContinuation(inv) || IsCollectionOrInterlockedTaskStore(inv))
+                    {
+                        tracker.MarkObserving(origMethod);
+                        return;
+                    }
+
+                    if (!inv.TargetMethod.OriginalDefinition.DeclaringSyntaxReferences.IsEmpty
+                        && HasTaskOrTcsArgument(inv))
+                    {
+                        tracker.RecordDelegation(origMethod, inv.TargetMethod.OriginalDefinition);
+                    }
+                }
+            }
+        }
+    }
+
+    public static void AnalyzeUnawaitedTask(
+        OperationAnalysisContext context,
+        DiagnosticDescriptor unawaitedTaskRule,
+        TaskObservationTracker tracker)
     {
         var statement = (IExpressionStatementOperation)context.Operation;
         IOperation expr = statement.Operation;
@@ -52,15 +94,54 @@ internal static class AsyncPedanticChecker
             return;
         }
 
-        string exprName = expr is IInvocationOperation inv
-            ? $"{inv.TargetMethod.Name}()"
+        string typeName = namedType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
+        if (expr is IInvocationOperation inv)
+        {
+            if (IsFaultObservingContinuation(inv))
+            {
+                return;
+            }
+
+            if (!inv.TargetMethod.OriginalDefinition.DeclaringSyntaxReferences.IsEmpty)
+            {
+                tracker.AddPending(
+                    statement.Syntax.GetLocation(),
+                    typeName,
+                    $"{inv.TargetMethod.Name}()",
+                    inv.TargetMethod.OriginalDefinition);
+                return;
+            }
+        }
+
+        string exprName = expr is IInvocationOperation fallbackInv
+            ? $"{fallbackInv.TargetMethod.Name}()"
             : expr.Syntax.ToString();
 
         context.ReportDiagnostic(Diagnostic.Create(
             unawaitedTaskRule,
             statement.Syntax.GetLocation(),
-            namedType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat),
+            typeName,
             exprName));
+    }
+
+    public static void ReportPendingUnawaitedTasks(
+        CompilationAnalysisContext context,
+        DiagnosticDescriptor unawaitedTaskRule,
+        TaskObservationTracker tracker)
+    {
+        foreach (PendingUnawaitedTask pending in tracker.Pending)
+        {
+            if (tracker.IsObserved(pending.Callee))
+            {
+                continue;
+            }
+
+            context.ReportDiagnostic(Diagnostic.Create(
+                unawaitedTaskRule,
+                pending.Location,
+                pending.TypeName,
+                pending.ExpressionName));
+        }
     }
 
     public static bool TryReportSyncOverAsyncInvocation(
@@ -106,6 +187,67 @@ internal static class AsyncPedanticChecker
                 propRef.Syntax.GetLocation(),
                 $"{containing.Name}.Result"));
         }
+    }
+
+    private static bool IsTaskStoreOperation(IOperation op)
+    {
+        return op is ISimpleAssignmentOperation assign
+            && assign.Target is IFieldReferenceOperation or IPropertyReferenceOperation or IArrayElementReferenceOperation
+            && IsTaskOrTcsType(assign.Value.Type);
+    }
+
+    private static bool IsCollectionOrInterlockedTaskStore(IInvocationOperation inv)
+    {
+        return inv.TargetMethod.Name is "Add" or "TryAdd" or "Enqueue" or "Push" or "GetOrAdd" or "AddOrUpdate" or "TryUpdate" or "Exchange" or "CompareExchange"
+            && HasTaskOrTcsArgument(inv);
+    }
+
+    private static bool HasTaskOrTcsArgument(IInvocationOperation inv)
+    {
+        foreach (IArgumentOperation arg in inv.Arguments)
+        {
+            if (IsTaskOrTcsType(arg.Value.Type))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsFaultObservingContinuation(IInvocationOperation inv)
+    {
+        if (inv.TargetMethod.Name != "ContinueWith")
+        {
+            return false;
+        }
+
+        foreach (IArgumentOperation arg in inv.Arguments)
+        {
+            if (arg.Syntax.ToString().Contains("OnlyOnFaulted", StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsTaskOrTcsType(ITypeSymbol? type)
+    {
+        if (type is not INamedTypeSymbol named)
+        {
+            return false;
+        }
+
+        if (IsTaskLike(named))
+        {
+            return true;
+        }
+
+        string orig = named.OriginalDefinition.ToDisplayString();
+        return orig is "System.Threading.Tasks.TaskCompletionSource"
+            or "System.Threading.Tasks.TaskCompletionSource<TResult>";
     }
 
     private static bool IsInsideAsyncContext(IOperation operation, ISymbol containingSymbol)
@@ -164,5 +306,61 @@ internal static class AsyncPedanticChecker
             or "System.Threading.Tasks.Task<TResult>"
             or "System.Threading.Tasks.ValueTask"
             or "System.Threading.Tasks.ValueTask<TResult>";
+    }
+
+    internal readonly struct PendingUnawaitedTask(
+        Location location,
+        string typeName,
+        string expressionName,
+        IMethodSymbol callee)
+    {
+        public Location Location { get; } = location;
+
+        public string TypeName { get; } = typeName;
+
+        public string ExpressionName { get; } = expressionName;
+
+        public IMethodSymbol Callee { get; } = callee;
+    }
+
+    internal sealed class TaskObservationTracker
+    {
+        private readonly ConcurrentDictionary<IMethodSymbol, byte> _observingMethods = new(SymbolEqualityComparer.Default);
+        private readonly ConcurrentDictionary<IMethodSymbol, ConcurrentBag<IMethodSymbol>> _delegations = new(SymbolEqualityComparer.Default);
+        private readonly ConcurrentBag<PendingUnawaitedTask> _pending = [];
+
+        public IEnumerable<PendingUnawaitedTask> Pending => _pending;
+
+        public void MarkObserving(IMethodSymbol method) => _observingMethods[method] = 0;
+
+        public void RecordDelegation(IMethodSymbol caller, IMethodSymbol callee)
+        {
+            ConcurrentBag<IMethodSymbol> bag = _delegations.GetOrAdd(caller, static _ => []);
+            bag.Add(callee);
+        }
+
+        public void AddPending(Location location, string typeName, string expressionName, IMethodSymbol callee)
+            => _pending.Add(new PendingUnawaitedTask(location, typeName, expressionName, callee));
+
+        public bool IsObserved(IMethodSymbol method)
+        {
+            if (_observingMethods.ContainsKey(method))
+            {
+                return true;
+            }
+
+            if (_delegations.TryGetValue(method, out ConcurrentBag<IMethodSymbol>? helpers))
+            {
+                foreach (IMethodSymbol helper in helpers)
+                {
+                    if (_observingMethods.ContainsKey(helper))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
     }
 }

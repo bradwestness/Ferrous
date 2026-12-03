@@ -74,7 +74,7 @@ public sealed class UncancellableAsyncLoopAnalyzer : DiagnosticAnalyzer
                 if (IsInfiniteLoop(op, out IOperation? body)
                     && body is not null
                     && ContainsAwait(body)
-                    && !ReferencesParameter(body, ctParam))
+                    && !ObservesCancellation(body, ctType))
                 {
                     context.ReportDiagnostic(Diagnostic.Create(
                         UncancellableLoopRule,
@@ -118,17 +118,65 @@ public sealed class UncancellableAsyncLoopAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
-    private static bool ReferencesParameter(IOperation body, IParameterSymbol param)
+    private static bool ObservesCancellation(IOperation body, INamedTypeSymbol ctType)
     {
         foreach (IOperation op in body.DescendantsAndSelf())
         {
             if (op is IParameterReferenceOperation paramRef
-                && SymbolEqualityComparer.Default.Equals(paramRef.Parameter, param))
+                && SymbolEqualityComparer.Default.Equals(paramRef.Type, ctType))
+            {
+                return true;
+            }
+
+            if (op is IArgumentOperation arg
+                && !arg.IsImplicit
+                && IsNonDefaultCancellationToken(arg.Value, ctType))
+            {
+                return true;
+            }
+
+            if (op is IPropertyReferenceOperation propRef
+                && propRef.Property.Name == "IsCancellationRequested"
+                && SymbolEqualityComparer.Default.Equals(propRef.Property.ContainingType, ctType))
+            {
+                return true;
+            }
+
+            if (op is IInvocationOperation inv
+                && inv.TargetMethod.Name == "ThrowIfCancellationRequested"
+                && SymbolEqualityComparer.Default.Equals(inv.TargetMethod.ContainingType, ctType))
             {
                 return true;
             }
         }
 
         return false;
+    }
+
+    private static bool IsNonDefaultCancellationToken(IOperation value, INamedTypeSymbol ctType)
+    {
+        IOperation current = value;
+        while (current is IConversionOperation conv)
+        {
+            current = conv.Operand;
+        }
+
+        if (!SymbolEqualityComparer.Default.Equals(current.Type, ctType))
+        {
+            return false;
+        }
+
+        if (current is IDefaultValueOperation)
+        {
+            return false;
+        }
+
+        if (current is IPropertyReferenceOperation { Property.Name: "None" } propRef
+            && SymbolEqualityComparer.Default.Equals(propRef.Property.ContainingType, ctType))
+        {
+            return false;
+        }
+
+        return true;
     }
 }

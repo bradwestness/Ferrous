@@ -85,7 +85,7 @@ public sealed class CollectionMutationAnalyzer : DiagnosticAnalyzer
         if (TryGetCollectionMutation(operation, out ISymbol? target, out IOperation? targetOp, out string? mutationName)
             && SymbolEqualityComparer.Default.Equals(target, collectionSymbol)
             && HaveMatchingReceiver(collectionOp, targetOp)
-            && !IsSafeDictionaryRemove(operation, collectionOp.Type)
+            && !IsSafeForEachMutation(operation, collectionOp.Type)
             && !IsFollowedByExitStatement(operation))
         {
             context.ReportDiagnostic(Diagnostic.Create(
@@ -105,11 +105,28 @@ public sealed class CollectionMutationAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    private static bool IsSafeDictionaryRemove(IOperation operation, ITypeSymbol? collectionType)
+    private static bool IsSafeForEachMutation(IOperation operation, ITypeSymbol? collectionType)
     {
-        return operation is IInvocationOperation { TargetMethod.Name: "Remove" }
-            && collectionType is INamedTypeSymbol { Name: "Dictionary", Arity: 2 } dictType
-            && dictType.ContainingNamespace?.ToDisplayString() == "System.Collections.Generic";
+        if (collectionType is not INamedTypeSymbol named)
+        {
+            return false;
+        }
+
+        string? ns = named.ContainingNamespace?.ToDisplayString();
+        if (ns is "System.Collections.Concurrent" or "System.Collections.Immutable")
+        {
+            return true;
+        }
+
+        if (operation is IInvocationOperation { TargetMethod.Name: "Remove" }
+            && ns == "System.Collections.Generic"
+            && ((named.Name == "Dictionary" && named.Arity == 2)
+                || (named.Name == "HashSet" && named.Arity == 1)))
+        {
+            return true;
+        }
+
+        return false;
     }
 
     private static bool IsFollowedByExitStatement(IOperation mutationOp)

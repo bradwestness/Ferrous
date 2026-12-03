@@ -9,8 +9,10 @@ using Microsoft.CodeAnalysis.Operations;
 namespace Ferrous.Concurrency.Analyzers;
 
 /// <summary>
-/// CFG-based Roslyn analyzer (<c>FE0502</c>) flagging <c>SemaphoreSlim</c>, <c>ReaderWriterLockSlim</c>,
-/// or <c>Monitor</c> locks held across <c>await</c> points (<c>clippy::await_holding_lock</c>).
+/// CFG-based Roslyn analyzer (<c>FE0502</c>) flagging synchronous locks (<c>Monitor</c>,
+/// <c>ReaderWriterLockSlim</c>, <c>SpinLock</c>, <c>Mutex</c>, <c>Lock</c>, or lease wrappers
+/// releasing one) held across <c>await</c> points (<c>clippy::await_holding_lock</c>).
+/// Async-safe gates such as <c>SemaphoreSlim</c> and <c>AsyncMutex&lt;T&gt;</c> are intentionally allowed.
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class LockAcrossAwaitAnalyzer : DiagnosticAnalyzer
@@ -106,6 +108,8 @@ public sealed class LockAcrossAwaitAnalyzer : DiagnosticAnalyzer
         int blockCount = cfg.Blocks.Length;
         var inStates = new Dictionary<ISymbol, Location>[blockCount];
         var outStates = new Dictionary<ISymbol, Location>[blockCount];
+        var leaseLocks = new Dictionary<ISymbol, ImmutableArray<ISymbol>>(SymbolEqualityComparer.Default);
+        var leaseCaptures = new Dictionary<CaptureId, ImmutableArray<ISymbol>>();
         var predecessors = new List<(int PredOrdinal, ImmutableArray<ControlFlowRegion> FinallyRegions)>[blockCount];
 
         for (int i = 0; i < blockCount; i++)
@@ -142,7 +146,7 @@ public sealed class LockAcrossAwaitAnalyzer : DiagnosticAnalyzer
                     Dictionary<ISymbol, Location> edgeState = outStates[pred];
                     if (!finallyRegions.IsEmpty && edgeState.Count > 0)
                     {
-                        edgeState = ApplyFinallyRegions(cfg, finallyRegions, edgeState, owningMethod, context, effectMap);
+                        edgeState = ApplyFinallyRegions(cfg, finallyRegions, edgeState, leaseLocks, leaseCaptures, owningMethod, context, effectMap);
                     }
 
                     foreach (KeyValuePair<ISymbol, Location> kv in edgeState)
@@ -158,12 +162,12 @@ public sealed class LockAcrossAwaitAnalyzer : DiagnosticAnalyzer
 
                 foreach (IOperation op in block.Operations)
                 {
-                    ProcessOperation(op, state, report: false, owningMethod, context, reported: null, effectMap);
+                    ProcessOperation(op, state, leaseLocks, leaseCaptures, report: false, owningMethod, context, reported: null, effectMap);
                 }
 
                 if (block.BranchValue is not null)
                 {
-                    ProcessOperation(block.BranchValue, state, report: false, owningMethod, context, reported: null, effectMap);
+                    ProcessOperation(block.BranchValue, state, leaseLocks, leaseCaptures, report: false, owningMethod, context, reported: null, effectMap);
                 }
 
                 if (!DictionaryKeysEqual(state, outStates[i]))
@@ -181,12 +185,12 @@ public sealed class LockAcrossAwaitAnalyzer : DiagnosticAnalyzer
             var state = new Dictionary<ISymbol, Location>(inStates[i], SymbolEqualityComparer.Default);
             foreach (IOperation op in block.Operations)
             {
-                ProcessOperation(op, state, report: true, owningMethod, context, reported, effectMap);
+                ProcessOperation(op, state, leaseLocks, leaseCaptures, report: true, owningMethod, context, reported, effectMap);
             }
 
             if (block.BranchValue is not null)
             {
-                ProcessOperation(block.BranchValue, state, report: true, owningMethod, context, reported, effectMap);
+                ProcessOperation(block.BranchValue, state, leaseLocks, leaseCaptures, report: true, owningMethod, context, reported, effectMap);
             }
         }
     }
@@ -195,6 +199,8 @@ public sealed class LockAcrossAwaitAnalyzer : DiagnosticAnalyzer
         ControlFlowGraph cfg,
         ImmutableArray<ControlFlowRegion> finallyRegions,
         Dictionary<ISymbol, Location> sourceState,
+        Dictionary<ISymbol, ImmutableArray<ISymbol>> leaseLocks,
+        Dictionary<CaptureId, ImmutableArray<ISymbol>> leaseCaptures,
         IMethodSymbol owningMethod,
         CompilationAnalysisContext context,
         ConcurrentDictionary<IMethodSymbol, MethodLockEffect> effectMap)
@@ -207,12 +213,12 @@ public sealed class LockAcrossAwaitAnalyzer : DiagnosticAnalyzer
                 BasicBlock finallyBlock = cfg.Blocks[ordinal];
                 foreach (IOperation op in finallyBlock.Operations)
                 {
-                    ProcessOperation(op, edgeState, report: false, owningMethod, context, reported: null, effectMap);
+                    ProcessOperation(op, edgeState, leaseLocks, leaseCaptures, report: false, owningMethod, context, reported: null, effectMap);
                 }
 
                 if (finallyBlock.BranchValue is not null)
                 {
-                    ProcessOperation(finallyBlock.BranchValue, edgeState, report: false, owningMethod, context, reported: null, effectMap);
+                    ProcessOperation(finallyBlock.BranchValue, edgeState, leaseLocks, leaseCaptures, report: false, owningMethod, context, reported: null, effectMap);
                 }
             }
         }
@@ -223,15 +229,58 @@ public sealed class LockAcrossAwaitAnalyzer : DiagnosticAnalyzer
     private static void ProcessOperation(
         IOperation operation,
         Dictionary<ISymbol, Location> heldLocks,
+        Dictionary<ISymbol, ImmutableArray<ISymbol>> leaseLocks,
+        Dictionary<CaptureId, ImmutableArray<ISymbol>> leaseCaptures,
         bool report,
         IMethodSymbol owningMethod,
         CompilationAnalysisContext context,
         HashSet<(Location, ISymbol)>? reported,
         ConcurrentDictionary<IMethodSymbol, MethodLockEffect> effectMap)
     {
+        if (operation is ISimpleAssignmentOperation assign
+            && ExtractSymbol(assign.Target) is { } assignedSym)
+        {
+            ImmutableArray<ISymbol> acquiredByRhs = ProcessRhsAndCollectAcquired(
+                assign.Value,
+                heldLocks,
+                leaseLocks,
+                leaseCaptures,
+                report,
+                owningMethod,
+                context,
+                reported,
+                effectMap);
+            if (!acquiredByRhs.IsEmpty)
+            {
+                leaseLocks[assignedSym] = acquiredByRhs;
+            }
+
+            return;
+        }
+
+        if (operation is IFlowCaptureOperation capture)
+        {
+            ImmutableArray<ISymbol> acquiredByRhs = ProcessRhsAndCollectAcquired(
+                capture.Value,
+                heldLocks,
+                leaseLocks,
+                leaseCaptures,
+                report,
+                owningMethod,
+                context,
+                reported,
+                effectMap);
+            if (!acquiredByRhs.IsEmpty)
+            {
+                leaseCaptures[capture.Id] = acquiredByRhs;
+            }
+
+            return;
+        }
+
         if (operation is IAwaitOperation awaitOp)
         {
-            // If awaiting WaitAsync() itself, report any OTHER held locks before acquiring this one.
+            // If awaiting a lock acquire itself, report any OTHER held locks before acquiring this one.
             ISymbol? acquiringSym = TryGetAcquireSymbol(awaitOp.Operation);
 
             if (report && heldLocks.Count > 0)
@@ -283,13 +332,86 @@ public sealed class LockAcrossAwaitAnalyzer : DiagnosticAnalyzer
                 return;
             }
 
+            if (inv.TargetMethod.Name is "Dispose" or "DisposeAsync"
+                && inv.Instance is not null
+                && TryReleaseLeasedLocks(inv.Instance, heldLocks, leaseLocks, leaseCaptures))
+            {
+                return;
+            }
+
             ApplyHelperEffect(inv, heldLocks, owningMethod, effectMap);
+        }
+        else if (operation is IObjectCreationOperation { Constructor: { } ctor } objCreate)
+        {
+            ApplyMethodEffect(ctor.OriginalDefinition, objCreate.Syntax.GetLocation(), heldLocks, owningMethod, effectMap);
         }
 
         foreach (IOperation child in operation.ChildOperations)
         {
-            ProcessOperation(child, heldLocks, report, owningMethod, context, reported, effectMap);
+            ProcessOperation(child, heldLocks, leaseLocks, leaseCaptures, report, owningMethod, context, reported, effectMap);
         }
+    }
+
+    private static bool TryReleaseLeasedLocks(
+        IOperation instance,
+        Dictionary<ISymbol, Location> heldLocks,
+        Dictionary<ISymbol, ImmutableArray<ISymbol>> leaseLocks,
+        Dictionary<CaptureId, ImmutableArray<ISymbol>> leaseCaptures)
+    {
+        IOperation unwrapped = Unwrap(instance);
+        if (ExtractSymbol(unwrapped) is { } disposedSym
+            && leaseLocks.TryGetValue(disposedSym, out ImmutableArray<ISymbol> leasedBySym))
+        {
+            foreach (ISymbol lockSym in leasedBySym)
+            {
+                heldLocks.Remove(lockSym);
+            }
+
+            return true;
+        }
+
+        if (unwrapped is IFlowCaptureReferenceOperation capRef
+            && leaseCaptures.TryGetValue(capRef.Id, out ImmutableArray<ISymbol> leasedByCap))
+        {
+            foreach (ISymbol lockSym in leasedByCap)
+            {
+                heldLocks.Remove(lockSym);
+            }
+
+            return true;
+        }
+
+        return false;
+    }
+
+    private static ImmutableArray<ISymbol> ProcessRhsAndCollectAcquired(
+        IOperation rhs,
+        Dictionary<ISymbol, Location> heldLocks,
+        Dictionary<ISymbol, ImmutableArray<ISymbol>> leaseLocks,
+        Dictionary<CaptureId, ImmutableArray<ISymbol>> leaseCaptures,
+        bool report,
+        IMethodSymbol owningMethod,
+        CompilationAnalysisContext context,
+        HashSet<(Location, ISymbol)>? reported,
+        ConcurrentDictionary<IMethodSymbol, MethodLockEffect> effectMap)
+    {
+        var before = new HashSet<ISymbol>(heldLocks.Keys, SymbolEqualityComparer.Default);
+        ProcessOperation(rhs, heldLocks, leaseLocks, leaseCaptures, report, owningMethod, context, reported, effectMap);
+        if (heldLocks.Count <= before.Count)
+        {
+            return [];
+        }
+
+        var added = ImmutableArray.CreateBuilder<ISymbol>();
+        foreach (ISymbol key in heldLocks.Keys)
+        {
+            if (!before.Contains(key))
+            {
+                added.Add(key);
+            }
+        }
+
+        return added.ToImmutable();
     }
 
     private static void ApplyHelperEffect(
@@ -304,6 +426,16 @@ public sealed class LockAcrossAwaitAnalyzer : DiagnosticAnalyzer
             callee = innerInv.TargetMethod.OriginalDefinition;
         }
 
+        ApplyMethodEffect(callee, inv.Syntax.GetLocation(), heldLocks, owningMethod, effectMap);
+    }
+
+    private static void ApplyMethodEffect(
+        IMethodSymbol callee,
+        Location callLocation,
+        Dictionary<ISymbol, Location> heldLocks,
+        IMethodSymbol owningMethod,
+        ConcurrentDictionary<IMethodSymbol, MethodLockEffect> effectMap)
+    {
         if (SymbolEqualityComparer.Default.Equals(callee, owningMethod)
             || !effectMap.TryGetValue(callee, out MethodLockEffect? effect))
         {
@@ -317,7 +449,7 @@ public sealed class LockAcrossAwaitAnalyzer : DiagnosticAnalyzer
 
         foreach (ISymbol acq in effect.Acquired)
         {
-            heldLocks[acq] = inv.Syntax.GetLocation();
+            heldLocks[acq] = callLocation;
         }
     }
 
@@ -384,11 +516,6 @@ public sealed class LockAcrossAwaitAnalyzer : DiagnosticAnalyzer
         string? typeName = inv.TargetMethod.ContainingType?.ToDisplayString();
         string methodName = inv.TargetMethod.Name;
 
-        if (typeName == "System.Threading.SemaphoreSlim" && methodName is "Wait" or "WaitAsync" && inv.Instance is not null)
-        {
-            return ExtractSymbol(inv.Instance);
-        }
-
         if (typeName == "System.Threading.ReaderWriterLockSlim"
             && methodName is "EnterReadLock" or "EnterWriteLock" or "EnterUpgradeableReadLock"
             && inv.Instance is not null)
@@ -401,6 +528,23 @@ public sealed class LockAcrossAwaitAnalyzer : DiagnosticAnalyzer
             return ExtractSymbol(inv.Arguments[0].Value);
         }
 
+        if (typeName == "System.Threading.SpinLock" && methodName == "Enter" && inv.Instance is not null)
+        {
+            return ExtractSymbol(inv.Instance);
+        }
+
+        if (methodName == "WaitOne"
+            && inv.Instance is not null
+            && inv.Instance.Type?.ToDisplayString() == "System.Threading.Mutex")
+        {
+            return ExtractSymbol(inv.Instance);
+        }
+
+        if (typeName == "System.Threading.Lock" && methodName == "Enter" && inv.Instance is not null)
+        {
+            return ExtractSymbol(inv.Instance);
+        }
+
         return null;
     }
 
@@ -408,11 +552,6 @@ public sealed class LockAcrossAwaitAnalyzer : DiagnosticAnalyzer
     {
         string? typeName = inv.TargetMethod.ContainingType?.ToDisplayString();
         string methodName = inv.TargetMethod.Name;
-
-        if (typeName == "System.Threading.SemaphoreSlim" && methodName == "Release" && inv.Instance is not null)
-        {
-            return ExtractSymbol(inv.Instance);
-        }
 
         if (typeName == "System.Threading.ReaderWriterLockSlim"
             && methodName is "ExitReadLock" or "ExitWriteLock" or "ExitUpgradeableReadLock"
@@ -424,6 +563,21 @@ public sealed class LockAcrossAwaitAnalyzer : DiagnosticAnalyzer
         if (typeName == "System.Threading.Monitor" && methodName == "Exit" && inv.Arguments.Length >= 1)
         {
             return ExtractSymbol(inv.Arguments[0].Value);
+        }
+
+        if (typeName == "System.Threading.SpinLock" && methodName == "Exit" && inv.Instance is not null)
+        {
+            return ExtractSymbol(inv.Instance);
+        }
+
+        if (typeName == "System.Threading.Mutex" && methodName == "ReleaseMutex" && inv.Instance is not null)
+        {
+            return ExtractSymbol(inv.Instance);
+        }
+
+        if (typeName == "System.Threading.Lock" && methodName == "Exit" && inv.Instance is not null)
+        {
+            return ExtractSymbol(inv.Instance);
         }
 
         return null;

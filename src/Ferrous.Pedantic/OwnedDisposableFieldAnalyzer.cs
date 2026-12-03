@@ -67,6 +67,11 @@ public sealed class OwnedDisposableFieldAnalyzer : DiagnosticAnalyzer
             return;
         }
 
+        if (HasDisposableSuppression(type) || HasDisposeMethodSuppression(type))
+        {
+            return;
+        }
+
         var ownedFields = CollectOwnedDisposableFields(type, iDisposable, iAsyncDisposable);
         if (ownedFields.Count == 0)
         {
@@ -122,6 +127,11 @@ public sealed class OwnedDisposableFieldAnalyzer : DiagnosticAnalyzer
         foreach (ISymbol member in type.GetMembers())
         {
             if (member is not IFieldSymbol { IsStatic: false, IsConst: false, IsImplicitlyDeclared: false } field)
+            {
+                continue;
+            }
+
+            if (HasDisposableSuppression(field))
             {
                 continue;
             }
@@ -287,6 +297,47 @@ public sealed class OwnedDisposableFieldAnalyzer : DiagnosticAnalyzer
 
         return (iDisposable is not null && Implements(type, iDisposable))
             || (iAsyncDisposable is not null && Implements(type, iAsyncDisposable));
+    }
+
+    private static bool HasDisposeMethodSuppression(INamedTypeSymbol type)
+    {
+        foreach (ISymbol member in type.GetMembers())
+        {
+            if (member is IMethodSymbol { Name: "Dispose" or "DisposeAsync" } method
+                && HasDisposableSuppression(method))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool HasDisposableSuppression(ISymbol symbol)
+    {
+        for (ISymbol? current = symbol; current is not null; current = current is INamedTypeSymbol ? current.ContainingType : null)
+        {
+            foreach (AttributeData attr in current.GetAttributes())
+            {
+                if (attr.AttributeClass?.ToDisplayString() == "System.Diagnostics.CodeAnalysis.SuppressMessageAttribute"
+                    && attr.ConstructorArguments.Length >= 2
+                    && attr.ConstructorArguments[1].Value is string checkId
+                    && IsDisposableRuleCheckId(checkId))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsDisposableRuleCheckId(string checkId)
+    {
+        return checkId.Equals("CA2213", StringComparison.OrdinalIgnoreCase)
+            || checkId.StartsWith("CA2213:", StringComparison.OrdinalIgnoreCase)
+            || checkId.Equals("S2930", StringComparison.OrdinalIgnoreCase)
+            || checkId.StartsWith("S2930:", StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool Implements(ITypeSymbol type, INamedTypeSymbol iface)

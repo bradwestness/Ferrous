@@ -225,9 +225,17 @@ public sealed class PedanticAnalyzer : DiagnosticAnalyzer
                 opContext => AsyncPedanticChecker.AnalyzeAsyncVoidLambda(opContext, AsyncVoidRule),
                 OperationKind.AnonymousFunction);
 
+            var taskObservationTracker = new AsyncPedanticChecker.TaskObservationTracker();
+
+            compilationContext.RegisterOperationBlockAction(
+                blockContext => AsyncPedanticChecker.RecordMethodTaskObservation(blockContext, taskObservationTracker));
+
             compilationContext.RegisterOperationAction(
-                opContext => AsyncPedanticChecker.AnalyzeUnawaitedTask(opContext, UnawaitedTaskRule),
+                opContext => AsyncPedanticChecker.AnalyzeUnawaitedTask(opContext, UnawaitedTaskRule, taskObservationTracker),
                 OperationKind.ExpressionStatement);
+
+            compilationContext.RegisterCompilationEndAction(
+                endContext => AsyncPedanticChecker.ReportPendingUnawaitedTasks(endContext, UnawaitedTaskRule, taskObservationTracker));
 
             compilationContext.RegisterOperationAction(
                 opContext => AsyncPedanticChecker.AnalyzeSyncOverAsyncProperty(opContext, SyncOverAsyncRule),

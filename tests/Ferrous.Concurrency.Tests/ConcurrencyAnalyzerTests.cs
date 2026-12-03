@@ -139,9 +139,10 @@ public sealed class ConcurrencyAnalyzerTests
     }
 
     [Fact]
-    public async Task LockHeldAcrossAwait_ReportsFE0502_AndReleasedBeforeAwaitPasses()
+    public async Task LockHeldAcrossAwait_ReportsFE0502_OnlyForSynchronousLocks_AllowsSemaphoreSlim()
     {
         const string code = """
+            using System;
             using System.Threading;
             using System.Threading.Tasks;
 
@@ -150,15 +151,42 @@ public sealed class ConcurrencyAnalyzerTests
                 private readonly SemaphoreSlim _sem = new(1, 1);
                 private readonly ReaderWriterLockSlim _rw = new();
                 private readonly object _mon = new();
+                private readonly Mutex _mutex = new();
+                private SpinLock _spin = new();
 
-                public async Task BadSemaphoreAsync()
+                public async Task GoodSemaphoreAsync()
                 {
                     await _sem.WaitAsync();
-                    await Task.Delay(1); // FE0502
-                    _sem.Release();
+                    try
+                    {
+                        await Task.Delay(1); // OK: SemaphoreSlim is an async gate
+                    }
+                    finally
+                    {
+                        _sem.Release();
+                    }
                 }
 
-                public async Task BadRwAndMonitorAsync()
+                public async Task GoodSemaphoreLeaseAsync()
+                {
+                    using (await EnterGateAsync())
+                    {
+                        await Task.Delay(1); // OK: lease releases SemaphoreSlim
+                    }
+                }
+
+                private async Task<IDisposable> EnterGateAsync()
+                {
+                    await _sem.WaitAsync();
+                    return new SemaphoreLease(_sem);
+                }
+
+                private sealed class SemaphoreLease(SemaphoreSlim sem) : IDisposable
+                {
+                    public void Dispose() => sem.Release();
+                }
+
+                public async Task BadSyncLocksAsync()
                 {
                     _rw.EnterReadLock();
                     await Task.Yield(); // FE0502
@@ -167,34 +195,31 @@ public sealed class ConcurrencyAnalyzerTests
                     Monitor.Enter(_mon);
                     await Task.Yield(); // FE0502
                     Monitor.Exit(_mon);
+
+                    bool taken = false;
+                    _spin.Enter(ref taken);
+                    await Task.Yield(); // FE0502
+                    _spin.Exit();
+
+                    _mutex.WaitOne();
+                    await Task.Yield(); // FE0502
+                    _mutex.ReleaseMutex();
                 }
 
-                public async Task ConditionalAndLocalAsync(bool flag, SemaphoreSlim paramSem)
+                public async Task ConditionalSyncLockAsync(bool flag, ReaderWriterLockSlim paramRw)
                 {
                     if (flag)
                     {
-                        await paramSem.WaitAsync();
+                        paramRw.EnterWriteLock();
                     }
 
                     await Task.Yield(); // FE0502 (held on if-branch)
-
-                    var localSem = new SemaphoreSlim(1, 1);
-                    localSem.Wait();
-                    await Task.Yield(); // FE0502
-                    localSem.Release();
                 }
 
                 public void SyncMethod()
                 {
-                    _sem.Wait();
-                    _sem.Release();
-                }
-
-                public async Task GoodReleasedBeforeAwaitAsync()
-                {
-                    await _sem.WaitAsync().ConfigureAwait(false);
-                    _sem.Release();
-                    await Task.Delay(1); // OK
+                    _rw.EnterReadLock();
+                    _rw.ExitReadLock();
                 }
 
                 public async Task GoodReleasedInFinallyBeforeAwaitAsync(bool shouldUpdate)
@@ -220,7 +245,7 @@ public sealed class ConcurrencyAnalyzerTests
         ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(code, new LockAcrossAwaitAnalyzer());
 
         Diagnostic[] fe0502 = diagnostics.Where(d => d.Id == LockAcrossAwaitAnalyzer.LockHeldAcrossAwaitDiagnosticId).ToArray();
-        Assert.Equal(6, fe0502.Length);
+        Assert.Equal(5, fe0502.Length);
         Assert.All(fe0502, d => Assert.Single(d.AdditionalLocations));
     }
 

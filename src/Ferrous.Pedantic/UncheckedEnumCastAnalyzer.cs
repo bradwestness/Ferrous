@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
+using System.Globalization;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -26,7 +28,8 @@ public sealed class UncheckedEnumCastAnalyzer : DiagnosticAnalyzer
         category: "Usage",
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        helpLinkUri: HelpLinkUri);
+        helpLinkUri: HelpLinkUri,
+        customTags: [WellKnownDiagnosticTags.CompilationEnd]);
 
     /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [UncheckedEnumCastRule];
@@ -45,13 +48,44 @@ public sealed class UncheckedEnumCastAnalyzer : DiagnosticAnalyzer
         context.RegisterCompilationStartAction(static compilationContext =>
         {
             INamedTypeSymbol? flagsAttr = compilationContext.Compilation.GetTypeByMetadataName("System.FlagsAttribute");
+            var fieldWrites = new ConcurrentDictionary<IFieldSymbol, FieldWriteSummary>(SymbolEqualityComparer.Default);
+            var pendingCasts = new ConcurrentBag<PendingEnumCast>();
+
+            compilationContext.RegisterOperationBlockAction(blockContext =>
+            {
+                foreach (IOperation root in blockContext.OperationBlocks)
+                {
+                    CollectPrivateFieldWrites(root, fieldWrites);
+                }
+            });
+
             compilationContext.RegisterOperationAction(
-                opContext => AnalyzeConversion(opContext, flagsAttr),
+                opContext => AnalyzeConversion(opContext, flagsAttr, pendingCasts),
                 OperationKind.Conversion);
+
+            compilationContext.RegisterCompilationEndAction(endContext =>
+            {
+                foreach (PendingEnumCast cast in pendingCasts)
+                {
+                    if (IsBackingFieldSafe(cast.BackingField, cast.EnumType, fieldWrites))
+                    {
+                        continue;
+                    }
+
+                    endContext.ReportDiagnostic(Diagnostic.Create(
+                        UncheckedEnumCastRule,
+                        cast.Location,
+                        cast.SourceTypeName,
+                        cast.EnumType.Name));
+                }
+            });
         });
     }
 
-    private static void AnalyzeConversion(OperationAnalysisContext context, INamedTypeSymbol? flagsAttr)
+    private static void AnalyzeConversion(
+        OperationAnalysisContext context,
+        INamedTypeSymbol? flagsAttr,
+        ConcurrentBag<PendingEnumCast> pendingCasts)
     {
         var conv = (IConversionOperation)context.Operation;
         if (conv.IsImplicit)
@@ -81,21 +115,160 @@ public sealed class UncheckedEnumCastAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        if (!HasEnumMembers(enumType))
+        if (!HasEnumMembers(enumType) || IsGuardedByEnumIsDefined(conv))
         {
             return;
         }
 
-        if (IsGuardedByEnumIsDefined(conv))
+        IFieldSymbol? backingField = TryGetPrivateBackingField(conv.Operand);
+        string sourceTypeName = conv.Operand.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
+        if (backingField is not null)
         {
+            pendingCasts.Add(new PendingEnumCast(conv.Syntax.GetLocation(), sourceTypeName, enumType, backingField));
             return;
         }
 
         context.ReportDiagnostic(Diagnostic.Create(
             UncheckedEnumCastRule,
             conv.Syntax.GetLocation(),
-            conv.Operand.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat),
+            sourceTypeName,
             enumType.Name));
+    }
+
+    private static void CollectPrivateFieldWrites(
+        IOperation root,
+        ConcurrentDictionary<IFieldSymbol, FieldWriteSummary> fieldWrites)
+    {
+        foreach (IOperation op in root.DescendantsAndSelf())
+        {
+            switch (op)
+            {
+                case IFieldInitializerOperation fieldInit:
+                    foreach (IFieldSymbol field in fieldInit.InitializedFields)
+                    {
+                        if (IsTrackablePrivateIntegralField(field))
+                        {
+                            FieldWriteSummary summary = fieldWrites.GetOrAdd(field, static _ => new FieldWriteSummary());
+                            summary.RecordInitializer(ExtractCastSourceEnum(fieldInit.Value));
+                        }
+                    }
+
+                    break;
+
+                case ISimpleAssignmentOperation assign when assign.Target is IFieldReferenceOperation fieldRef
+                    && IsTrackablePrivateIntegralField(fieldRef.Field):
+                    fieldWrites.GetOrAdd(fieldRef.Field, static _ => new FieldWriteSummary())
+                        .RecordWrite(ExtractCastSourceEnum(assign.Value));
+                    break;
+
+                case ICompoundAssignmentOperation compound when compound.Target is IFieldReferenceOperation fieldRef
+                    && IsTrackablePrivateIntegralField(fieldRef.Field):
+                    fieldWrites.GetOrAdd(fieldRef.Field, static _ => new FieldWriteSummary()).MarkInvalid();
+                    break;
+
+                case IIncrementOrDecrementOperation incDec when incDec.Target is IFieldReferenceOperation fieldRef
+                    && IsTrackablePrivateIntegralField(fieldRef.Field):
+                    fieldWrites.GetOrAdd(fieldRef.Field, static _ => new FieldWriteSummary()).MarkInvalid();
+                    break;
+
+                case IArgumentOperation arg when arg.Parameter is { RefKind: RefKind.Ref or RefKind.Out }
+                    && arg.Value is IFieldReferenceOperation fieldRef
+                    && IsTrackablePrivateIntegralField(fieldRef.Field):
+                    RecordRefArgumentUsage(arg, fieldRef.Field, fieldWrites);
+                    break;
+            }
+        }
+    }
+
+    private static void RecordRefArgumentUsage(
+        IArgumentOperation arg,
+        IFieldSymbol field,
+        ConcurrentDictionary<IFieldSymbol, FieldWriteSummary> fieldWrites)
+    {
+        if (arg.Parent is not IInvocationOperation inv)
+        {
+            fieldWrites.GetOrAdd(field, static _ => new FieldWriteSummary()).MarkInvalid();
+            return;
+        }
+
+        string? containing = inv.TargetMethod.ContainingType?.ToDisplayString();
+        if (containing == "System.Threading.Volatile" && inv.TargetMethod.Name == "Read")
+        {
+            return;
+        }
+
+        if (((containing == "System.Threading.Volatile" && inv.TargetMethod.Name == "Write")
+                || (containing == "System.Threading.Interlocked" && inv.TargetMethod.Name is "Exchange" or "CompareExchange"))
+            && inv.Arguments.Length >= 2)
+        {
+            fieldWrites.GetOrAdd(field, static _ => new FieldWriteSummary())
+                .RecordWrite(ExtractCastSourceEnum(inv.Arguments[1].Value));
+            return;
+        }
+
+        fieldWrites.GetOrAdd(field, static _ => new FieldWriteSummary()).MarkInvalid();
+    }
+
+    private static bool IsBackingFieldSafe(
+        IFieldSymbol field,
+        INamedTypeSymbol enumType,
+        ConcurrentDictionary<IFieldSymbol, FieldWriteSummary> fieldWrites)
+    {
+        if (!fieldWrites.TryGetValue(field, out FieldWriteSummary? summary))
+        {
+            return HasZeroEnumMember(enumType);
+        }
+
+        return summary.IsSafeFor(enumType);
+    }
+
+    private static IFieldSymbol? TryGetPrivateBackingField(IOperation operand)
+    {
+        IOperation current = operand;
+        while (current is IConversionOperation c)
+        {
+            current = c.Operand;
+        }
+
+        if (current is IFieldReferenceOperation fieldRef)
+        {
+            return IsTrackablePrivateIntegralField(fieldRef.Field) ? fieldRef.Field : null;
+        }
+
+        if (current is IInvocationOperation inv && inv.Arguments.Length >= 1)
+        {
+            string? containing = inv.TargetMethod.ContainingType?.ToDisplayString();
+            string name = inv.TargetMethod.Name;
+            if (((containing == "System.Threading.Volatile" && name == "Read")
+                    || (containing == "System.Threading.Interlocked" && name is "Exchange" or "CompareExchange"))
+                && inv.Arguments[0].Value is IFieldReferenceOperation argField
+                && IsTrackablePrivateIntegralField(argField.Field))
+            {
+                return argField.Field;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool IsTrackablePrivateIntegralField(IFieldSymbol field)
+        => field is { DeclaredAccessibility: Accessibility.Private, IsConst: false }
+            && IsIntegralType(field.Type);
+
+    private static INamedTypeSymbol? ExtractCastSourceEnum(IOperation operation)
+    {
+        IOperation current = operation;
+        while (current is IConversionOperation conv)
+        {
+            if (conv.Operand.Type is INamedTypeSymbol { TypeKind: TypeKind.Enum } enumType)
+            {
+                return enumType;
+            }
+
+            current = conv.Operand;
+        }
+
+        return null;
     }
 
     private static bool IsGuardedByEnumIsDefined(IConversionOperation conv)
@@ -106,7 +279,6 @@ public sealed class UncheckedEnumCastAnalyzer : DiagnosticAnalyzer
             return false;
         }
 
-        // Check enclosing if-conditions (e.g., if (Enum.IsDefined(...)) { return (E)x; })
         for (SyntaxNode? node = conv.Syntax.Parent; node is not null; node = node.Parent)
         {
             if (node is IfStatementSyntax ifStmt
@@ -222,6 +394,29 @@ public sealed class UncheckedEnumCastAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
+    private static bool HasZeroEnumMember(INamedTypeSymbol enumType)
+    {
+        foreach (ISymbol member in enumType.GetMembers())
+        {
+            if (member is IFieldSymbol { IsStatic: true, HasConstantValue: true, ConstantValue: { } val })
+            {
+                try
+                {
+                    if (Convert.ToInt64(val, CultureInfo.InvariantCulture) == 0)
+                    {
+                        return true;
+                    }
+                }
+                catch (OverflowException)
+                {
+                    // Ignore ulong values exceeding Int64.MaxValue.
+                }
+            }
+        }
+
+        return false;
+    }
+
     private static bool HasAttribute(ISymbol symbol, INamedTypeSymbol attributeSymbol)
     {
         foreach (AttributeData attr in symbol.GetAttributes())
@@ -233,5 +428,89 @@ public sealed class UncheckedEnumCastAnalyzer : DiagnosticAnalyzer
         }
 
         return false;
+    }
+
+    private readonly struct PendingEnumCast(
+        Location location,
+        string sourceTypeName,
+        INamedTypeSymbol enumType,
+        IFieldSymbol backingField)
+    {
+        public Location Location { get; } = location;
+
+        public string SourceTypeName { get; } = sourceTypeName;
+
+        public INamedTypeSymbol EnumType { get; } = enumType;
+
+        public IFieldSymbol BackingField { get; } = backingField;
+    }
+
+    private sealed class FieldWriteSummary
+    {
+        private readonly object _gate = new();
+        private bool _hasInvalidWrite;
+        private bool _hasInitializer;
+        private INamedTypeSymbol? _writtenEnum;
+
+        public void RecordInitializer(INamedTypeSymbol? sourceEnum)
+        {
+            lock (_gate)
+            {
+                _hasInitializer = true;
+                RecordEnumLocked(sourceEnum);
+            }
+        }
+
+        public void RecordWrite(INamedTypeSymbol? sourceEnum)
+        {
+            lock (_gate)
+            {
+                RecordEnumLocked(sourceEnum);
+            }
+        }
+
+        public void MarkInvalid()
+        {
+            lock (_gate)
+            {
+                _hasInvalidWrite = true;
+            }
+        }
+
+        public bool IsSafeFor(INamedTypeSymbol targetEnum)
+        {
+            lock (_gate)
+            {
+                if (_hasInvalidWrite)
+                {
+                    return false;
+                }
+
+                if (!_hasInitializer && !HasZeroEnumMember(targetEnum))
+                {
+                    return false;
+                }
+
+                return _writtenEnum is null || SymbolEqualityComparer.Default.Equals(_writtenEnum, targetEnum);
+            }
+        }
+
+        private void RecordEnumLocked(INamedTypeSymbol? sourceEnum)
+        {
+            if (sourceEnum is null)
+            {
+                _hasInvalidWrite = true;
+                return;
+            }
+
+            if (_writtenEnum is null)
+            {
+                _writtenEnum = sourceEnum;
+            }
+            else if (!SymbolEqualityComparer.Default.Equals(_writtenEnum, sourceEnum))
+            {
+                _hasInvalidWrite = true;
+            }
+        }
     }
 }
