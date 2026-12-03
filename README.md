@@ -52,6 +52,8 @@ AI coding agents write C# fast—and subtle .NET footguns slip past a default `d
 > **New to Rust?** You don't need to know Rust to use Ferrous—see **[Rust Concepts for C# / .NET Developers](https://github.com/bradwestness/Ferrous/wiki/Concepts-Glossary)** for plain-English definitions of Newtypes, Typestates, Discriminated Unions, Ownership, Borrowing, RAII, and `Send`.
 >
 > **Hands-On Case Study:** Walk through a real-world, chapter-by-chapter port of the .NET Music Store (ASP.NET Core + EF Core SQLite + OpenAPI + Typestates) at **[ferrous.westness.cc/music-store/](https://ferrous.westness.cc/music-store/)** ([Companion Repo](https://github.com/bradwestness/FerrousMusicStore) · [Live Music Store API Docs](https://ferrous.westness.cc/music-store/api/)).
+>
+> **Deterministic Simulation Testing:** Ferrous's concurrency, `Instant`, and `Ferrous.Http` primitives are battle-tested across `.NET 10` & `.NET 11` (`runtime-async=on`) using sister project **[Faultline](https://faultline.westness.cc/)**—read **[Simulation Testing with Faultline](https://github.com/bradwestness/Ferrous/wiki/Simulation-Testing-with-Faultline)** for the real bugs and `.NET 11` runtime-async subtleties it uncovered.
 
 ## Packages
 

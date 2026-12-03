@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 
 namespace Ferrous.Concurrency;
@@ -75,8 +76,14 @@ public sealed class ChannelReceiver<T>
     }
 
     /// <summary>Streams all remaining items until the sender completes the channel.</summary>
-    public IAsyncEnumerable<T> ReceiveAllAsync(CancellationToken cancellationToken = default)
+    public async IAsyncEnumerable<T> ReceiveAllAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        return _reader.ReadAllAsync(cancellationToken);
+        while (await _reader.WaitToReadAsync(cancellationToken))
+        {
+            while (_reader.TryRead(out T? item))
+            {
+                yield return item;
+            }
+        }
     }
 }

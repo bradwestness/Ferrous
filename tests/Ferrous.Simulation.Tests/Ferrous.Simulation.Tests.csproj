@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <FaultlineRewriteAssemblies>Ferrous.Results,Ferrous.Concurrency,Ferrous.Http,Ferrous.Guard,Ferrous.Simulation.Tests</FaultlineRewriteAssemblies>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Faultline" />
+    <PackageReference Include="Faultline.Analyzers" PrivateAssets="all" />
+    <PackageReference Include="Faultline.Rewriter" PrivateAssets="all" />
+    <PackageReference Include="Faultline.Testing" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Ferrous.Core\Ferrous.Core.csproj" />
+    <ProjectReference Include="..\..\src\Ferrous.Concurrency\Ferrous.Concurrency.csproj" />
+    <ProjectReference Include="..\..\src\Ferrous.Guard\Ferrous.Guard.csproj" />
+    <ProjectReference Include="..\..\src\Ferrous.Http\Ferrous.Http.csproj" />
+    <ProjectReference Include="..\..\src\Ferrous.Results\Ferrous.Results.csproj" />
+  </ItemGroup>
+</Project>

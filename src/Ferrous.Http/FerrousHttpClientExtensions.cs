@@ -24,17 +24,11 @@ public static class FerrousHttpClientExtensions
         ArgumentException.ThrowIfNullOrWhiteSpace(requestUri);
 
         using var request = new HttpRequestMessage(HttpMethod.Get, requestUri);
-        Result<HttpResponseMessage, HttpError> sent = await SendCoreAsync(client, request, cancellationToken).ConfigureAwait(false);
-        if (!sent.TryGetOk(out HttpResponseMessage? response))
-        {
-            return ExtractError<string>(sent);
-        }
-
-        using (response)
-        {
-            string body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-            return Result.Ok<string, HttpError>(body);
-        }
+        return await SendAndReadAsync(
+            client,
+            request,
+            static async (response, ct) => Result.Ok<string, HttpError>(await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false)),
+            cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Sends a GET request and deserializes the JSON body using an AOT-safe <see cref="JsonTypeInfo{T}"/>.</summary>
@@ -139,109 +133,90 @@ public static class FerrousHttpClientExtensions
         ArgumentException.ThrowIfNullOrWhiteSpace(requestUri);
 
         using var request = new HttpRequestMessage(HttpMethod.Delete, requestUri);
-        Result<HttpResponseMessage, HttpError> sent = await SendCoreAsync(client, request, cancellationToken).ConfigureAwait(false);
-        if (!sent.TryGetOk(out HttpResponseMessage? response))
-        {
-            return ExtractError<int>(sent);
-        }
-
-        using (response)
-        {
-            return Result.Ok<int, HttpError>((int)response.StatusCode);
-        }
+        return await SendAndReadAsync(
+            client,
+            request,
+            static (response, _) => Task.FromResult(Result.Ok<int, HttpError>((int)response.StatusCode)),
+            cancellationToken).ConfigureAwait(false);
     }
 
-    private static async Task<Result<HttpResponseMessage, HttpError>> SendCoreAsync(
-        HttpClient client,
-        HttpRequestMessage request,
-        CancellationToken cancellationToken)
-    {
-        try
-        {
-            HttpResponseMessage response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
-            if (!response.IsSuccessStatusCode)
-            {
-                string body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-                int code = (int)response.StatusCode;
-                string reason = response.ReasonPhrase ?? response.StatusCode.ToString();
-                response.Dispose();
-                return Result.Err<HttpResponseMessage, HttpError>(HttpError.HttpStatus(code, reason, body));
-            }
-
-            return Result.Ok<HttpResponseMessage, HttpError>(response);
-        }
-        catch (HttpRequestException ex)
-        {
-            return Result.Err<HttpResponseMessage, HttpError>(HttpError.NetworkError(ex.Message));
-        }
-        catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
-        {
-            return Result.Err<HttpResponseMessage, HttpError>(HttpError.Timeout(ex.Message));
-        }
-    }
-
-    private static async Task<Result<T, HttpError>> SendAndReadJsonAsync<T>(
+    private static Task<Result<T, HttpError>> SendAndReadJsonAsync<T>(
         HttpClient client,
         HttpRequestMessage request,
         JsonTypeInfo<T> jsonTypeInfo,
         CancellationToken cancellationToken)
     {
-        Result<HttpResponseMessage, HttpError> sent = await SendCoreAsync(client, request, cancellationToken).ConfigureAwait(false);
-        if (!sent.TryGetOk(out HttpResponseMessage? response))
-        {
-            return ExtractError<T>(sent);
-        }
-
-        using (response)
-        {
-            try
+        return SendAndReadAsync(
+            client,
+            request,
+            async (response, ct) =>
             {
-                T? value = await response.Content.ReadFromJsonAsync(jsonTypeInfo, cancellationToken).ConfigureAwait(false);
-                return value is not null
-                    ? Result.Ok<T, HttpError>(value)
-                    : Result.Err<T, HttpError>(HttpError.DeserializationError($"Response body deserialized to null for '{typeof(T).Name}'."));
-            }
-            catch (JsonException ex)
-            {
-                return Result.Err<T, HttpError>(HttpError.DeserializationError(ex.Message));
-            }
-        }
+                T? value = await response.Content.ReadFromJsonAsync(jsonTypeInfo, ct).ConfigureAwait(false);
+                return UnwrapDeserialized(value);
+            },
+            cancellationToken);
     }
 
     [RequiresUnreferencedCode(JsonAotMessage)]
     [RequiresDynamicCode(JsonAotMessage)]
-    private static async Task<Result<T, HttpError>> SendAndReadJsonAsync<T>(
+    private static Task<Result<T, HttpError>> SendAndReadJsonAsync<T>(
         HttpClient client,
         HttpRequestMessage request,
         JsonSerializerOptions? jsonOptions,
         CancellationToken cancellationToken)
     {
-        Result<HttpResponseMessage, HttpError> sent = await SendCoreAsync(client, request, cancellationToken).ConfigureAwait(false);
-        if (!sent.TryGetOk(out HttpResponseMessage? response))
-        {
-            return ExtractError<T>(sent);
-        }
+        return SendAndReadAsync(
+            client,
+            request,
+            async (response, ct) =>
+            {
+                T? value = await response.Content.ReadFromJsonAsync<T>(jsonOptions, ct).ConfigureAwait(false);
+                return UnwrapDeserialized(value);
+            },
+            cancellationToken);
+    }
 
-        using (response)
+    private static async Task<Result<T, HttpError>> SendAndReadAsync<T>(
+        HttpClient client,
+        HttpRequestMessage request,
+        Func<HttpResponseMessage, CancellationToken, Task<Result<T, HttpError>>> reader,
+        CancellationToken cancellationToken)
+    {
+        try
         {
-            try
+            using HttpResponseMessage response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
             {
-                T? value = await response.Content.ReadFromJsonAsync<T>(jsonOptions, cancellationToken).ConfigureAwait(false);
-                return value is not null
-                    ? Result.Ok<T, HttpError>(value)
-                    : Result.Err<T, HttpError>(HttpError.DeserializationError($"Response body deserialized to null for '{typeof(T).Name}'."));
+                string body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+                int code = (int)response.StatusCode;
+                string reason = response.ReasonPhrase ?? response.StatusCode.ToString();
+                return Result.Err<T, HttpError>(HttpError.HttpStatus(code, reason, body));
             }
-            catch (JsonException ex)
-            {
-                return Result.Err<T, HttpError>(HttpError.DeserializationError(ex.Message));
-            }
+
+            return await reader(response, cancellationToken).ConfigureAwait(false);
+        }
+        catch (HttpRequestException ex)
+        {
+            return Result.Err<T, HttpError>(HttpError.NetworkError(ex.Message));
+        }
+        catch (IOException ex)
+        {
+            return Result.Err<T, HttpError>(HttpError.NetworkError(ex.Message));
+        }
+        catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            return Result.Err<T, HttpError>(HttpError.Timeout(ex.Message));
+        }
+        catch (JsonException ex)
+        {
+            return Result.Err<T, HttpError>(HttpError.DeserializationError(ex.Message));
         }
     }
 
-    private static Result<T, HttpError> ExtractError<T>(Result<HttpResponseMessage, HttpError> failed)
+    private static Result<T, HttpError> UnwrapDeserialized<T>(T? value)
     {
-        return failed.TryGetErr(out HttpError err)
-            ? Result.Err<T, HttpError>(err)
-            : Result.Err<T, HttpError>(HttpError.NetworkError("Unknown HTTP error."));
+        return value is not null
+            ? Result.Ok<T, HttpError>(value)
+            : Result.Err<T, HttpError>(HttpError.DeserializationError($"Response body deserialized to null for '{typeof(T).Name}'."));
     }
 }

@@ -40,5 +40,6 @@
     <Project Path="tests/Ferrous.AspNetCore.Tests/Ferrous.AspNetCore.Tests.csproj" />
     <Project Path="tests/Ferrous.EntityFrameworkCore.Tests/Ferrous.EntityFrameworkCore.Tests.csproj" />
     <Project Path="tests/Ferrous.Http.Tests/Ferrous.Http.Tests.csproj" />
+    <Project Path="tests/Ferrous.Simulation.Tests/Ferrous.Simulation.Tests.csproj" />
   </Folder>
 </Solution>

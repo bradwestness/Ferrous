@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.4.2] - 2026-12-03
+
+### Added
+- **Faultline Analyzers & Deterministic Simulation Test Suite:**
+  - Enabled `Faultline.Analyzers` (`0.3.2`, `PrivateAssets="all"`, zero consumer NuGet dependencies) across `src/` via `src/Directory.Build.props`.
+  - Added [`tests/Ferrous.Simulation.Tests`](tests/Ferrous.Simulation.Tests/Ferrous.Simulation.Tests.csproj) (`net10.0;net11.0`, `runtime-async=on`) powered by `Faultline`, `Faultline.Testing`, and `Faultline.Rewriter` (`0.3.2`) with multi-seed exploration (`SimRunner.Explore`), optional `FAULTLINE_SEED_MULTIPLIER` deep fuzzing, and bit-for-bit replay assertions (`SimRunner.AssertDeterministic`) covering `AsyncMutex<T>`, `AsyncRwLock<T>`, `TaskScope`, `TypedChannel`, `OnceLock<T>`/`LazyLock<T>`, `ScopeGuard`/`RentedBuffer<T>`, `Instant`, and `Ferrous.Http` over `SimNetwork`.
+  - Added wiki guide [Simulation Testing with Faultline](docs/Simulation-Testing-with-Faultline.md) documenting the bugs and `.NET 11` `runtime-async=on` findings uncovered by DST.
+
+### Changed
+- **`Ferrous.Concurrency` (`AsyncMutex<T>`, `AsyncRwLock<T>`, `TypedChannel`):**
+  - Replaced `AsyncMutex<T>`'s internal `SemaphoreSlim` with a zero-allocation-fast-path FIFO `IValueTaskSource<AsyncMutexGuard<T>>` waiter queue and upgraded `AsyncRwLock<T>` waiters to `IValueTaskSource<T>` (`ManualResetValueTaskSourceCore<T>`), cutting contended heap allocations from 3 objects down to 1 and eliminating `.NET 11` (`runtime-async=on`) `TaskCompletionSource` ThreadPool continuation bounces under custom `SynchronizationContext`s.
+  - Implemented `ChannelReceiver<T>.ReceiveAllAsync` directly via `WaitToReadAsync`/`TryRead` so streaming preserves the caller's `SynchronizationContext`.
+- **`Ferrous.Results` (`Instant`):**
+  - Delegated `Instant.Now()` to `Instant.Now(TimeProvider.System)` so system instants are directly comparable with `Instant.Now(TimeProvider.System)` and transparently virtualizable by `Faultline.Rewriter` (including per-host clock offsets and ppm drift).
+
 ### Fixed
 - `Ferrous.Concurrency.Analyzers` (`FE0502` / `LockAcrossAwaitAnalyzer`): Restricted tracking to synchronous / thread-affine lock primitives (`Monitor`, `ReaderWriterLockSlim`, `SpinLock`, `Mutex`, `System.Threading.Lock`, and lease wrappers releasing them), removing false positives on async-safe `SemaphoreSlim` gates and async lease wrappers. Also tracked `using` lease disposal across CFG `finally` regions so synchronous locks released by `using` scopes do not leak onto subsequent `await`s.
 - `Ferrous.Concurrency.Analyzers` (`FE0508` / `UncancellableAsyncLoopAnalyzer`): Recognized non-default `CancellationToken` arguments (including linked/derived tokens from `CancellationTokenSource.CreateLinkedTokenSource`) forwarded to awaited calls inside infinite async loops while continuing to flag `CancellationToken.None` and `default`.
@@ -14,6 +29,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Ferrous.Pedantic` (`FE0408` / `AsyncPedanticChecker`): Suppressed false positives on discarded task-returning helper calls when the callee stores the returned task/`TaskCompletionSource` in a field, property, or collection, attaches a `ContinueWith(..., TaskContinuationOptions.OnlyOnFaulted)` continuation, or delegates to an observing helper; bare `Task.Run(...)` and unobserved async calls continue to report `FE0408`.
 - `Ferrous.Pedantic` (`FE0429` / `UncheckedEnumCastAnalyzer`): Suppressed false positives when casting a `private` integral backing field (directly or via `Volatile.Read` / `Interlocked.Exchange` / `Interlocked.CompareExchange`) whose initializer and every write in the declaring type are casts from that same enum type.
 - `Ferrous.Pedantic` (`FE0434` / `OwnedDisposableFieldAnalyzer`): Honoured existing `[SuppressMessage]` attributes targeting `CA2213` or `S2930` on the field, containing type, or `Dispose`/`DisposeAsync` methods.
+- **`Ferrous.Concurrency` (`AsyncMutex<T>`):** Fixed `Dispose()` hanging pending `LockAsync` waiters forever (now faults them with `ObjectDisposedException`) and fixed `AsyncMutexGuard<T>.Dispose()` throwing `ObjectDisposedException` when the owning mutex was disposed while held.
+- **`Ferrous.Concurrency` (`AsyncRwLock<T>`):** Guarded `ReleaseRead()` / `ReleaseWrite()` against state underflow if a value-type guard struct is accidentally copied and double-disposed.
+- **`Ferrous.Concurrency` (`TaskScope`):**
+  - Fixed concurrent `DisposeAsync()` callers returning before child tasks finish draining (secondary callers now await shared `IValueTaskSource` drain completion).
+  - Fixed `TaskScope.RunAsync` body exceptions being masked when a child task also faulted before `DisposeAsync()`.
+  - Tightened `OperationCanceledException` classification so unrelated child timeout cancellations are not swallowed as cooperative scope cancellation.
+- **`Ferrous.Http` (`FerrousHttpClientExtensions`):** Consolidated request/response handling into a single `SendAndReadAsync<T>` helper so `HttpResponseMessage` is always disposed on non-2xx body read failures and mid-body `HttpRequestException`/`IOException`/`TaskCanceledException` faults return typed `Result.Err(HttpError)`.
 
 ## [3.4.1] - 2026-12-02
 

@@ -1,4 +1,5 @@
 using System.Runtime.ExceptionServices;
+using System.Threading.Tasks.Sources;
 
 namespace Ferrous.Concurrency;
 
@@ -13,15 +14,19 @@ namespace Ferrous.Concurrency;
 public sealed class TaskScope : IAsyncDisposable
 {
     private readonly CancellationTokenSource _cts;
+    private readonly CancellationToken _token;
     private readonly Lock _gate = new();
     private readonly List<Task> _tasks = [];
     private Exception? _firstFailure;
+    private List<DisposeWaiter>? _disposeWaiters;
     private int _spawningCount;
     private int _activeCancels;
-    private int _disposeStarted;
     private bool _cancelRequested;
+    private bool _disposeStarted;
+    private bool _disposeCompleted;
     private bool _disposed;
     private bool _awaited;
+    private bool _suppressDisposeRethrow;
 
     /// <summary>
     /// Initializes a new <see cref="TaskScope"/> optionally linked to a parent <paramref name="cancellationToken"/>.
@@ -32,6 +37,7 @@ public sealed class TaskScope : IAsyncDisposable
         _cts = cancellationToken.CanBeCanceled
             ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken)
             : new CancellationTokenSource();
+        _token = _cts.Token;
     }
 
     /// <summary>
@@ -39,7 +45,7 @@ public sealed class TaskScope : IAsyncDisposable
     /// Cancelled automatically when the parent token cancels, when any sibling task faults,
     /// when <see cref="Cancel"/> is called, or when the scope exits early.
     /// </summary>
-    public CancellationToken Token => _cts.Token;
+    public CancellationToken Token => _token;
 
     /// <summary>
     /// Creates a new <see cref="TaskScope"/> and executes <paramref name="body"/> within it,
@@ -54,15 +60,16 @@ public sealed class TaskScope : IAsyncDisposable
         await using var scope = new TaskScope(cancellationToken);
         try
         {
-            await body(scope).ConfigureAwait(false);
+            await body(scope);
         }
         catch
         {
+            scope._suppressDisposeRethrow = true;
             scope.Cancel();
             throw;
         }
 
-        await scope.WaitAllAsync().ConfigureAwait(false);
+        await scope.WaitAllAsync();
     }
 
     /// <summary>
@@ -75,18 +82,16 @@ public sealed class TaskScope : IAsyncDisposable
     public Task Spawn(Func<CancellationToken, Task> work)
     {
         ArgumentNullException.ThrowIfNull(work);
-        CancellationToken token;
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            token = _cts.Token;
             _spawningCount++;
         }
 
         Task? tracked = null;
         try
         {
-            tracked = RunTrackedAsync(work, token);
+            tracked = RunTrackedAsync(work, _token);
             return tracked;
         }
         finally
@@ -114,18 +119,16 @@ public sealed class TaskScope : IAsyncDisposable
     public Task<T> Spawn<T>(Func<CancellationToken, Task<T>> work)
     {
         ArgumentNullException.ThrowIfNull(work);
-        CancellationToken token;
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            token = _cts.Token;
             _spawningCount++;
         }
 
         Task<T>? tracked = null;
         try
         {
-            tracked = RunTrackedAsync(work, token);
+            tracked = RunTrackedAsync(work, _token);
             return tracked;
         }
         finally
@@ -181,7 +184,7 @@ public sealed class TaskScope : IAsyncDisposable
     public async ValueTask WaitAllAsync()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        await DrainAllTasksAsync().ConfigureAwait(false);
+        await DrainAllTasksAsync();
         _awaited = true;
 
         Exception? failure = Volatile.Read(ref _firstFailure);
@@ -194,40 +197,113 @@ public sealed class TaskScope : IAsyncDisposable
     /// <summary>
     /// Cancels any still-running tasks (if <see cref="WaitAllAsync"/> was not called),
     /// awaits all spawned tasks so none leak past the scope boundary, and disposes resources.
+    /// Concurrent callers share the same drain operation so none can observe leaked children.
     /// </summary>
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
-        if (Interlocked.Exchange(ref _disposeStarted, 1) != 0)
+        lock (_gate)
         {
-            return;
-        }
-
-        if (!_awaited)
-        {
-            Cancel();
-        }
-
-        await DrainAllTasksAsync(markDisposedWhenEmpty: true).ConfigureAwait(false);
-
-        _cts.Dispose();
-
-        if (!_awaited)
-        {
-            Exception? failure = Volatile.Read(ref _firstFailure);
-            if (failure is not null)
+            if (_disposeCompleted)
             {
-                ExceptionDispatchInfo.Throw(failure);
+                return ValueTask.CompletedTask;
+            }
+
+            if (_disposeStarted)
+            {
+                var waiter = new DisposeWaiter();
+                _disposeWaiters ??= [];
+                _disposeWaiters.Add(waiter);
+                return waiter.AsValueTask();
+            }
+
+            _disposeStarted = true;
+        }
+
+        return DisposeCoreAsync();
+    }
+
+    private async ValueTask DisposeCoreAsync()
+    {
+        Exception? thrown = null;
+        try
+        {
+            if (!_awaited)
+            {
+                Cancel();
+            }
+
+            await DrainAllTasksAsync(markDisposedWhenEmpty: true);
+
+            _cts.Dispose();
+
+            if (!_awaited && !_suppressDisposeRethrow)
+            {
+                Exception? failure = Volatile.Read(ref _firstFailure);
+                if (failure is not null)
+                {
+                    thrown = failure;
+                    ExceptionDispatchInfo.Throw(failure);
+                }
             }
         }
+        finally
+        {
+            List<DisposeWaiter>? waiters;
+            lock (_gate)
+            {
+                _disposeCompleted = true;
+                waiters = _disposeWaiters;
+                _disposeWaiters = null;
+            }
+
+            if (waiters is not null)
+            {
+                foreach (DisposeWaiter waiter in waiters)
+                {
+                    if (thrown is not null)
+                    {
+                        waiter.SetException(thrown);
+                    }
+                    else
+                    {
+                        waiter.SetResult();
+                    }
+                }
+            }
+        }
+    }
+
+    private sealed class DisposeWaiter : IValueTaskSource
+    {
+        private ManualResetValueTaskSourceCore<bool> _core = new()
+        {
+            RunContinuationsAsynchronously = true,
+        };
+
+        public ValueTask AsValueTask() => new(this, _core.Version);
+
+        public void SetResult() => _core.SetResult(true);
+
+        public void SetException(Exception exception) => _core.SetException(exception);
+
+        void IValueTaskSource.GetResult(short token) => _ = _core.GetResult(token);
+
+        ValueTaskSourceStatus IValueTaskSource.GetStatus(short token) => _core.GetStatus(token);
+
+        void IValueTaskSource.OnCompleted(
+            Action<object?> continuation,
+            object? state,
+            short token,
+            ValueTaskSourceOnCompletedFlags flags) => _core.OnCompleted(continuation, state, token, flags);
     }
 
     private async Task RunTrackedAsync(Func<CancellationToken, Task> work, CancellationToken token)
     {
         try
         {
-            await work(token).ConfigureAwait(false);
+            await work(token);
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        catch (OperationCanceledException oce) when (IsScopeCancellation(oce, token))
         {
             return;
         }
@@ -242,9 +318,9 @@ public sealed class TaskScope : IAsyncDisposable
     {
         try
         {
-            return await work(token).ConfigureAwait(false);
+            return await work(token);
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        catch (OperationCanceledException oce) when (IsScopeCancellation(oce, token))
         {
             throw;
         }
@@ -253,6 +329,12 @@ public sealed class TaskScope : IAsyncDisposable
             RecordFailureAndCancelSiblings(ex);
             throw;
         }
+    }
+
+    private static bool IsScopeCancellation(OperationCanceledException oce, CancellationToken scopeToken)
+    {
+        return scopeToken.IsCancellationRequested
+            && (oce.CancellationToken == scopeToken || oce.CancellationToken == CancellationToken.None);
     }
 
     private void RecordFailureAndCancelSiblings(Exception ex)
@@ -300,9 +382,9 @@ public sealed class TaskScope : IAsyncDisposable
             {
                 try
                 {
-                    await task.ConfigureAwait(false);
+                    await task;
                 }
-                catch (OperationCanceledException) when (_cancelRequested || _cts.IsCancellationRequested)
+                catch (OperationCanceledException oce) when (IsScopeCancellation(oce, _token))
                 {
                     continue;
                 }

@@ -45,10 +45,17 @@ The overall goal of **Ferrous** is to bring **full Rust-like compile-time safety
 4. **Coverage floor:** CI enforces >= 90.0% line coverage per package.
 5. **Dogfooding policy:**
    - Production libraries (`Ferrous.Guard`, `Ferrous.Results`) and `Ferrous.Tool` dogfood `Ferrous.Annotations`, `Ferrous.Ownership`, `Ferrous.States`, and `Ferrous.Pedantic` as compile-time analyzers (`OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all"`).
+   - All `src/` projects also enable `Faultline.Analyzers` (`PrivateAssets="all"`) for determinism hygiene without adding any runtime or NuGet dependency for downstream consumers.
    - All `tests/` projects dogfood `Ferrous.Annotations`, `Ferrous.Ownership`, and `Ferrous.States`.
    - CI dogfoods `Ferrous.Tool` by running `dotnet fe audit .` against the repository itself.
    - Keep `netstandard2.0` Roslyn analyzer/generator DLLs self-contained (no runtime dependencies on `Ferrous.Guard` or `Ferrous.Results`), and keep a la carte runtime packages decoupled from one another.
-6. **Diagnostic Design Standards (Rust-Style Messages):**
+6. **Deterministic Simulation Testing (`tests/Ferrous.Simulation.Tests`):**
+   - Keep the default seed counts in `tests/Ferrous.Simulation.Tests` fast (~80 ms total) via `SimConfig.Seeds(...)` so the suite runs automatically in CI on every PR across both `net10.0` and `net11.0` (`runtime-async=on`).
+   - Whenever modifying concurrency, threading, async, clock/time, or HTTP/networking primitives (`Ferrous.Concurrency`, `Instant`, `Ferrous.Http`, etc.), add or update Faultline simulation tests in `tests/Ferrous.Simulation.Tests` and run an on-demand deep fuzz pass locally before committing:
+     ```bash
+     FAULTLINE_SEED_MULTIPLIER=10 dotnet test tests/Ferrous.Simulation.Tests/Ferrous.Simulation.Tests.csproj -c Release
+     ```
+7. **Diagnostic Design Standards (Rust-Style Messages):**
    - Every `FE*` diagnostic message MUST follow the Rust-inspired structure: concise lowercase problem summary + optional `(note: ...)` context + actionable `; help: ...` fix hint (e.g., `use of moved value 'buf': value moved into 'Send()' at line 14; help: reassign 'buf' before reusing it, or avoid consuming it`).
    - Whenever a diagnostic has a secondary causal site (such as a move/consumption site in `Ferrous.Ownership`), attach it via `additionalLocations` in `Diagnostic.Create(...)` and reference the line/symbol in the message.
    - Every `DiagnosticDescriptor` MUST set `helpLinkUri` to the corresponding Ferrous Wiki guide (`https://github.com/bradwestness/Ferrous/wiki/<Page>`).

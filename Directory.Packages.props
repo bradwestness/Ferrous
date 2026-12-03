@@ -6,6 +6,10 @@
   <ItemGroup>
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
     <PackageVersion Include="coverlet.collector" Version="6.0.4" />
+    <PackageVersion Include="Faultline" Version="0.3.2" />
+    <PackageVersion Include="Faultline.Analyzers" Version="0.3.2" />
+    <PackageVersion Include="Faultline.Rewriter" Version="0.3.2" />
+    <PackageVersion Include="Faultline.Testing" Version="0.3.2" />
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
     <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="10.0.15" />
     <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="3.11.0" />

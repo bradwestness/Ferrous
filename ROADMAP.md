@@ -2,7 +2,7 @@
 
 **North Star:** Bring full Rust-grade compile-time safety, zero-allocation primitives, and self-explaining `rustc`-style diagnostics to .NET—**polyfilling on `.NET 10` and lighting up natively on `.NET 11+` / C# 15+** (`[Union]`, `closed` / `IsClosedTypeAttribute`, `runtime-async=on`). Built for strict `TreatWarningsAsErrors` CLI and **agentic coding loops**, where the compiler catches bugs and tells the author (human or AI) exactly how to fix them in one pass.
 
-`Ferrous` uses a forward-looking **Now / Next / Later** roadmap ordered by **value vs. effort**. For everything already shipped (through `v3.4.1` and the [Ferrous Music Store Case Study](https://ferrous.westness.cc/music-store/)), see [CHANGELOG.md](CHANGELOG.md).
+`Ferrous` uses a forward-looking **Now / Next / Later** roadmap ordered by **value vs. effort**. For everything already shipped (through `v3.4.2` and the [Ferrous Music Store Case Study](https://ferrous.westness.cc/music-store/)), see [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
@@ -13,7 +13,8 @@
   - Add `--rules <prefix|id,...>` filtering and optional `--format json` output for automated agentic/CI pipelines.
 - **Ongoing External OSS Analyzer Sweeps:**
   - Expand the [15-repo Zero-Touch OSS Analyzer Sweep](docs/OSS-Analyzer-Sweep.md) (Polly, Markdig, Garnet, Npgsql, Orleans, Quartz.NET, Akka.NET, MassTransit, YARP, EF Core, Kestrel, gRPC, RabbitMQ, LiteDB, Azure Cosmos DB .NET SDK) using `dotnet fe check --warn-only --sarif`, turning every edge case into exact-span regression tests.
-- **Real-World Precision & Coverage Hardening:**
+- **Real-World Precision, DST & Coverage Hardening:**
+  - Expand [`tests/Ferrous.Simulation.Tests`](tests/Ferrous.Simulation.Tests/Ferrous.Simulation.Tests.csproj) with additional Faultline deterministic simulation scenarios (e.g., `Ferrous.AspNetCore` over `Faultline.AspNetCore` Kestrel virtual transport, async railway combinators under cancellation storms, and higher-seed nightly fuzzing via `dotnet fl fuzz`).
   - Stress-test the analyzer suite and runtime primitives against `FerrousMusicStore`, `samples/Ferrous.OrderBook`, and external production .NET codebases to eliminate edge-case false positives in agentic coding loops.
   - Maintain ≥ 90% line coverage across every package with exact-span (`CompileAssert.VerifySpans`) tests.
 

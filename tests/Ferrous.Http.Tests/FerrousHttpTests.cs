@@ -182,4 +182,36 @@ public sealed class FerrousHttpTests
         Assert.Equal(HttpError.Kind.NetworkError, e1.Tag);
         Assert.True((await statusClient.GetResultAsync<ItemPayload>("/missing")).IsErr);
     }
+
+    [Fact]
+    public async Task MidBodyIoException_ReturnsNetworkError()
+    {
+        using var client = new HttpClient(new StubHandler((_, _) => throw new IOException("connection reset")))
+        {
+            BaseAddress = new Uri("https://example.test"),
+        };
+
+        Result<string, HttpError> res = await client.GetStringResultAsync("/reset");
+        Assert.True(res.TryGetErr(out HttpError err));
+        Assert.True(err.TryGetNetworkError(out string? msg));
+        Assert.Contains("connection reset", msg, StringComparison.Ordinal);
+
+        // Exercise generated HttpError default-tag & negative equality branches
+        HttpError uninitialized = default;
+        Assert.False(err.Equals("not-an-error"));
+        Assert.False(err.Equals(HttpError.NetworkError("different")));
+        Assert.True(uninitialized.Equals(default));
+        Assert.Equal(uninitialized.GetHashCode(), default(HttpError).GetHashCode());
+        Assert.NotEmpty(uninitialized.ToString());
+        Assert.Throws<InvalidOperationException>(() => _ = uninitialized.Match(
+            onNetworkError: static _ => 0,
+            onTimeout: static _ => 0,
+            onHttpStatus: static (_, _, _) => 0,
+            onDeserializationError: static _ => 0));
+        Assert.Throws<InvalidOperationException>(() => uninitialized.Match(
+            onNetworkError: static _ => { },
+            onTimeout: static _ => { },
+            onHttpStatus: static (_, _, _) => { },
+            onDeserializationError: static _ => { }));
+    }
 }

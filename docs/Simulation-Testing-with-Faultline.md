@@ -1,0 +1,81 @@
+# Deterministic Simulation Testing with Faultline
+
+**Ferrous** and **[Faultline](https://faultline.westness.cc/)** are sister .NET 10 / .NET 11 libraries built around complementary halves of Rust's reliability story:
+
+- **Ferrous** brings Rust's *compile-time* guarantees (`Result<T, E>`, data-owning `Mutex<T>` / `AsyncMutex<T>` / `AsyncRwLock<T>`, structured concurrency `TaskScope`, `ScopeGuard`, and `FE*` Roslyn analyzers).
+- **[Faultline](https://github.com/bradwestness/Faultline)** brings Rust's *MadSim / FoundationDB* **deterministic simulation testing (DST)**—running unmodified `async`/`await` code inside a single-threaded, seed-driven discrete-event simulator with virtual time, per-host clock drift, simulated networks (`SimNetwork`), IL rewriting (`Faultline.Rewriter`), and non-determinism analyzers (`FL0001`–`FL0007`).
+
+The two repositories dogfood each other symmetrically with **zero runtime dependency leaked to consumers**:
+
+- `Faultline` builds all of its `src/` libraries with `Ferrous.Analyzers` (`PrivateAssets="all"`).
+- `Ferrous` builds all of its `src/` libraries with `Faultline.Analyzers` (`PrivateAssets="all"`) and stress-tests its runtime primitives in a dedicated test-only project, [`tests/Ferrous.Simulation.Tests`](https://github.com/bradwestness/Ferrous/tree/main/tests/Ferrous.Simulation.Tests), targeting both `net10.0` and `net11.0` (`runtime-async=on`).
+
+---
+
+## Real Bugs & Subtleties Faultline Caught Immediately
+
+Unit tests and multi-threaded stress tests already gave `Ferrous.Concurrency`, `Ferrous.Results`, and `Ferrous.Http` >90% line coverage. Wiring up multi-seed Faultline scenarios (`SimRunner.Explore`) and bit-for-bit replay assertions (`SimRunner.AssertDeterministic`) still exposed **seven concrete bugs and runtime subtleties** on the very first run:
+
+### 1. `AsyncMutex<T>`: Dispose-While-Held Crash & Dispose-While-Waiting Hang
+Under Faultline's single-threaded scheduler, disposing `AsyncMutex<T>` while tasks were holding or awaiting the lock failed on **Seed 1**:
+
+- **Crash on guard teardown:** Disposing `AsyncMutex<T>` while an `AsyncMutexGuard<T>` was active caused `guard.Dispose()` to call `_semaphore.Release()` on an already-disposed `SemaphoreSlim`, throwing `ObjectDisposedException` inside `using` cleanup.
+- **Permanent waiter hang:** Calling `SemaphoreSlim.Dispose()` while callers were awaiting `WaitAsync` does not fault pending async waiters—leaving them hung forever (caught instantaneously as a `SimDeadlockException` in Faultline).
+
+**Fix:** Replaced `SemaphoreSlim` inside [`AsyncMutex<T>`](https://github.com/bradwestness/Ferrous/blob/main/src/Ferrous.Concurrency/AsyncMutex.cs) with a lock-guarded FIFO `IValueTaskSource<AsyncMutexGuard<T>>` waiter queue. Uncontended acquisitions remain zero-allocation, `Dispose()` deterministically faults all queued waiters with `ObjectDisposedException`, and active guards always dispose cleanly without throwing.
+
+### 2. `.NET 11` `runtime-async=on` Continuation Dispatch Subtlety
+After fixing `AsyncMutex<T>` and `AsyncRwLock<T>`, **16/16 simulation tests passed on `.NET 10`**, while **6 tests still deadlocked on `.NET 11` (`runtime-async=on`)**.
+
+Isolating the difference revealed a `.NET 11` runtime-async nuance: awaiting a `Task`-backed `ValueTask<T>` whose underlying `TaskCompletionSource` specifies `TaskCreationOptions.RunContinuationsAsynchronously` can briefly bounce a continuation onto the real CLR `ThreadPool` before posting back to `SynchronizationContext.Current`. In a single-threaded simulator, that ThreadPool hop races with the simulation loop and triggers `SimDeadlockException`.
+
+**Fix:** Migrated [`AsyncMutex<T>`](https://github.com/bradwestness/Ferrous/blob/main/src/Ferrous.Concurrency/AsyncMutex.cs), [`AsyncRwLock<T>`](https://github.com/bradwestness/Ferrous/blob/main/src/Ferrous.Concurrency/AsyncRwLock.cs), and concurrent [`TaskScope.DisposeAsync()`](https://github.com/bradwestness/Ferrous/blob/main/src/Ferrous.Concurrency/TaskScope.cs) waiters to `IValueTaskSource` / `IValueTaskSource<T>` (`ManualResetValueTaskSourceCore<T>` with `RunContinuationsAsynchronously = true`):
+
+- Posts continuations synchronously to `SimSynchronizationContext` on **both `.NET 10` and `.NET 11` (`runtime-async=on`)**.
+- Preserves asynchronous continuation safety in production (never hijacking the lock releaser's stack).
+- Cuts contended waiter heap allocations from **3 objects** (`Waiter` + `TaskCompletionSource<T>` + `Task<T>`) down to **1**.
+
+### 3. `TaskScope`: Concurrent `DisposeAsync()`, Exception Masking & Cancellation Classification
+Adversarial `TaskScope` simulations caught three structured-concurrency edge cases:
+
+- **Concurrent `DisposeAsync()` drain race:** An early `Interlocked.Exchange` guard let a second concurrent `DisposeAsync()` caller return immediately *before* child tasks finished draining—breaking structured concurrency's core invariant (`activeChildren == 0` on return). Fixed by tracking concurrent disposers with `IValueTaskSource` waiters until the drain completes.
+- **`RunAsync` exception masking:** If a child task faulted and the `RunAsync` body *also* threw its own exception, `await using` called `DisposeAsync()`, which rethrew `_firstFailure` and silently swallowed the body's exception. Fixed so `RunAsync` still cancels and drains all children while preserving the body's exception.
+- **Unrelated child `OperationCanceledException`:** `RunTrackedAsync` previously matched `when (token.IsCancellationRequested)` without checking `oce.CancellationToken`, allowing an unrelated per-request timeout `OperationCanceledException` racing with sibling cancellation to be swallowed as cooperative scope cancellation. Fixed to verify `oce.CancellationToken == scopeToken || oce.CancellationToken == CancellationToken.None`.
+
+### 4. `AsyncRwLock<T>`: Guard Copy Double-Dispose Underflow Protection
+Because `AsyncReadGuard<T>` and `AsyncWriteGuard<T>` are value-type structs (so they can cross `await`), accidentally copying and double-disposing a guard previously decremented `_state` below zero (`-1`, mimicking an active writer forever). Added state underflow guards in `ReleaseRead()` / `ReleaseWrite()` alongside `AsyncMutex.Release()`.
+
+### 5. `TypedChannel.ReceiveAllAsync`: Preserving `SynchronizationContext`
+Delegating directly to `ChannelReader<T>.ReadAllAsync(...)` inherited the BCL iterator's internal `.ConfigureAwait(false)`, allowing continuations to escape `SimSynchronizationContext`. Implementing `ReceiveAllAsync` directly with `while (await _reader.WaitToReadAsync(cancellationToken))` keeps streaming deterministic without altering production throughput when `SynchronizationContext.Current` is `null`.
+
+### 6. `Instant.Now()`: Transparent Virtualization & Clock Drift Compatibility
+`Instant.Now()` previously called `Stopwatch.GetTimestamp()` and `Stopwatch.GetElapsedTime(...)` directly with a `null` `TimeProvider`, which prevented comparing `Instant.Now()` with `Instant.Now(TimeProvider.System)` and diverged when `Faultline.Rewriter` intercepted `Stopwatch.GetTimestamp()`.
+
+Delegating `Instant.Now()` to `Instant.Now(TimeProvider.System)` keeps zero-allocation performance, makes `Instant.Now()` comparable with `Instant.Now(TimeProvider.System)`, and lets `Faultline.Rewriter` automatically virtualize `Instant.Now()`—including per-host `SimClock` offsets and linear ppm drift!
+
+### 7. `Ferrous.Http`: Mid-Body Network Faults & Response Disposal
+Running `Ferrous.Http` against `SimNetwork` partitions, host crashes (TCP RST), and mid-body stream faults led to consolidating request/response handling into a single `SendAndReadAsync<T>` helper:
+
+- Guarantees `using HttpResponseMessage response` on both 2xx and non-2xx paths (preventing response leaks if reading a non-2xx error body fails).
+- Catches `HttpRequestException`, `IOException`, timeout `TaskCanceledException`, and `JsonException` across **both** header send and body read so mid-body resets always return typed `Result.Err(HttpError)`.
+
+---
+
+## Running & Replaying the Simulation Suite
+
+```bash
+# Run the fast CI simulation suite (~80 ms) across net10.0 and net11.0
+dotnet test tests/Ferrous.Simulation.Tests/Ferrous.Simulation.Tests.csproj -c Release
+
+# Run a deeper on-demand fuzz pass (10× seed budget) when touching concurrency/async/time/HTTP primitives
+FAULTLINE_SEED_MULTIPLIER=10 dotnet test tests/Ferrous.Simulation.Tests/Ferrous.Simulation.Tests.csproj -c Release
+
+# Replay a specific seed with full Faultline tracing enabled
+FAULTLINE_SEED=4242 dotnet test tests/Ferrous.Simulation.Tests/Ferrous.Simulation.Tests.csproj -c Release
+
+# Or fuzz across hundreds of seeds using the Faultline CLI tool
+dotnet tool install -g Faultline.Tool
+dotnet fl fuzz tests/Ferrous.Simulation.Tests/Ferrous.Simulation.Tests.csproj --seeds 200
+```
+
+Want deterministic simulation testing for your own .NET services? Check out **[Faultline](https://faultline.westness.cc/)** (`dotnet add package Faultline` / `Faultline.Testing` / `Faultline.Rewriter` / `Faultline.Analyzers`).

@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 
@@ -6,7 +5,7 @@ namespace Ferrous.Results;
 
 /// <summary>
 /// A zero-allocation monotonic clock measurement (Rust's <c>std::time::Instant</c>) backed by
-/// <see cref="Stopwatch.GetTimestamp()"/> or an injected <see cref="TimeProvider"/>.
+/// <see cref="TimeProvider.System"/> or an injected <see cref="TimeProvider"/>.
 /// Immune to wall-clock adjustments (NTP/DST) and safe for measuring elapsed durations.
 /// </summary>
 [NoDefault]
@@ -35,10 +34,10 @@ public readonly struct Instant : IEquatable<Instant>, IComparable<Instant>
         }
     }
 
-    /// <summary>Captures the current monotonic timestamp using <see cref="Stopwatch.GetTimestamp()"/>.</summary>
+    /// <summary>Captures the current monotonic timestamp using <see cref="TimeProvider.System"/>.</summary>
     /// <returns>An initialized <see cref="Instant"/>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Instant Now() => new(Stopwatch.GetTimestamp(), timeProvider: null);
+    public static Instant Now() => Now(TimeProvider.System);
 
     /// <summary>Captures the current monotonic timestamp using <paramref name="timeProvider"/>.</summary>
     /// <param name="timeProvider">The <see cref="TimeProvider"/> to read timestamps and elapsed time from.</param>
@@ -56,10 +55,8 @@ public readonly struct Instant : IEquatable<Instant>, IComparable<Instant>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public TimeSpan Elapsed()
     {
-        EnsureInitialized();
-        return _timeProvider is not null
-            ? _timeProvider.GetElapsedTime(_timestamp)
-            : Stopwatch.GetElapsedTime(_timestamp);
+        TimeProvider provider = GetInitializedProvider();
+        return provider.GetElapsedTime(_timestamp);
     }
 
     /// <summary>
@@ -161,13 +158,18 @@ public readonly struct Instant : IEquatable<Instant>, IComparable<Instant>
     public static TimeSpan operator -(Instant later, Instant earlier) => later.DurationSince(earlier);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void EnsureInitialized()
+    private TimeProvider GetInitializedProvider()
     {
-        if (!_isInitialized)
+        if (!_isInitialized || _timeProvider is null)
         {
             throw new InvalidOperationException("Cannot use a default-initialized Instant. Create one via Instant.Now().");
         }
+
+        return _timeProvider;
     }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void EnsureInitialized() => _ = GetInitializedProvider();
 
     private void ValidateCompatible(Instant other)
     {
@@ -182,8 +184,6 @@ public readonly struct Instant : IEquatable<Instant>, IComparable<Instant>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private TimeSpan ComputeElapsed(long startTimestamp, long endTimestamp)
     {
-        return _timeProvider is not null
-            ? _timeProvider.GetElapsedTime(startTimestamp, endTimestamp)
-            : Stopwatch.GetElapsedTime(startTimestamp, endTimestamp);
+        return GetInitializedProvider().GetElapsedTime(startTimestamp, endTimestamp);
     }
 }
