@@ -166,6 +166,55 @@ public sealed class GuardStructCopyAnalyzerTests
         Assert.Empty(diagnostics.Where(d => d.Id == GuardStructCopyAnalyzer.DiagnosticId));
     }
 
+    [Fact]
+    public async Task GuardStructCopyAnalyzer_ParenthesizedBoxAndMultipleAttributes_ReportsFE0205()
+    {
+        const string code = """
+            using System;
+            using Ferrous;
+
+            public interface IMarker { }
+
+            [Serializable]
+            [MustUse]
+            public readonly struct AnnotatedGuard : IMarker, IDisposable
+            {
+                public void Dispose() { }
+            }
+
+            [Serializable]
+            public readonly struct UnannotatedOnly : IMarker
+            {
+            }
+
+            public static class Caller
+            {
+                public static void BadCopies()
+                {
+                    using var guard = new AnnotatedGuard();
+                    var copy1 = (guard);
+                    object boxed = (guard);
+                    _ = copy1;
+                    _ = boxed;
+
+                    var other = new UnannotatedOnly();
+                    var okCopy = (other);
+                    _ = okCopy;
+                }
+
+                public static AnnotatedGuard GoodParenthesizedReturn()
+                {
+                    var guard = new AnnotatedGuard();
+                    return (guard);
+                }
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(code);
+
+        Assert.Equal(2, diagnostics.Count(d => d.Id == GuardStructCopyAnalyzer.DiagnosticId));
+    }
+
     private static async Task<ImmutableArray<Diagnostic>> AnalyzeAsync(string source)
     {
         SyntaxTree tree = CSharpSyntaxTree.ParseText(source);

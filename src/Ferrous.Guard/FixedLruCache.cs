@@ -25,6 +25,8 @@ namespace Ferrous.Guard;
 public sealed class FixedLruCache<TKey, TValue>
     where TKey : notnull
 {
+    private static readonly bool KeyCanBeNull = default(TKey) is null;
+
     private readonly Entry[] _entries;
     private readonly int[] _buckets;
     private readonly int _bucketMask;
@@ -65,7 +67,7 @@ public sealed class FixedLruCache<TKey, TValue>
     /// <returns><see langword="true"/> if <paramref name="key"/> was found; otherwise <see langword="false"/>.</returns>
     public bool TryGet(TKey key, [MaybeNullWhen(false)] out TValue value)
     {
-        ArgumentNullException.ThrowIfNull(key);
+        ThrowIfKeyNull(key);
         int hash = _comparer.GetHashCode(key);
         int idx = FindEntryIndex(key, hash);
         if (idx < 0)
@@ -87,7 +89,7 @@ public sealed class FixedLruCache<TKey, TValue>
     /// <returns><see langword="true"/> if <paramref name="key"/> was found; otherwise <see langword="false"/>.</returns>
     public bool TryPeek(TKey key, [MaybeNullWhen(false)] out TValue value)
     {
-        ArgumentNullException.ThrowIfNull(key);
+        ThrowIfKeyNull(key);
         int hash = _comparer.GetHashCode(key);
         int idx = FindEntryIndex(key, hash);
         if (idx < 0)
@@ -107,7 +109,7 @@ public sealed class FixedLruCache<TKey, TValue>
     /// <returns><see langword="true"/> if present; otherwise <see langword="false"/>.</returns>
     public bool ContainsKey(TKey key)
     {
-        ArgumentNullException.ThrowIfNull(key);
+        ThrowIfKeyNull(key);
         int hash = _comparer.GetHashCode(key);
         return FindEntryIndex(key, hash) >= 0;
     }
@@ -141,7 +143,7 @@ public sealed class FixedLruCache<TKey, TValue>
         [MaybeNullWhen(false)] out TKey evictedKey,
         [MaybeNullWhen(false)] out TValue evictedValue)
     {
-        ArgumentNullException.ThrowIfNull(key);
+        ThrowIfKeyNull(key);
         int hash = _comparer.GetHashCode(key);
         int existing = FindEntryIndex(key, hash);
         if (existing >= 0)
@@ -197,7 +199,7 @@ public sealed class FixedLruCache<TKey, TValue>
     /// <returns><see langword="true"/> if <paramref name="key"/> was present and removed; otherwise <see langword="false"/>.</returns>
     public bool TryRemove(TKey key, [MaybeNullWhen(false)] out TValue value)
     {
-        ArgumentNullException.ThrowIfNull(key);
+        ThrowIfKeyNull(key);
         int hash = _comparer.GetHashCode(key);
         int idx = FindEntryIndex(key, hash);
         if (idx < 0)
@@ -230,6 +232,14 @@ public sealed class FixedLruCache<TKey, TValue>
         _count = 0;
         _allocated = 0;
         _freeHead = -1;
+    }
+
+    private static void ThrowIfKeyNull(TKey key)
+    {
+        if (KeyCanBeNull && key is null)
+        {
+            ArgumentNullException.ThrowIfNull(key);
+        }
     }
 
     private int FindEntryIndex(TKey key, int hash)

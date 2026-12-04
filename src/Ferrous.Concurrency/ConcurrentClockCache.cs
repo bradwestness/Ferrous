@@ -26,6 +26,8 @@ namespace Ferrous.Concurrency;
 public sealed class ConcurrentClockCache<TKey, TValue>
     where TKey : notnull
 {
+    private static readonly bool KeyCanBeNull = default(TKey) is null;
+
     private readonly ClockCacheShard<TKey, TValue>[] _shards;
     private readonly int _shardMask;
     private readonly int _shardShift;
@@ -94,7 +96,7 @@ public sealed class ConcurrentClockCache<TKey, TValue>
     /// <returns><see langword="true"/> if found; otherwise <see langword="false"/>.</returns>
     public bool TryGet(TKey key, [MaybeNullWhen(false)] out TValue value)
     {
-        ArgumentNullException.ThrowIfNull(key);
+        ThrowIfKeyNull(key);
         int mixed = MixHash(_comparer.GetHashCode(key));
         return GetShard(mixed).TryGet(key, mixed, out value);
     }
@@ -107,7 +109,7 @@ public sealed class ConcurrentClockCache<TKey, TValue>
     /// <returns><see langword="true"/> if found; otherwise <see langword="false"/>.</returns>
     public bool TryPeek(TKey key, [MaybeNullWhen(false)] out TValue value)
     {
-        ArgumentNullException.ThrowIfNull(key);
+        ThrowIfKeyNull(key);
         int mixed = MixHash(_comparer.GetHashCode(key));
         return GetShard(mixed).TryPeek(key, mixed, out value);
     }
@@ -151,7 +153,7 @@ public sealed class ConcurrentClockCache<TKey, TValue>
         [MaybeNullWhen(false)] out TKey evictedKey,
         [MaybeNullWhen(false)] out TValue evictedValue)
     {
-        ArgumentNullException.ThrowIfNull(key);
+        ThrowIfKeyNull(key);
         int mixed = MixHash(_comparer.GetHashCode(key));
         return GetShard(mixed).Set(key, value, mixed, out evictedKey, out evictedValue);
     }
@@ -164,7 +166,7 @@ public sealed class ConcurrentClockCache<TKey, TValue>
     /// <returns><see langword="true"/> if removed; otherwise <see langword="false"/>.</returns>
     public bool TryRemove(TKey key, [MaybeNullWhen(false)] out TValue value)
     {
-        ArgumentNullException.ThrowIfNull(key);
+        ThrowIfKeyNull(key);
         int mixed = MixHash(_comparer.GetHashCode(key));
         return GetShard(mixed).TryRemove(key, mixed, out value);
     }
@@ -175,6 +177,14 @@ public sealed class ConcurrentClockCache<TKey, TValue>
         for (int i = 0; i < _shards.Length; i++)
         {
             _shards[i].Clear();
+        }
+    }
+
+    private static void ThrowIfKeyNull(TKey key)
+    {
+        if (KeyCanBeNull && key is null)
+        {
+            ArgumentNullException.ThrowIfNull(key);
         }
     }
 

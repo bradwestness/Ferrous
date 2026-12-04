@@ -66,7 +66,11 @@ public sealed class AllocAssertExtendedTests
         Assert.Contains("bytes/op", syncFail.Message, StringComparison.Ordinal);
 
         await AllocAssert.PerOperationAsync(static () => Task.CompletedTask, iterations: 200, maxBytesPerOp: 0.0, warmupIterations: 2);
+        await AllocAssert.PerOperationAsync(static () => ValueTask.CompletedTask, iterations: 200, maxBytesPerOp: 0.0, warmupIterations: 2);
+#if !DEBUG
+        // Debug builds emit class-based async state machines for Edit-and-Continue even with PoolingAsyncValueTaskMethodBuilder.
         await AllocAssert.PerOperationAsync(PooledZeroAllocAsync, iterations: 200, maxBytesPerOp: 0.0, warmupIterations: 4);
+#endif
 
         FerrousAssertionException asyncTaskFail = await Assert.ThrowsAsync<FerrousAssertionException>(() =>
             AllocAssert.PerOperationAsync(
@@ -200,9 +204,11 @@ public sealed class AllocAssertExtendedTests
         }
     }
 
+#if !DEBUG
     [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder))]
     private static async ValueTask PooledZeroAllocAsync()
     {
         await ValueTask.CompletedTask;
     }
+#endif
 }

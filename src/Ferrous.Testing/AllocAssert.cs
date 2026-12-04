@@ -493,9 +493,14 @@ public static class AllocAssert
     {
         static ValueTaskAllocRunner()
         {
-            // Prime BCL ValueTaskAwaiter static continuation delegates once before any measurement.
+            // Prime BCL ValueTask / ValueTaskAwaiter static fields (e.g., s_canceledTask and
+            // s_invokeActionDelegate) once before any measurement.
             var primer = new PrimingValueTaskSource();
-            new ValueTask(primer, 0).ConfigureAwait(false).GetAwaiter().UnsafeOnCompleted(static () => { });
+            ConfiguredValueTaskAwaitable.ConfiguredValueTaskAwaiter awaiter =
+                new ValueTask(primer, 0).ConfigureAwait(false).GetAwaiter();
+            _ = awaiter.IsCompleted;
+            awaiter.UnsafeOnCompleted(static () => { });
+            awaiter.GetResult();
         }
 
         private readonly Func<ValueTask> _action;

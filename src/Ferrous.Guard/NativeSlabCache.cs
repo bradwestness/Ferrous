@@ -35,6 +35,8 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
     private const int StateResident = 1;
     private const int StateDetached = 2;
 
+    private static readonly bool KeyCanBeNull = default(TKey) is null;
+
     private readonly Lock _gate = new();
     private readonly SlotMeta[] _slots;
     private readonly int[] _index;
@@ -161,7 +163,7 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
     [MustUse("Check whether TryGet succeeded and dispose the SlabCachePin when done reading.")]
     public bool TryGet(TKey key, out SlabCachePin pin)
     {
-        ArgumentNullException.ThrowIfNull(key);
+        ThrowIfKeyNull(key);
         int hash = _comparer.GetHashCode(key);
         lock (_gate)
         {
@@ -198,7 +200,7 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
     /// <exception cref="ObjectDisposedException">Thrown if the cache has been disposed.</exception>
     public bool ContainsKey(TKey key)
     {
-        ArgumentNullException.ThrowIfNull(key);
+        ThrowIfKeyNull(key);
         int hash = _comparer.GetHashCode(key);
         lock (_gate)
         {
@@ -249,7 +251,7 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
         out bool evicted,
         [MaybeNull] out TKey evictedKey)
     {
-        ArgumentNullException.ThrowIfNull(key);
+        ThrowIfKeyNull(key);
         if (data.Length > _blockSize)
         {
             throw new ArgumentOutOfRangeException(
@@ -317,7 +319,7 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
     /// <returns><see langword="true"/> if the key was resident and removed; otherwise <see langword="false"/>.</returns>
     public bool Remove(TKey key)
     {
-        ArgumentNullException.ThrowIfNull(key);
+        ThrowIfKeyNull(key);
         int hash = _comparer.GetHashCode(key);
         lock (_gate)
         {
@@ -634,6 +636,14 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
         unsafe
         {
             data.CopyTo(new Span<byte>((byte*)_basePtr + offset, _blockSize));
+        }
+    }
+
+    private static void ThrowIfKeyNull(TKey key)
+    {
+        if (KeyCanBeNull && key is null)
+        {
+            ArgumentNullException.ThrowIfNull(key);
         }
     }
 

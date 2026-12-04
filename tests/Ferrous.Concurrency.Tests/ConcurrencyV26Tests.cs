@@ -96,13 +96,15 @@ public sealed class ConcurrencyV26Tests
                 public static async Task BadDroppedToken(CancellationToken ct)
                 {
                     await Task.Delay(10);
+                    await Task.Delay(10).ConfigureAwait(false);
                     await HelperAsync();
                 }
 
                 public static async Task GoodForwardedToken(CancellationToken ct)
                 {
-                    await Task.Delay(10, ct);
+                    await Task.Delay(10, ct).ConfigureAwait(false);
                     await HelperAsync(ct);
+                    await Task.CompletedTask;
                 }
 
                 private static Task HelperAsync(CancellationToken ct = default) => Task.CompletedTask;
@@ -111,7 +113,194 @@ public sealed class ConcurrencyV26Tests
 
         ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(code, new CancellationPropagationAnalyzer());
 
-        Assert.Equal(2, diagnostics.Count(d => d.Id == CancellationPropagationAnalyzer.DiagnosticId));
+        Assert.Equal(3, diagnostics.Count(d => d.Id == CancellationPropagationAnalyzer.DiagnosticId));
+    }
+
+    [Fact]
+    public async Task UncancellableAsyncLoopAnalyzer_CoversCancellationChecksAndDefaultTokens()
+    {
+        const string code = """
+            using System.Threading;
+            using System.Threading.Tasks;
+
+            public sealed class LoopDemo
+            {
+                private readonly CancellationTokenSource _cts = new();
+
+                public async Task BadDefaultAndNoneTokens(CancellationToken ct)
+                {
+                    while (true)
+                    {
+                        await Task.Delay(1, default);
+                    }
+                }
+
+                public async Task BadNoneToken(CancellationToken ct)
+                {
+                    for (;;)
+                    {
+                        await Task.Delay(1, CancellationToken.None);
+                    }
+                }
+
+                public async Task GoodParamToken(CancellationToken ct)
+                {
+                    while (true)
+                    {
+                        await Task.Delay(1, ct);
+                    }
+                }
+
+                public async Task GoodIsCancellationRequested(CancellationToken ct)
+                {
+                    while (true)
+                    {
+                        if (_cts.Token.IsCancellationRequested) break;
+                        await Task.Yield();
+                    }
+                }
+
+                public async Task GoodThrowIfCancellationRequested(CancellationToken ct)
+                {
+                    while (true)
+                    {
+                        _cts.Token.ThrowIfCancellationRequested();
+                        await Task.Yield();
+                    }
+                }
+
+                public async Task GoodNonDefaultFieldToken(CancellationToken ct)
+                {
+                    while (true)
+                    {
+                        await Task.Delay(1, _cts.Token);
+                    }
+                }
+
+                public async Task GoodNoAwait(CancellationToken ct)
+                {
+                    while (true)
+                    {
+                        break;
+                    }
+                    await Task.CompletedTask;
+                }
+
+                public async Task GoodNoTokenParam()
+                {
+                    while (true)
+                    {
+                        await Task.Yield();
+                    }
+                }
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(code, new UncancellableAsyncLoopAnalyzer());
+
+        Assert.Equal(2, diagnostics.Count(d => d.Id == UncancellableAsyncLoopAnalyzer.DiagnosticId));
+    }
+
+    [Fact]
+    public async Task ValueTaskSafetyAnalyzer_CoversDoubleAwaitAndSafeAsTask()
+    {
+        const string code = """
+            using System.Threading.Tasks;
+
+            public static class ValueTaskDemo
+            {
+                public static async Task BadDoubleAwait()
+                {
+                    ValueTask<int> vt = GetAsync();
+                    int a = await vt;
+                    int b = await vt;
+                    _ = a + b;
+                }
+
+                public static async Task BadSyncResult()
+                {
+                    ValueTask<int> vt = GetAsync();
+                    int x = vt.GetAwaiter().GetResult();
+                    _ = x;
+                    await Task.CompletedTask;
+                }
+
+                public static async Task GoodAsTask()
+                {
+                    Task<int> t = GetAsync().AsTask();
+                    int a = await t;
+                    int b = await t;
+                    _ = a + b;
+                }
+
+                private static ValueTask<int> GetAsync() => new(42);
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(code, new ValueTaskSafetyAnalyzer());
+
+        Assert.True(diagnostics.Count(d => d.Id == ValueTaskSafetyAnalyzer.DiagnosticId) >= 2);
+    }
+
+    [Fact]
+    public async Task DetachedTaskAndDisposedBeforeAwait_CoverLambdaScopeAndCompletedTaskFactories()
+    {
+        const string detachedCode = """
+            using System.Threading.Tasks;
+            using Ferrous.Concurrency;
+
+            public static class DetachedDemo
+            {
+                public static async Task BadInsideLambda()
+                {
+                    await TaskScope.RunAsync(async scope =>
+                    {
+                        _ = Task.Run(static () => { });
+                        await Task.CompletedTask;
+                    });
+                }
+            }
+            """;
+
+        ImmutableArray<Diagnostic> detachedDiags = await AnalyzeAsync(detachedCode, new DetachedTaskAnalyzer());
+        Assert.Single(detachedDiags.Where(d => d.Id == DetachedTaskAnalyzer.DetachedTaskInScopeDiagnosticId));
+
+        const string disposedCode = """
+            using System;
+            using System.IO;
+            using System.Threading.Tasks;
+
+            public static class DisposedDemo
+            {
+                public static Task GoodCompletedTask()
+                {
+                    using var ms = new MemoryStream();
+                    return Task.CompletedTask;
+                }
+
+                public static Task<int> GoodFromResult()
+                {
+                    using var ms = new MemoryStream();
+                    return Task.FromResult((int)ms.Length);
+                }
+
+                public static Task GoodInsideLambda()
+                {
+                    using var ms = new MemoryStream();
+                    Func<Task> f = () => ms.FlushAsync();
+                    return Task.CompletedTask;
+                }
+
+                public static ValueTask<int> BadValueTaskConverted()
+                {
+                    using var ms = new MemoryStream();
+                    return new ValueTask<int>(ms.ReadAsync(new byte[4], 0, 4));
+                }
+            }
+            """;
+
+        ImmutableArray<Diagnostic> disposedDiags = await AnalyzeAsync(disposedCode, new DisposedBeforeAwaitAnalyzer());
+        Assert.Single(disposedDiags.Where(d => d.Id == DisposedBeforeAwaitAnalyzer.DiagnosticId));
     }
 
     private static async Task<ImmutableArray<Diagnostic>> AnalyzeAsync(string source, DiagnosticAnalyzer analyzer)
