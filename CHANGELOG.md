@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.7.0] - 2026-12-04
+
 ### Added
 - **`Ferrous.Guard` (`FixedLruCache<TKey, TValue>`, `SlotMap<T>`, `SlotKey`, `NativeSlabCache<TKey>`, `SlabCachePin`):**
   - Added `[ThreadConfined]` `FixedLruCache<TKey, TValue>` (flat-array exact O(1) LRU cache with 0 steady-state allocations and by-value eviction return).
