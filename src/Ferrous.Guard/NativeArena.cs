@@ -156,12 +156,13 @@ public sealed class NativeArena : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        // SAFETY: SizeOf<T> and AlignOf<T> are pure compile-time layout queries for unmanaged T.
+        // SAFETY: SizeOf<T> and AlignOf<T> are pure layout queries for unmanaged T.
         nuint size = checked((nuint)Unsafe.SizeOf<T>());
         nuint align = AlignOf<T>();
         if (align > _baseAlignment)
         {
-            align = _baseAlignment;
+            throw new InvalidOperationException(
+                $"Type '{typeof(T).Name}' requires {align}-byte alignment, which exceeds the arena's base alignment ({_baseAlignment}).");
         }
 
         if (!TryReserve(size, align, out nuint offset))
@@ -243,6 +244,10 @@ public sealed class NativeArena : IDisposable
     /// <summary>
     /// Resolves <paramref name="handle"/> to a mutable reference after verifying generation and bounds.
     /// </summary>
+    /// <remarks>
+    /// Do not retain or access the returned <see langword="ref"/> after calling <see cref="Reset"/> or
+    /// <see cref="Dispose"/>.
+    /// </remarks>
     /// <typeparam name="T">The unmanaged type referenced by <paramref name="handle"/>.</typeparam>
     /// <param name="handle">A handle previously allocated by this arena.</param>
     /// <returns>A mutable <see langword="ref"/> to the stored value.</returns>
@@ -273,6 +278,10 @@ public sealed class NativeArena : IDisposable
     /// <summary>
     /// Resolves <paramref name="handle"/> to a read-only reference after verifying generation and bounds.
     /// </summary>
+    /// <remarks>
+    /// Do not retain or access the returned <see langword="ref readonly"/> after calling <see cref="Reset"/>
+    /// or <see cref="Dispose"/>.
+    /// </remarks>
     /// <typeparam name="T">The unmanaged type referenced by <paramref name="handle"/>.</typeparam>
     /// <param name="handle">A handle previously allocated by this arena.</param>
     /// <returns>A <see langword="ref readonly"/> reference to the stored value.</returns>
@@ -285,6 +294,10 @@ public sealed class NativeArena : IDisposable
     /// <summary>
     /// Resolves <paramref name="slice"/> to a writable <see cref="Span{T}"/> after verifying generation and bounds.
     /// </summary>
+    /// <remarks>
+    /// Do not retain or access the returned <see cref="Span{T}"/> after calling <see cref="Reset"/> or
+    /// <see cref="Dispose"/>.
+    /// </remarks>
     /// <param name="slice">A slice previously allocated by this arena.</param>
     /// <returns>A writable <see cref="Span{T}"/> over the off-heap bytes.</returns>
     /// <exception cref="ObjectDisposedException">Thrown if the arena has been disposed.</exception>
@@ -310,6 +323,10 @@ public sealed class NativeArena : IDisposable
     /// <summary>
     /// Resolves <paramref name="slice"/> to a <see cref="ReadOnlySpan{T}"/> after verifying generation and bounds.
     /// </summary>
+    /// <remarks>
+    /// Do not retain or access the returned <see cref="ReadOnlySpan{T}"/> after calling <see cref="Reset"/>
+    /// or <see cref="Dispose"/>.
+    /// </remarks>
     /// <param name="slice">A slice previously allocated by this arena.</param>
     /// <returns>A <see cref="ReadOnlySpan{T}"/> over the off-heap bytes.</returns>
     public ReadOnlySpan<byte> GetReadOnlySpan(ArenaSlice slice)
@@ -459,15 +476,17 @@ public sealed class NativeArena : IDisposable
     private static nuint AlignOf<T>()
         where T : unmanaged
     {
-        // SAFETY: SizeOf on AlignProbe<T> and T are pure layout queries; difference equals natural alignment of T.
-        int alignment = Unsafe.SizeOf<AlignProbe<T>>() - Unsafe.SizeOf<T>();
-        return alignment > 0 && BitOperations.IsPow2(alignment) ? checked((nuint)alignment) : 1;
+        AlignProbe<T> probe = new(0, default);
+
+        // SAFETY: Both refs point into the same stack-allocated AlignProbe<T> value; ByteOffset returns the exact CLR alignment offset of T.
+        nint offset = Unsafe.ByteOffset(ref probe.Pad, ref Unsafe.As<T, byte>(ref probe.Value));
+        return offset > 0 && BitOperations.IsPow2(checked((nuint)offset)) ? checked((nuint)offset) : 1;
     }
 
-    private readonly struct AlignProbe<T>(byte pad, T value)
+    private struct AlignProbe<T>(byte pad, T value)
         where T : unmanaged
     {
-        public readonly byte Pad = pad;
-        public readonly T Value = value;
+        public byte Pad = pad;
+        public T Value = value;
     }
 }

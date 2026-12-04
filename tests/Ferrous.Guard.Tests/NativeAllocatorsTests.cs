@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices;
 using Ferrous.Guard;
 using Ferrous.Testing;
 using Xunit;
@@ -326,5 +327,30 @@ public sealed class NativeAllocatorsTests
             """;
 
         CompileAssert.Fails(code, FerrousDiagnostics.GuardStructCopied);
+    }
+
+    [Fact]
+    public void NativeArena_RejectsTypeAlignmentExceedingBaseAlignment_AndHandlesExplicitStructSize()
+    {
+        using var unalignedArena = new NativeArena(capacity: 64, alignment: 1);
+        _ = unalignedArena.Allocate((byte)1);
+        Assert.Throws<InvalidOperationException>(() => _ = unalignedArena.Allocate(42L));
+
+        using var alignedArena = new NativeArena(capacity: 128, alignment: 64);
+        _ = alignedArena.Allocate((byte)1);
+        ArenaRef<ExplicitNineByteStruct> r = alignedArena.Allocate(new ExplicitNineByteStruct { Value = 0x123456789ABCDEF0L, Tag = 0x5A });
+        Assert.Equal((nuint)0, r.Offset % 8);
+        Assert.Equal(0x123456789ABCDEF0L, alignedArena.GetReadOnlyRef(r).Value);
+        Assert.Equal((byte)0x5A, alignedArena.GetReadOnlyRef(r).Tag);
+    }
+
+    [StructLayout(LayoutKind.Explicit, Size = 9)]
+    private struct ExplicitNineByteStruct
+    {
+        [FieldOffset(0)]
+        public long Value;
+
+        [FieldOffset(8)]
+        public byte Tag;
     }
 }

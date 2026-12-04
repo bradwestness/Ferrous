@@ -48,13 +48,17 @@ public struct SlabCachePin : IDisposable
     public readonly bool IsValid => _owner is { } owner && owner.IsPinValid(_slotIndex, _generation, _pinMask, _overflowToken);
 
     /// <summary>Gets a zero-copy <see cref="ReadOnlySpan{T}"/> over the pinned off-heap payload bytes.</summary>
+    /// <remarks>
+    /// Do not retain or access the returned <see cref="ReadOnlySpan{T}"/> after calling <see cref="Dispose"/>.
+    /// </remarks>
     /// <exception cref="ObjectDisposedException">Thrown if this pin has been disposed or is invalid.</exception>
     public readonly ReadOnlySpan<byte> Span
     {
         get
         {
-            ObjectDisposedException.ThrowIf(_owner is null, typeof(SlabCachePin));
-            return _owner.GetPinnedSpan(_slotIndex, _generation, _pinMask, _overflowToken, _payloadLength);
+            INativeSlabCacheOwner? owner = _owner;
+            ObjectDisposedException.ThrowIf(owner is null, typeof(SlabCachePin));
+            return owner.GetPinnedSpan(_slotIndex, _generation, _pinMask, _overflowToken, _payloadLength);
         }
     }
 

@@ -161,4 +161,34 @@ public sealed class FixedLruCacheTests
 
         CompileAssert.Fails(code, FerrousDiagnostics.ThreadConfinedCapture);
     }
+
+    [Fact]
+    public void NullKeyThrows_AndReentrantClearInComparerTerminatesSafely()
+    {
+        var strCache = new FixedLruCache<string, int>(capacity: 4);
+        Assert.Throws<ArgumentNullException>(() => strCache.Set(null!, 1));
+        Assert.Throws<ArgumentNullException>(() => _ = strCache.TryGet(null!, out _));
+        Assert.Throws<ArgumentNullException>(() => _ = strCache.TryPeek(null!, out _));
+        Assert.Throws<ArgumentNullException>(() => _ = strCache.ContainsKey(null!));
+        Assert.Throws<ArgumentNullException>(() => _ = strCache.TryRemove(null!, out _));
+
+        // Re-entrant Clear() inside custom IEqualityComparer.Equals must terminate cleanly instead of looping on slot 0
+        FixedLruCache<int, int>? cache = null;
+        cache = new FixedLruCache<int, int>(capacity: 4, comparer: new ClearingComparer(() => cache!.Clear()));
+        cache.Set(1, 10);
+        cache.Set(2, 20);
+        Assert.False(cache.ContainsKey(99));
+        Assert.Equal(0, cache.Count);
+    }
+
+    private sealed class ClearingComparer(Action onEquals) : IEqualityComparer<int>
+    {
+        public bool Equals(int x, int y)
+        {
+            onEquals();
+            return false;
+        }
+
+        public int GetHashCode(int obj) => 0;
+    }
 }

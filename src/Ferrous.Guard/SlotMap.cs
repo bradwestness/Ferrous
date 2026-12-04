@@ -23,14 +23,13 @@ namespace Ferrous.Guard;
 [ThreadConfined]
 public sealed class SlotMap<T>
 {
-    private static ulong _nextMapId;
-
     private readonly ulong _mapId;
     private readonly bool _allowGrowth;
     private Slot[] _slots;
     private int _allocated;
     private int _freeHead = -1;
     private int _count;
+    private int _version;
 
     /// <summary>
     /// Initializes a new <see cref="SlotMap{T}"/> with the specified <paramref name="initialCapacity"/>.
@@ -44,7 +43,7 @@ public sealed class SlotMap<T>
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(initialCapacity, 0);
 
-        _mapId = Interlocked.Increment(ref _nextMapId);
+        _mapId = SlotMapIdentity.Next();
         _allowGrowth = allowGrowth;
         _slots = new Slot[initialCapacity];
     }
@@ -115,6 +114,7 @@ public sealed class SlotMap<T>
         slot.NextFree = -1;
         slot.Occupied = true;
         _count++;
+        _version++;
 
         key = new SlotKey(_mapId, index, slot.Generation);
         return true;
@@ -153,6 +153,12 @@ public sealed class SlotMap<T>
     /// Returns a mutable reference to the entry identified by <paramref name="key"/> after validating
     /// map identity, index bounds, occupancy, and generation.
     /// </summary>
+    /// <remarks>
+    /// Do not retain the returned <see langword="ref"/> across mutating calls (<see cref="Insert"/>,
+    /// <see cref="TryInsert"/>, <see cref="Remove"/>, <see cref="TryRemove"/>, <see cref="Clear"/>):
+    /// resizing the backing array when <see cref="AllowGrowth"/> is <see langword="true"/> orphans the
+    /// previous storage array, and removing or clearing the slot invalidates it.
+    /// </remarks>
     /// <param name="key">The key to resolve.</param>
     /// <returns>A mutable <see langword="ref"/> to the stored entry.</returns>
     /// <exception cref="InvalidOperationException">Thrown if <paramref name="key"/> is null, belongs to another map, or is stale.</exception>
@@ -165,6 +171,10 @@ public sealed class SlotMap<T>
     /// <summary>
     /// Returns a read-only reference to the entry identified by <paramref name="key"/>.
     /// </summary>
+    /// <remarks>
+    /// Do not retain the returned <see langword="ref readonly"/> across mutating calls that may resize
+    /// the backing array or remove/clear the slot.
+    /// </remarks>
     /// <param name="key">The key to resolve.</param>
     /// <returns>A <see langword="ref readonly"/> reference to the stored entry.</returns>
     public ref readonly T GetReadOnlyRef(SlotKey key)
@@ -194,6 +204,7 @@ public sealed class SlotMap<T>
         slot = new Slot { Generation = nextGen, NextFree = _freeHead, Occupied = false };
         _freeHead = key.Index;
         _count--;
+        _version++;
         return true;
     }
 
@@ -211,6 +222,12 @@ public sealed class SlotMap<T>
     /// </summary>
     public void Clear()
     {
+        _version++;
+        if (_count == 0)
+        {
+            return;
+        }
+
         for (int i = 0; i < _allocated; i++)
         {
             ref Slot slot = ref _slots[i];
@@ -231,9 +248,12 @@ public sealed class SlotMap<T>
 
     private void Grow()
     {
-        int newCapacity = _slots.Length >= (1 << 29)
-            ? checked(_slots.Length + 1)
-            : _slots.Length * 2;
+        if (_slots.Length == Array.MaxLength)
+        {
+            throw new InvalidOperationException("SlotMap has reached maximum array capacity.");
+        }
+
+        int newCapacity = checked((int)Math.Min(checked((uint)_slots.Length) * 2U, (uint)Array.MaxLength));
         Array.Resize(ref _slots, newCapacity);
     }
 
@@ -270,13 +290,15 @@ public sealed class SlotMap<T>
     /// <summary>Zero-allocation value-type enumerator over live <see cref="SlotMap{T}"/> entries.</summary>
     public struct Enumerator
     {
-        private readonly SlotMap<T> _map;
+        private readonly SlotMap<T>? _map;
+        private readonly int _version;
         private int _index;
         private KeyValuePair<SlotKey, T> _current;
 
         internal Enumerator(SlotMap<T> map)
         {
             _map = map;
+            _version = map._version;
             _index = -1;
             _current = default;
         }
@@ -286,10 +308,22 @@ public sealed class SlotMap<T>
 
         /// <summary>Advances the enumerator to the next live slot.</summary>
         /// <returns><see langword="true"/> if another live entry was found; otherwise <see langword="false"/>.</returns>
+        /// <exception cref="InvalidOperationException">Thrown if the <see cref="SlotMap{T}"/> was modified during enumeration.</exception>
         public bool MoveNext()
         {
-            while (++_index < _map._allocated)
+            if (_map is null)
             {
+                return false;
+            }
+
+            if (_version != _map._version)
+            {
+                throw new InvalidOperationException("SlotMap was modified; enumeration operation may not execute.");
+            }
+
+            while (_index + 1 < _map._allocated)
+            {
+                _index++;
                 ref readonly Slot slot = ref _map._slots[_index];
                 if (slot.Occupied)
                 {
@@ -300,6 +334,7 @@ public sealed class SlotMap<T>
                 }
             }
 
+            _index = _map._allocated;
             _current = default;
             return false;
         }

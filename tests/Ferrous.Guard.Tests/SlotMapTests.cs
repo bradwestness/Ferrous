@@ -155,4 +155,47 @@ public sealed class SlotMapTests
 
         CompileAssert.Fails(code, FerrousDiagnostics.ThreadConfinedCapture);
     }
+
+    [Fact]
+    public void CrossTypeSlotMaps_HaveDistinctMapIds_AndRejectForeignKeys()
+    {
+        var intMap = new SlotMap<int>(initialCapacity: 4);
+        var strMap = new SlotMap<string>(initialCapacity: 4);
+
+        Assert.NotEqual(intMap.MapId, strMap.MapId);
+
+        SlotKey intKey = intMap.Insert(42);
+        SlotKey strKey = strMap.Insert("secret");
+
+        Assert.NotEqual(intKey, strKey);
+        Assert.False(strMap.ContainsKey(intKey));
+        Assert.False(strMap.TryGet(intKey, out _));
+        Assert.False(strMap.Remove(intKey));
+        Assert.Throws<InvalidOperationException>(() => _ = strMap.GetRef(intKey));
+        Assert.Equal("secret", strMap.GetReadOnlyRef(strKey));
+    }
+
+    [Fact]
+    public void Enumerator_DetectsMutation_HandlesDefaultAndRepeatedMoveNext()
+    {
+        SlotMap<int>.Enumerator defaultEnum = default;
+        Assert.False(defaultEnum.MoveNext());
+
+        var map = new SlotMap<int>(initialCapacity: 4);
+        _ = map.Insert(1);
+        _ = map.Insert(2);
+
+        // Exhaust enumerator and ensure repeated MoveNext stays false
+        SlotMap<int>.Enumerator e = map.GetEnumerator();
+        Assert.True(e.MoveNext());
+        Assert.True(e.MoveNext());
+        Assert.False(e.MoveNext());
+        Assert.False(e.MoveNext());
+
+        // Mutating during enumeration must fail fast instead of looping infinitely
+        SlotMap<int>.Enumerator liveEnum = map.GetEnumerator();
+        Assert.True(liveEnum.MoveNext());
+        _ = map.Insert(99);
+        Assert.Throws<InvalidOperationException>(() => _ = liveEnum.MoveNext());
+    }
 }

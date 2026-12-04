@@ -222,6 +222,67 @@ public sealed class NativeSlabCacheTests
         CompileAssert.Fails(code, FerrousDiagnostics.GuardStructCopied);
     }
 
+    [Fact]
+    public void CopyOnWrite_AfterClockEvictionShiftsProbeCluster_RelocatesSlotCleanly()
+    {
+        // Regression test for CRITICAL stale existingPos after CLOCK eviction backward-shift:
+        // blockCount = 2 => _index.Length = 4, mask = 3. Keys 4 and 0 both hash to bucket 0.
+        using var cache = new NativeSlabCache<int>(blockSize: 16, blockCount: 2);
+        cache.Set(4, [0x11, 0x11]); // slot 0 at index[0]
+        cache.Set(0, [0x22, 0x22]); // slot 1 at index[1] (colliding cluster)
+
+        // Pin key 0 (slot 1), leaving key 4 (slot 0) unpinned
+        SlabCachePin oldPin = GetRequired(cache, 0);
+
+        // COW update on key 0 must evict key 4 (slot 0), backward-shifting key 0 from index[1] -> index[0],
+        // and still locate & remove key 0's old slot cleanly before populating the new slot.
+        Assert.True(cache.TrySet(0, [0x33, 0x33], out bool evicted, out int evictedKey));
+        Assert.True(evicted);
+        Assert.Equal(4, evictedKey);
+        Assert.Equal(1, cache.Count);
+        Assert.False(cache.ContainsKey(4));
+
+        // Old pin keeps its snapshot [0x22, 0x22] intact; new TryGet reads [0x33, 0x33]
+        Assert.Equal((byte)0x22, oldPin.Span[0]);
+        using (SlabCachePin newPin = GetRequired(cache, 0))
+        {
+            Assert.Equal((byte)0x33, newPin.Span[0]);
+        }
+
+        oldPin.Dispose();
+        Assert.Equal(0, cache.ActivePins);
+
+        // Both slots must be healthy and reusable with no ghost entries
+        cache.Set(8, [0x44]);
+        Assert.Equal(2, cache.Count);
+        using SlabCachePin pin0 = GetRequired(cache, 0);
+        using SlabCachePin pin8 = GetRequired(cache, 8);
+        Assert.Equal((byte)0x33, pin0.Span[0]);
+        Assert.Equal((byte)0x44, pin8.Span[0]);
+    }
+
+    [Fact]
+    public void ClockEviction_NonReflexiveKey_AndMaxBlockCountGuard()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new NativeSlabCache<int>(16, (1 << 29) + 1));
+
+        // Non-reflexive key comparer (like raw float/double == on NaN) must still evict cleanly by slot identity
+        using var cache = new NativeSlabCache<int>(blockSize: 8, blockCount: 2, comparer: new NonReflexiveComparer());
+        for (int i = 0; i < 16; i++)
+        {
+            cache.Set(i, [(byte)i]);
+        }
+
+        Assert.Equal(2, cache.Count);
+    }
+
+    private sealed class NonReflexiveComparer : IEqualityComparer<int>
+    {
+        public bool Equals(int x, int y) => false;
+
+        public int GetHashCode(int obj) => obj;
+    }
+
     private static SlabCachePin GetRequired(NativeSlabCache<int> cache, int key)
     {
         Assert.True(cache.TryGet(key, out SlabCachePin pin));

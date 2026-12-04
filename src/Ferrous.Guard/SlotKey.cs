@@ -53,3 +53,10 @@ public readonly struct SlotKey : IEquatable<SlotKey>
     /// <summary>Compares two slot keys for inequality.</summary>
     public static bool operator !=(SlotKey left, SlotKey right) => !left.Equals(right);
 }
+
+internal static class SlotMapIdentity
+{
+    private static ulong _nextMapId;
+
+    internal static ulong Next() => Interlocked.Increment(ref _nextMapId);
+}

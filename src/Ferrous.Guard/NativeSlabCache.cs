@@ -69,6 +69,7 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(blockSize, 0);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(blockCount, 0);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(blockCount, 1 << 29);
         if (alignment <= 0 || !BitOperations.IsPow2(alignment))
         {
             throw new ArgumentOutOfRangeException(nameof(alignment), "Alignment must be a positive power of two.");
@@ -160,6 +161,7 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
     [MustUse("Check whether TryGet succeeded and dispose the SlabCachePin when done reading.")]
     public bool TryGet(TKey key, out SlabCachePin pin)
     {
+        ArgumentNullException.ThrowIfNull(key);
         int hash = _comparer.GetHashCode(key);
         lock (_gate)
         {
@@ -174,6 +176,11 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
 
             int slotIdx = _index[tablePos] - 1;
             ref SlotMeta slot = ref _slots[slotIdx];
+            if (slot.PinCount == int.MaxValue || _totalActivePins == int.MaxValue)
+            {
+                throw new InvalidOperationException("Maximum concurrent pin count reached for this NativeSlabCache.");
+            }
+
             slot.Referenced = true;
 
             (ulong pinMask, ulong overflowToken) = AcquirePinIdentityLocked(ref slot);
@@ -191,6 +198,7 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
     /// <exception cref="ObjectDisposedException">Thrown if the cache has been disposed.</exception>
     public bool ContainsKey(TKey key)
     {
+        ArgumentNullException.ThrowIfNull(key);
         int hash = _comparer.GetHashCode(key);
         lock (_gate)
         {
@@ -241,6 +249,7 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
         out bool evicted,
         [MaybeNull] out TKey evictedKey)
     {
+        ArgumentNullException.ThrowIfNull(key);
         if (data.Length > _blockSize)
         {
             throw new ArgumentOutOfRangeException(
@@ -274,8 +283,15 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
                     return false;
                 }
 
+                // Re-locate existingSlot by slot identity: CLOCK eviction above may have backward-shifted
+                // _index and moved existingSlot to an earlier probe position.
+                int currentPos = FindSlotInIndexLocked(existingSlot, hash);
+                if (currentPos >= 0)
+                {
+                    RemoveFromIndexLocked(currentPos);
+                }
+
                 // Detach old pinned slot (its memory stays live until last reader unpins it)
-                RemoveFromIndexLocked(existingPos);
                 _slots[existingSlot].State = StateDetached;
                 _residentCount--;
 
@@ -301,6 +317,7 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
     /// <returns><see langword="true"/> if the key was resident and removed; otherwise <see langword="false"/>.</returns>
     public bool Remove(TKey key)
     {
+        ArgumentNullException.ThrowIfNull(key);
         int hash = _comparer.GetHashCode(key);
         lock (_gate)
         {
@@ -538,8 +555,8 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
                 continue;
             }
 
-            // Found unpinned, unreferenced victim
-            int tablePos = FindInIndexLocked(slot.Key, slot.HashCode);
+            // Found unpinned, unreferenced victim — locate by slot identity (safe even for non-reflexive keys like NaN)
+            int tablePos = FindSlotInIndexLocked(candidate, slot.HashCode);
             if (tablePos >= 0)
             {
                 RemoveFromIndexLocked(tablePos);
@@ -629,6 +646,29 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
 
             int slotIdx = entry - 1;
             if (_slots[slotIdx].HashCode == hash && _comparer.Equals(_slots[slotIdx].Key, key))
+            {
+                return pos;
+            }
+
+            pos = (pos + 1) & _indexMask;
+        }
+
+        return -1;
+    }
+
+    private int FindSlotInIndexLocked(int slotIdx, int hash)
+    {
+        int targetEntry = slotIdx + 1;
+        int pos = hash & _indexMask;
+        for (int probed = 0; probed < _index.Length; probed++)
+        {
+            int entry = _index[pos];
+            if (entry == 0)
+            {
+                return -1;
+            }
+
+            if (entry == targetEntry)
             {
                 return pos;
             }

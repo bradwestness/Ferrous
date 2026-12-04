@@ -65,6 +65,7 @@ public sealed class FixedLruCache<TKey, TValue>
     /// <returns><see langword="true"/> if <paramref name="key"/> was found; otherwise <see langword="false"/>.</returns>
     public bool TryGet(TKey key, [MaybeNullWhen(false)] out TValue value)
     {
+        ArgumentNullException.ThrowIfNull(key);
         int hash = _comparer.GetHashCode(key);
         int idx = FindEntryIndex(key, hash);
         if (idx < 0)
@@ -86,6 +87,7 @@ public sealed class FixedLruCache<TKey, TValue>
     /// <returns><see langword="true"/> if <paramref name="key"/> was found; otherwise <see langword="false"/>.</returns>
     public bool TryPeek(TKey key, [MaybeNullWhen(false)] out TValue value)
     {
+        ArgumentNullException.ThrowIfNull(key);
         int hash = _comparer.GetHashCode(key);
         int idx = FindEntryIndex(key, hash);
         if (idx < 0)
@@ -105,6 +107,7 @@ public sealed class FixedLruCache<TKey, TValue>
     /// <returns><see langword="true"/> if present; otherwise <see langword="false"/>.</returns>
     public bool ContainsKey(TKey key)
     {
+        ArgumentNullException.ThrowIfNull(key);
         int hash = _comparer.GetHashCode(key);
         return FindEntryIndex(key, hash) >= 0;
     }
@@ -138,6 +141,7 @@ public sealed class FixedLruCache<TKey, TValue>
         [MaybeNullWhen(false)] out TKey evictedKey,
         [MaybeNullWhen(false)] out TValue evictedValue)
     {
+        ArgumentNullException.ThrowIfNull(key);
         int hash = _comparer.GetHashCode(key);
         int existing = FindEntryIndex(key, hash);
         if (existing >= 0)
@@ -178,7 +182,6 @@ public sealed class FixedLruCache<TKey, TValue>
         entry.Key = key;
         entry.Value = value;
         entry.HashCode = hash;
-        entry.Occupied = true;
 
         LinkIntoBucket(slot, hash);
         LinkAtHead(slot);
@@ -194,6 +197,7 @@ public sealed class FixedLruCache<TKey, TValue>
     /// <returns><see langword="true"/> if <paramref name="key"/> was present and removed; otherwise <see langword="false"/>.</returns>
     public bool TryRemove(TKey key, [MaybeNullWhen(false)] out TValue value)
     {
+        ArgumentNullException.ThrowIfNull(key);
         int hash = _comparer.GetHashCode(key);
         int idx = FindEntryIndex(key, hash);
         if (idx < 0)
@@ -232,15 +236,21 @@ public sealed class FixedLruCache<TKey, TValue>
     {
         int bucket = hash & _bucketMask;
         int current = _buckets[bucket] - 1;
+        int steps = 0;
         while (current >= 0)
         {
+            if (++steps > _entries.Length)
+            {
+                throw new InvalidOperationException("Concurrent or re-entrant modification detected in FixedLruCache.");
+            }
+
             ref Entry entry = ref _entries[current];
             if (entry.HashCode == hash && _comparer.Equals(entry.Key, key))
             {
                 return current;
             }
 
-            current = entry.HashNext;
+            current = entry.HashNextPlusOne - 1;
         }
 
         return -1;
@@ -249,7 +259,7 @@ public sealed class FixedLruCache<TKey, TValue>
     private void LinkIntoBucket(int index, int hash)
     {
         int bucket = hash & _bucketMask;
-        _entries[index].HashNext = _buckets[bucket] - 1;
+        _entries[index].HashNextPlusOne = _buckets[bucket];
         _buckets[bucket] = index + 1;
     }
 
@@ -264,19 +274,19 @@ public sealed class FixedLruCache<TKey, TValue>
             {
                 if (prev < 0)
                 {
-                    _buckets[bucket] = _entries[current].HashNext + 1;
+                    _buckets[bucket] = _entries[current].HashNextPlusOne;
                 }
                 else
                 {
-                    _entries[prev].HashNext = _entries[current].HashNext;
+                    _entries[prev].HashNextPlusOne = _entries[current].HashNextPlusOne;
                 }
 
-                _entries[current].HashNext = -1;
+                _entries[current].HashNextPlusOne = 0;
                 return;
             }
 
             prev = current;
-            current = _entries[current].HashNext;
+            current = _entries[current].HashNextPlusOne - 1;
         }
     }
 
@@ -352,9 +362,8 @@ public sealed class FixedLruCache<TKey, TValue>
         public TKey Key;
         public TValue Value;
         public int HashCode;
-        public int HashNext;
+        public int HashNextPlusOne;
         public int Prev;
         public int Next;
-        public bool Occupied;
     }
 }
