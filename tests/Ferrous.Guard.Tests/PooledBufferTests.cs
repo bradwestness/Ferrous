@@ -275,4 +275,35 @@ public sealed class PooledBufferTests
             b.EnsureCapacity(-1);
         });
     }
+
+    [Fact]
+    public void SmallBuffer_SelfAliasingAddRangeOnGrowth_PreservesDataWithoutUaf()
+    {
+        var pool = new TrackingArrayPool<string>();
+        using var sb = new SmallBuffer<string>(initialCapacity: 4, pool: pool);
+        for (int i = 0; i < 10; i++)
+        {
+            sb.Add($"item-{i}");
+        }
+
+        // Self-aliasing append triggering Grow() must copy items BEFORE returning/clearing old array
+        sb.AddRange(sb.WrittenReadOnlySpan);
+        Assert.Equal(20, sb.Count);
+        for (int i = 0; i < 10; i++)
+        {
+            Assert.Equal($"item-{i}", sb[i]);
+            Assert.Equal($"item-{i}", sb[i + 10]);
+        }
+    }
+
+    [Fact]
+    public void SmallBuffer_DefaultConstructedReferenceType_StillClearsOnReturn()
+    {
+        using SmallBuffer<string> def = default;
+        def.Add("secret");
+        Assert.Equal("secret", def[0]);
+        // Disposing returns to ArrayPool<string>.Shared with clearArray: true (ShouldClearOnReturn == true when _clearMode == 0)
+        def.Dispose();
+        Assert.Equal(0, def.Count);
+    }
 }

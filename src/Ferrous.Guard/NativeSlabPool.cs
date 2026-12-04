@@ -346,7 +346,11 @@ public sealed class NativeSlabPool : IDisposable
             }
         }
 
-        FreeNativeMemory(ptrToFree);
+        if (ptrToFree != 0)
+        {
+            FreeNativeMemory(ptrToFree);
+            GC.SuppressFinalize(this);
+        }
     }
 
     internal bool IsLeaseValid(int slotIndex, ulong generation)
@@ -574,6 +578,13 @@ public sealed class NativeSlabPool : IDisposable
         }
     }
 
+    /// <summary>Finalizer ensuring unmanaged slab memory is freed if the pool is abandoned without disposal.</summary>
+    [SuppressMessage("Faultline", "FL0006", Justification = "Safety-net unmanaged memory cleanup only when Dispose() was omitted; deterministic paths call Dispose() and GC.SuppressFinalize(this).")]
+    ~NativeSlabPool()
+    {
+        FreeNativeMemory(Interlocked.Exchange(ref _basePtr, 0));
+    }
+
     private nint DetachNativeMemoryLocked()
     {
         for (int i = 0; i < _blockCount; i++)
@@ -581,9 +592,7 @@ public sealed class NativeSlabPool : IDisposable
             _slotGenerations[i] = checked(_slotGenerations[i] + 1);
         }
 
-        nint ptr = _basePtr;
-        _basePtr = 0;
-        return ptr;
+        return Interlocked.Exchange(ref _basePtr, 0);
     }
 
     private static void FreeNativeMemory(nint ptr)

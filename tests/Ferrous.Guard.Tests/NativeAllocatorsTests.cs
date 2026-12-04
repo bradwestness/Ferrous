@@ -342,6 +342,34 @@ public sealed class NativeAllocatorsTests
         Assert.Equal((nuint)0, r.Offset % 8);
         Assert.Equal(0x123456789ABCDEF0L, alignedArena.GetReadOnlyRef(r).Value);
         Assert.Equal((byte)0x5A, alignedArena.GetReadOnlyRef(r).Tag);
+
+        // LayoutKind.Auto structs (including ValueTuple<long, byte>) must still receive 8-byte alignment
+        ArenaRef<(long, byte)> tupleRef = alignedArena.Allocate((0x0102030405060708L, (byte)0x77));
+        Assert.Equal((nuint)0, tupleRef.Offset % 8);
+        Assert.Throws<InvalidOperationException>(() => _ = unalignedArena.Allocate((42L, (byte)7)));
+
+        // Zero-length AllocateBytes does not waste alignment padding or fail spuriously when near capacity
+        using var tightArena = new NativeArena(capacity: 12, alignment: 64);
+        _ = tightArena.AllocateBytes(9, alignment: 1);
+        ArenaSlice emptySlice = tightArena.AllocateBytes(0, alignment: 8);
+        Assert.Equal(0, emptySlice.Length);
+        Assert.Equal((nuint)9, tightArena.BytesUsed);
+        Assert.True(tightArena.GetSpan(emptySlice).IsEmpty);
+
+        // Parameterless Allocate<T>() zeroes inter-field padding bytes too (not just fields)
+        using var dirtyArena = new NativeArena(capacity: 64, alignment: 64);
+        ArenaSlice dirt = dirtyArena.AllocateBytes(64, alignment: 64);
+        dirtyArena.GetSpan(dirt).Fill(0xFF);
+        dirtyArena.Reset(clearMemory: false);
+        ArenaRef<PaddedStruct> zeroed = dirtyArena.Allocate<PaddedStruct>();
+        ReadOnlySpan<byte> raw = MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(ref dirtyArena.GetRef(zeroed), 1));
+        Assert.All(raw.ToArray(), static b => Assert.Equal((byte)0, b));
+    }
+
+    private struct PaddedStruct(byte a, long b)
+    {
+        public byte A = a;
+        public long B = b;
     }
 
     [StructLayout(LayoutKind.Explicit, Size = 9)]

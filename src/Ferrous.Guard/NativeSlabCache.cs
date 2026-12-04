@@ -398,7 +398,11 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
             }
         }
 
-        FreeNativeMemory(ptrToFree);
+        if (ptrToFree != 0)
+        {
+            FreeNativeMemory(ptrToFree);
+            GC.SuppressFinalize(this);
+        }
     }
 
     bool INativeSlabCacheOwner.IsPinValid(int slotIndex, ulong generation, ulong pinMask, ulong overflowToken)
@@ -709,6 +713,13 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
         _index[hole] = 0;
     }
 
+    /// <summary>Finalizer ensuring unmanaged slab memory is freed if the cache is abandoned without disposal.</summary>
+    [SuppressMessage("Faultline", "FL0006", Justification = "Safety-net unmanaged memory cleanup only when Dispose() was omitted; deterministic paths call Dispose() and GC.SuppressFinalize(this).")]
+    ~NativeSlabCache()
+    {
+        FreeNativeMemory(Interlocked.Exchange(ref _basePtr, 0));
+    }
+
     private nint DetachNativeMemoryLocked()
     {
         for (int i = 0; i < _blockCount; i++)
@@ -716,9 +727,7 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
             _slots[i].Generation = checked(_slots[i].Generation + 1);
         }
 
-        nint ptr = _basePtr;
-        _basePtr = 0;
-        return ptr;
+        return Interlocked.Exchange(ref _basePtr, 0);
     }
 
     private static void FreeNativeMemory(nint ptr)

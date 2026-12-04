@@ -143,6 +143,11 @@ public ref struct FixedRingBuffer<T>
             return;
         }
 
+        if (_buffer.Overlaps(destination))
+        {
+            throw new ArgumentException("Destination span must not overlap the ring buffer's backing storage.", nameof(destination));
+        }
+
         int firstSegmentLength = Math.Min(_count, _buffer.Length - _head);
         _buffer.Slice(_head, firstSegmentLength).CopyTo(destination);
 
@@ -174,8 +179,9 @@ public ref struct FixedRingBuffer<T>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private readonly int PhysicalIndex(int logicalIndex)
     {
-        int sum = _head + logicalIndex;
-        return sum >= _buffer.Length ? sum - _buffer.Length : sum;
+        uint sum = checked((uint)_head) + checked((uint)logicalIndex);
+        uint length = checked((uint)_buffer.Length);
+        return checked((int)(sum >= length ? sum - length : sum));
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

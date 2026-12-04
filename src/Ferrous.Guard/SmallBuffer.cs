@@ -15,10 +15,14 @@ public ref struct SmallBuffer<T> : IDisposable
 {
     private const int DefaultMinimumCapacity = 16;
 
+    private const byte ClearModeAuto = 0;
+    private const byte ClearModeFalse = 1;
+    private const byte ClearModeTrue = 2;
+
     private Span<T> _buffer;
     private T[]? _rentedArray;
     private ArrayPool<T>? _pool;
-    private readonly bool _clearOnReturn;
+    private readonly byte _clearMode;
     private int _count;
 
     /// <summary>
@@ -36,7 +40,7 @@ public ref struct SmallBuffer<T> : IDisposable
         _buffer = initialBuffer;
         _rentedArray = null;
         _pool = pool ?? ArrayPool<T>.Shared;
-        _clearOnReturn = clearOnReturn ?? RuntimeHelpers.IsReferenceOrContainsReferences<T>();
+        _clearMode = EncodeClearMode(clearOnReturn);
         _count = 0;
     }
 
@@ -56,7 +60,7 @@ public ref struct SmallBuffer<T> : IDisposable
         ArgumentOutOfRangeException.ThrowIfNegative(initialCapacity);
         ArrayPool<T> targetPool = pool ?? ArrayPool<T>.Shared;
         _pool = targetPool;
-        _clearOnReturn = clearOnReturn ?? RuntimeHelpers.IsReferenceOrContainsReferences<T>();
+        _clearMode = EncodeClearMode(clearOnReturn);
         _count = 0;
 
         if (initialCapacity > 0)
@@ -118,9 +122,15 @@ public ref struct SmallBuffer<T> : IDisposable
             return;
         }
 
-        EnsureCapacity(checked(_count + items.Length));
+        int required = checked(_count + items.Length);
+        if (required > _buffer.Length)
+        {
+            GrowAndAppend(items, required);
+            return;
+        }
+
         items.CopyTo(_buffer[_count..]);
-        _count += items.Length;
+        _count = required;
     }
 
     /// <summary>
@@ -208,8 +218,25 @@ public ref struct SmallBuffer<T> : IDisposable
 
         if (rented is not null && pool is not null)
         {
-            pool.Return(rented, _clearOnReturn);
+            pool.Return(rented, ShouldClearOnReturn);
         }
+    }
+
+    private readonly bool ShouldClearOnReturn
+    {
+        get => _clearMode == ClearModeAuto
+            ? RuntimeHelpers.IsReferenceOrContainsReferences<T>()
+            : _clearMode == ClearModeTrue;
+    }
+
+    private static byte EncodeClearMode(bool? clearOnReturn)
+    {
+        return clearOnReturn switch
+        {
+            null => ClearModeAuto,
+            false => ClearModeFalse,
+            true => ClearModeTrue,
+        };
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -218,6 +245,31 @@ public ref struct SmallBuffer<T> : IDisposable
         Grow(checked(_count + 1));
         _buffer[_count] = item;
         _count++;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    [SuppressMessage("Ferrous.Pedantic", FerrousDiagnostics.ArrayPoolLifecycleViolation, Justification = "Old rented array is returned only after both existing elements and potentially self-aliasing items are copied into the new array.")]
+    private void GrowAndAppend(scoped ReadOnlySpan<T> items, int requiredCapacity)
+    {
+        ArrayPool<T> pool = _pool ?? ArrayPool<T>.Shared;
+        _pool = pool;
+
+        long doubled = _buffer.Length == 0 ? DefaultMinimumCapacity : (long)_buffer.Length * 2;
+        int nextCapacity = checked((int)Math.Max(requiredCapacity, Math.Min(doubled, Array.MaxLength)));
+
+        T[] next = pool.Rent(nextCapacity);
+        _buffer[.._count].CopyTo(next);
+        items.CopyTo(next.AsSpan(_count));
+
+        T[]? previous = _rentedArray;
+        _rentedArray = next;
+        _buffer = next;
+        _count = requiredCapacity;
+
+        if (previous is not null)
+        {
+            pool.Return(previous, ShouldClearOnReturn);
+        }
     }
 
     [SuppressMessage("Ferrous.Pedantic", FerrousDiagnostics.ArrayPoolLifecycleViolation, Justification = "Old rented array is returned after copying; new rented array ownership is held until Grow() or Dispose().")]
@@ -238,7 +290,7 @@ public ref struct SmallBuffer<T> : IDisposable
 
         if (previous is not null)
         {
-            pool.Return(previous, _clearOnReturn);
+            pool.Return(previous, ShouldClearOnReturn);
         }
     }
 }

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -141,7 +142,31 @@ public sealed class NativeArena : IDisposable
     public bool TryAllocate<T>(out ArenaRef<T> handle)
         where T : unmanaged
     {
-        return TryAllocate(default(T), out handle);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        // SAFETY: SizeOf<T> and AlignOf<T> are pure layout queries for unmanaged T.
+        nuint size = checked((nuint)Unsafe.SizeOf<T>());
+        nuint align = AlignOf<T>();
+        if (align > _baseAlignment)
+        {
+            throw new InvalidOperationException(
+                $"Type '{typeof(T).Name}' requires {align}-byte alignment, which exceeds the arena's base alignment ({_baseAlignment}).");
+        }
+
+        if (!TryReserve(size, align, out nuint offset))
+        {
+            handle = default;
+            return false;
+        }
+
+        // SAFETY: Explicitly zeroes all sizeof(T) bytes (including inter-field and tail padding) within [_basePtr, _basePtr + _capacity).
+        unsafe
+        {
+            NativeMemory.Clear((byte*)_basePtr + offset, size);
+        }
+
+        handle = new ArenaRef<T>(_arenaId, _generation, offset);
+        return true;
     }
 
     /// <summary>
@@ -219,6 +244,12 @@ public sealed class NativeArena : IDisposable
             throw new ArgumentOutOfRangeException(
                 nameof(alignment),
                 $"Requested alignment ({alignment}) cannot exceed the arena's base alignment ({_baseAlignment}).");
+        }
+
+        if (length == 0)
+        {
+            slice = new ArenaSlice(_arenaId, _generation, offset: 0, length: 0);
+            return true;
         }
 
         nuint byteLen = checked((nuint)length);
@@ -390,6 +421,13 @@ public sealed class NativeArena : IDisposable
         _generation = checked(_generation + 1);
     }
 
+    /// <summary>Finalizer ensuring unmanaged memory is freed if <see cref="Dispose"/> was not called.</summary>
+    [SuppressMessage("Faultline", "FL0006", Justification = "Safety-net unmanaged memory cleanup only when Dispose() was omitted; deterministic paths call Dispose() and GC.SuppressFinalize(this).")]
+    ~NativeArena()
+    {
+        FreeNativeMemory();
+    }
+
     /// <summary>
     /// Frees the underlying native memory block and increments <see cref="Generation"/>.
     /// Subsequent calls are safe no-ops.
@@ -404,12 +442,16 @@ public sealed class NativeArena : IDisposable
         _disposed = true;
         _offset = 0;
         _generation = checked(_generation + 1);
+        FreeNativeMemory();
+        GC.SuppressFinalize(this);
+    }
 
-        nint ptr = _basePtr;
-        _basePtr = 0;
+    private void FreeNativeMemory()
+    {
+        nint ptr = Interlocked.Exchange(ref _basePtr, 0);
         if (ptr != 0)
         {
-            // SAFETY: ptr was allocated with NativeMemory.AlignedAlloc and is freed exactly once here.
+            // SAFETY: ptr was allocated with NativeMemory.AlignedAlloc and is freed exactly once via atomic exchange.
             unsafe
             {
                 NativeMemory.AlignedFree((void*)ptr);
@@ -478,9 +520,18 @@ public sealed class NativeArena : IDisposable
     {
         AlignProbe<T> probe = new(0, default);
 
-        // SAFETY: Both refs point into the same stack-allocated AlignProbe<T> value; ByteOffset returns the exact CLR alignment offset of T.
+        // SAFETY: Both refs point into the same stack-allocated AlignProbe<T> value; ByteOffset returns the exact CLR alignment offset for Sequential/Explicit structs.
         nint offset = Unsafe.ByteOffset(ref probe.Pad, ref Unsafe.As<T, byte>(ref probe.Value));
-        return offset > 0 && BitOperations.IsPow2(checked((nuint)offset)) ? checked((nuint)offset) : 1;
+        if (offset > 0 && BitOperations.IsPow2(checked((nuint)offset)))
+        {
+            return checked((nuint)offset);
+        }
+
+        // For LayoutKind.Auto structs (including ValueTuple<...>), CoreCLR reorders Value before Pad so offset <= 0;
+        // the size delta of an Auto-layout probe equals the exact natural alignment of T.
+        // SAFETY: SizeOf is a pure layout query on unmanaged types.
+        int autoDiff = Unsafe.SizeOf<AlignProbe<AutoAligned<T>>>() - Unsafe.SizeOf<AutoAligned<T>>();
+        return autoDiff > 0 && BitOperations.IsPow2(autoDiff) ? checked((nuint)autoDiff) : 1;
     }
 
     private struct AlignProbe<T>(byte pad, T value)
@@ -488,5 +539,12 @@ public sealed class NativeArena : IDisposable
     {
         public byte Pad = pad;
         public T Value = value;
+    }
+
+    [StructLayout(LayoutKind.Auto)]
+    private struct AutoAligned<T>
+        where T : unmanaged
+    {
+        public T Value;
     }
 }

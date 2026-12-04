@@ -220,5 +220,18 @@ public sealed class ScopedAndFixedCollectionsTests
             var zero = new FixedRingBuffer<int>(Span<int>.Empty);
             zero.EnqueueOverwrite(1);
         });
+
+        // CopyTo rejects overlapping destination span to prevent silent self-corruption
+        Assert.Throws<ArgumentException>(() =>
+        {
+            Span<int> storage = [0, 0, 0, 0];
+            var overlapRing = new FixedRingBuffer<int>(storage);
+            for (int i = 1; i <= 5; i++)
+            {
+                overlapRing.EnqueueOverwrite(i);
+            }
+
+            overlapRing.CopyTo(storage);
+        });
     }
 }
