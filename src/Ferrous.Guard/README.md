@@ -46,6 +46,7 @@ arena.Reset(); // O(1) free + generation bump invalidating stale handles
 
 using var slabPool = new NativeSlabPool(blockSize: 4096, blockCount: 16);
 using SlabLease lease = slabPool.Rent(clearBlock: true);
+using IMemoryOwner<byte> owner = slabPool.RentMemory(); // zero-pinning Memory<byte> / MemoryPool<byte> interop
 
 // Off-heap ref-counted CLOCK block cache (zero GC payload objects, zero-copy pinned reads)
 using var slabCache = new NativeSlabCache<long>(blockSize: 4096, blockCount: 64);

@@ -121,17 +121,31 @@ arena.GetSpan(payload).Fill(0xAB);
 arena.Reset(); // O(1) free + bumps Generation; counter & payload are now stale and rejected!
 ```
 
-### `NativeSlabPool` (`SlabLease`)
+### `NativeSlabPool` (`SlabLease`, `IMemoryOwner<byte>` & `MemoryPool<byte>`)
 
-A thread-safe, bounded pool of cache-line-aligned fixed-size native blocks with O(1) freelist rentals. `SlabLease` is a `[MustUse]` `IDisposable` struct protected at compile time by `FE0205` (no by-value copies) and at runtime by per-slot generation tokens (stale copies are safe no-ops on `Dispose()` and throw `ObjectDisposedException` on `Span` access). Calling `pool.Dispose()` while leases are checked out rejects new rentals immediately and defers `NativeMemory.AlignedFree` until the final active lease is disposed—eliminating native use-after-free:
+A thread-safe, bounded pool of cache-line-aligned fixed-size native blocks with O(1) freelist rentals and **zero-pinning `Memory<byte>` / `IMemoryOwner<byte>` / `MemoryPool<byte>` interop**:
+
+- **`SlabLease` (`Rent` / `TryRent`):** A `[MustUse]` `IDisposable` struct protected at compile time by `FE0205` (no by-value copies) and at runtime by per-slot generation tokens (stale copies are safe no-ops on `Dispose()` and throw `ObjectDisposedException` on `Span`/`Memory` access).
+- **Zero-pinning `Memory<byte>` & `IMemoryOwner<byte>` (`SlabLease.Memory`, `RentMemory`, `TryRentMemory`, `AsMemoryPool`):** Because the slab already resides off-heap (`NativeMemory.AlignedAlloc`), `Memory<byte>.Pin()` never creates a GC `GCHandle`. Instead, each pin issues a pooled per-pin token (`ActivePins`) that quarantines the block from recycling or freeing until unpinned (and prevents copied `MemoryHandle` double-disposals or direct `MemoryManager<byte>.Unpin()` calls from stealing another active pin's count). Calling `pool.Dispose()` while leases or pins remain active rejects new rentals immediately and defers `NativeMemory.AlignedFree` until the final lease and pin finish.
+- **Pooled `MemoryManager<byte>` contract:** Backing `MemoryManager<byte>` instances are pooled one per slot for 0-byte steady-state allocations (matching Kestrel's `PinnedBlockMemoryPool` and `ArrayPool<T>.Shared`). Do not retain or re-dispose extracted `Memory<byte>` values or pooled `IMemoryOwner<byte>` references after disposal.
 
 ```csharp
+using System.Buffers;
 using Ferrous.Guard;
 
 using var pool = new NativeSlabPool(blockSize: 4096, blockCount: 64);
-using SlabLease lease = pool.Rent(clearBlock: true);
-Span<ulong> words = lease.AsSpan<ulong>();
-words[0] = 0xDEADBEEF;
+
+// Generation-guarded SlabLease with zero-pinning Memory<byte> for async I/O
+using (SlabLease lease = pool.Rent(clearBlock: true))
+{
+    int bytesRead = await stream.ReadAsync(lease.Memory, cancellationToken);
+    Process(lease.ReadOnlySpan[..bytesRead]);
+}
+
+// Direct IMemoryOwner<byte> / MemoryPool<byte> interop (e.g. System.IO.Pipelines)
+using MemoryPool<byte> memoryPool = pool.AsMemoryPool(ownsPool: false);
+using IMemoryOwner<byte> owner = memoryPool.Rent(4096);
+using MemoryHandle pin = owner.Memory.Pin(); // zero GC GCHandle!
 ```
 
 ### `NativeSlabCache<TKey>` (`SlabCachePin`)

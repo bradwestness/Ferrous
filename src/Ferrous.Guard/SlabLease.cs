@@ -33,19 +33,62 @@ public struct SlabLease : IDisposable
     public readonly bool IsValid => _pool is { } pool && pool.IsLeaseValid(_slotIndex, _generation);
 
     /// <summary>Gets a writable <see cref="Span{T}"/> over the rented off-heap block.</summary>
+    /// <remarks>
+    /// Do not retain or access the returned <see cref="Span{T}"/> after calling <see cref="Dispose"/>.
+    /// </remarks>
     /// <exception cref="ObjectDisposedException">Thrown if this lease has been disposed or its generation is stale.</exception>
     public readonly Span<byte> Span
     {
         get
         {
-            ObjectDisposedException.ThrowIf(_pool is null, typeof(SlabLease));
-            return _pool.GetLeaseSpan(_slotIndex, _generation);
+            NativeSlabPool? pool = _pool;
+            ObjectDisposedException.ThrowIf(pool is null, typeof(SlabLease));
+            return pool.GetLeaseSpan(_slotIndex, _generation);
         }
     }
 
     /// <summary>Gets a <see cref="ReadOnlySpan{T}"/> over the rented off-heap block.</summary>
+    /// <remarks>
+    /// Do not retain or access the returned <see cref="ReadOnlySpan{T}"/> after calling <see cref="Dispose"/>.
+    /// </remarks>
     /// <exception cref="ObjectDisposedException">Thrown if this lease has been disposed or its generation is stale.</exception>
     public readonly ReadOnlySpan<byte> ReadOnlySpan => Span;
+
+    /// <summary>
+    /// Gets a zero-pinning writable <see cref="Memory{T}"/> over the rented off-heap block for async
+    /// I/O APIs (<c>Stream.ReadAsync</c>, <c>Socket.ReceiveAsync</c>, <c>System.IO.Pipelines</c>).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Calling <see cref="Memory{T}.Pin"/> on the returned memory never creates a GC
+    /// <see cref="GCHandle"/> and keeps the underlying off-heap block quarantined from recycling or
+    /// freeing until the <see cref="System.Buffers.MemoryHandle"/> is disposed.
+    /// </para>
+    /// <para>
+    /// Do not retain or access the returned <see cref="Memory{T}"/> after calling <see cref="Dispose"/>
+    /// on this lease. Because the backing <see cref="System.Buffers.MemoryManager{T}"/> is pooled one
+    /// per slot for zero steady-state allocations (matching <see cref="System.Buffers.MemoryPool{T}"/>),
+    /// only <see cref="SlabLease"/> itself is generation-checked across slot reuse; a retained
+    /// <see cref="Memory{T}"/> accessed after the slot is recycled would alias the next renter.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ObjectDisposedException">Thrown if this lease has been disposed or its generation is stale.</exception>
+    public readonly Memory<byte> Memory
+    {
+        get
+        {
+            NativeSlabPool? pool = _pool;
+            ObjectDisposedException.ThrowIf(pool is null, typeof(SlabLease));
+            return pool.GetLeaseMemory(_slotIndex, _generation);
+        }
+    }
+
+    /// <summary>Gets a zero-pinning <see cref="ReadOnlyMemory{T}"/> over the rented off-heap block.</summary>
+    /// <remarks>
+    /// Do not retain or access the returned <see cref="ReadOnlyMemory{T}"/> after calling <see cref="Dispose"/>.
+    /// </remarks>
+    /// <exception cref="ObjectDisposedException">Thrown if this lease has been disposed or its generation is stale.</exception>
+    public readonly ReadOnlyMemory<byte> ReadOnlyMemory => Memory;
 
     /// <summary>
     /// Reinterprets the rented off-heap block as a typed <see cref="Span{T}"/> of unmanaged values.
