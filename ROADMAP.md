@@ -2,12 +2,20 @@
 
 **North Star:** Bring full Rust-grade compile-time safety, zero-allocation primitives, and self-explaining `rustc`-style diagnostics to .NET—**polyfilling on `.NET 10` and lighting up natively on `.NET 11+` / C# 15+** (`[Union]`, `closed` / `IsClosedTypeAttribute`, `runtime-async=on`). Built for strict `TreatWarningsAsErrors` CLI and **agentic coding loops**, where the compiler catches bugs and tells the author (human or AI) exactly how to fix them in one pass.
 
-`Ferrous` uses a forward-looking **Now / Next / Later** roadmap ordered by **value vs. effort**. For everything already shipped (through `v3.4.2` and the [Ferrous Music Store Case Study](https://ferrous.westness.cc/music-store/)), see [CHANGELOG.md](CHANGELOG.md).
+`Ferrous` uses a forward-looking **Now / Next / Later** roadmap ordered by **value vs. effort**. For everything already shipped (through `v3.5.0` and the [Ferrous Music Store Case Study](https://ferrous.westness.cc/music-store/)), see [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
-## Now (CLI-First Adoption, Precision & Coverage Hardening)
+## Now (Zero-Alloc Hardening, CLI-First Adoption & Precision)
 
+- **Wider `[NoAlloc]` Coverage & Full Call-Chain Diagnostics (`Ferrous.Pedantic` `FE0413`, `FE0421`, `FE0422`):**
+  - Expand `FE0413` and `FE0422` to flag hidden heap allocations inside `[NoAlloc]` scopes: string interpolation (when not lowered to an `[InterpolatedStringHandler]`), string `+` concatenation, `params` array allocations (exempting C# 13 `params ReadOnlySpan<T>`), LINQ (`Enumerable.*`), interface `foreach` (boxing struct enumerators / allocating class enumerators), `yield` iterators, non-cached delegate allocations, high-confidence allocating BCL methods (`ToArray`, `ToList`, `string.Split`/`Format`/`Join`, `Task.FromResult`), and `async Task`/`Task<T>` (permitting `async ValueTask` with `[AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder))]`).
+  - Upgrade `InterproceduralContractAnalyzer` (`FE0421` and `FE0422`) to report the full transitive call chain (e.g., `Commit() -> Append() -> FormatKey()`) and attach the leaf throw/allocation location in `additionalLocations`.
+- **Async & GC-Budget Assertions (`Ferrous.Testing` `AllocAssert`):**
+  - Extend `AllocAssert` with `ZeroAsync` / `AtMostAsync`, `PerOperation` / `PerOperationAsync` (measuring across thread hops via `GC.GetTotalAllocatedBytes(precise: true)` after warmup), and `NoGc` / `NoGcAsync` (`GC.CollectionCount` gen0/1/2 regression guards).
+- **Hardened Zero-Alloc Runtime Primitives (`Ferrous.Concurrency` & `Ferrous.Guard`):**
+  - **`PooledValueTaskSource` / `PooledValueTaskSource<T>` (`Ferrous.Concurrency`):** Bounded, reusable `IValueTaskSource` built on `ManualResetValueTaskSourceCore<T>` with version-token validation and Faultline `ExploreSchedules` + `SweepCancellation` verification.
+  - **Generational Off-Heap Allocators (`Ferrous.Guard`):** `NativeArena` (bump allocator over `NativeMemory.AlignedAlloc` with `Reset()` / `Dispose()` and generation-checked `ArenaRef<T>` / `ArenaSlice` handles for `where T : unmanaged`, zero GC scan) and `NativeSlabPool` (fixed-size bounded native block pool with `[MustUse]` / `FE0205`-protected leases and encapsulated `// SAFETY:` invariants).
 - **`dotnet fe check` Triage & Incremental Adoption:**
   - Add `--summary` (grouped diagnostic counts by `FE*` rule and project from merged SARIF runs) and `--baseline <sarif>` (fail CI only on *new* diagnostics compared to a checked-in baseline) so legacy multi-project repos can adopt `dotnet fe check --pedantic` incrementally without fixing hundreds of pre-existing warnings up front.
   - Add `--rules <prefix|id,...>` filtering and optional `--format json` output for automated agentic/CI pipelines.
