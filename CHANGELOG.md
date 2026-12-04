@@ -7,9 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.5.0] - 2026-12-03
+
 ### Added
 - **`Ferrous.Ownership` (`FE0205` / `GuardStructCopyAnalyzer`):** New Roslyn analyzer flagging by-value copies of `[MustUse]` disposable guard structs (`AsyncMutexGuard<T>`, `AsyncReadGuard<T>`, `AsyncWriteGuard<T>`, `MutexGuard<T>`, `ReadGuard<T>`, `WriteGuard<T>`, `ScopeGuard`, `RentedBuffer<T>`, `ScopedValue<T>`, and custom `[MustUse]` disposable structs) via local/field assignment, by-value argument passing, `with` expressions, boxing, or tuples, while permitting single-owner `using`, `in`/`ref` borrows, `return`, `out` transfers, and discards. Escalated to `error` under `<FerrousPedantic>true</FerrousPedantic>`.
-- **Faultline `1.6.0` Adversarial Simulation Suite:** Upgraded `Faultline`, `Faultline.Analyzers`, `Faultline.Rewriter`, and `Faultline.Testing` from `0.3.2` to `1.6.0` and added `AdversarialFaultlineTests` exercising synchronous preemption-point injection (`<FaultlinePreemptionTypes>`), bounded-preemption schedule exploration (`SimRunner.ExploreSchedules`), per-await cancellation & exception sweeps (`SimRunner.SweepCancellation` / `SimRunner.SweepException`), liveness assertions (`SimWorld.AssertProgressAsync`), rewriter verification (`SimWorld.AssertAssemblyRewritten`), and chaos profiles (`SimChaosProfiles.RollingRestarts`).
+- **Faultline `1.6.1` Adversarial Simulation Suite:** Upgraded `Faultline`, `Faultline.Analyzers`, `Faultline.Rewriter`, and `Faultline.Testing` from `0.3.2` to `1.6.1` and added `AdversarialFaultlineTests` exercising whole-assembly synchronous preemption-point injection (`<FaultlineInjectPreemptionPoints>true</FaultlineInjectPreemptionPoints>`), bounded-preemption schedule exploration (`SimRunner.ExploreSchedules`), per-await cancellation & exception sweeps (`SimRunner.SweepCancellation` / `SimRunner.SweepException`), liveness assertions (`SimWorld.AssertProgressAsync`), rewriter verification (`SimWorld.AssertAssemblyRewritten`), and chaos profiles (`SimChaosProfiles.RollingRestarts`).
 
 ### Fixed
 - **`Ferrous.Concurrency` (`AsyncMutex<T>`, `AsyncRwLock<T>`, `Mutex<T>`, `RwLock<T>`):**

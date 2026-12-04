@@ -4,7 +4,7 @@
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
     <FaultlineRewriteAssemblies>Ferrous.Results,Ferrous.Concurrency,Ferrous.Http,Ferrous.Simulation.Tests</FaultlineRewriteAssemblies>
-    <FaultlinePreemptionTypes>Ferrous.Concurrency.AsyncMutex*,Ferrous.Concurrency.AsyncRwLock*,Ferrous.Concurrency.TaskScope</FaultlinePreemptionTypes>
+    <FaultlineInjectPreemptionPoints>true</FaultlineInjectPreemptionPoints>
   </PropertyGroup>
 
   <ItemGroup>
