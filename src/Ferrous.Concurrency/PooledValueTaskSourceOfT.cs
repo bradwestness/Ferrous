@@ -53,7 +53,7 @@ public sealed class PooledValueTaskSource<T> : IValueTaskSource<T>
         {
             lock (_gate)
             {
-                if (_state == StatePooled)
+                if (_state == StatePooled || _consumed)
                 {
                     throw new InvalidOperationException("Cannot read Token from a PooledValueTaskSource that is not currently rented.");
                 }
@@ -121,8 +121,15 @@ public sealed class PooledValueTaskSource<T> : IValueTaskSource<T>
             _state = StateCompleting;
         }
 
-        _core.SetResult(result);
-        FinishCompletion();
+        try
+        {
+            _core.SetResult(result);
+        }
+        finally
+        {
+            FinishCompletion();
+        }
+
         return true;
     }
 
@@ -167,8 +174,15 @@ public sealed class PooledValueTaskSource<T> : IValueTaskSource<T>
             _state = StateCompleting;
         }
 
-        _core.SetException(exception);
-        FinishCompletion();
+        try
+        {
+            _core.SetException(exception);
+        }
+        finally
+        {
+            FinishCompletion();
+        }
+
         return true;
     }
 
@@ -201,7 +215,26 @@ public sealed class PooledValueTaskSource<T> : IValueTaskSource<T>
     /// </returns>
     public bool TrySetCanceled(short token, CancellationToken cancellationToken = default)
     {
-        return TrySetException(token, new OperationCanceledException(cancellationToken));
+        lock (_gate)
+        {
+            if (_state != StateRented || _leaseToken != token)
+            {
+                return false;
+            }
+
+            _state = StateCompleting;
+        }
+
+        try
+        {
+            _core.SetException(new OperationCanceledException(cancellationToken));
+        }
+        finally
+        {
+            FinishCompletion();
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -233,19 +266,55 @@ public sealed class PooledValueTaskSource<T> : IValueTaskSource<T>
 
     T IValueTaskSource<T>.GetResult(short token)
     {
+        bool shouldReturn = false;
         try
         {
-            return _core.GetResult(token);
+            lock (_gate)
+            {
+                if (_state is StatePooled or StateRented
+                    || _leaseToken != token
+                    || _consumed
+                    || _core.GetStatus(token) == ValueTaskSourceStatus.Pending)
+                {
+                    throw new InvalidOperationException("Cannot read result from PooledValueTaskSource: token is invalid, operation is pending, or result was already consumed.");
+                }
+
+                _consumed = true;
+                try
+                {
+                    return _core.GetResult(token);
+                }
+                finally
+                {
+                    if (_state == StateCompleted)
+                    {
+                        _core.Reset();
+                        _state = StatePooled;
+                        shouldReturn = true;
+                    }
+                }
+            }
         }
         finally
         {
-            CompleteConsumption(token);
+            if (shouldReturn)
+            {
+                _pool?.Return(this);
+            }
         }
     }
 
     ValueTaskSourceStatus IValueTaskSource<T>.GetStatus(short token)
     {
-        return _core.GetStatus(token);
+        lock (_gate)
+        {
+            if (_state == StatePooled || _leaseToken != token || _consumed)
+            {
+                throw new InvalidOperationException("Cannot query status on PooledValueTaskSource: token is invalid or result was already consumed.");
+            }
+
+            return _core.GetStatus(token);
+        }
     }
 
     void IValueTaskSource<T>.OnCompleted(
@@ -254,6 +323,14 @@ public sealed class PooledValueTaskSource<T> : IValueTaskSource<T>
         short token,
         ValueTaskSourceOnCompletedFlags flags)
     {
+        lock (_gate)
+        {
+            if (_state == StatePooled || _leaseToken != token || _consumed)
+            {
+                throw new InvalidOperationException("Cannot attach continuation to PooledValueTaskSource: token is invalid or result was already consumed.");
+            }
+        }
+
         _core.OnCompleted(continuation, state, token, flags);
     }
 
@@ -271,31 +348,6 @@ public sealed class PooledValueTaskSource<T> : IValueTaskSource<T>
             else
             {
                 _state = StateCompleted;
-            }
-        }
-
-        if (shouldReturn)
-        {
-            _pool?.Return(this);
-        }
-    }
-
-    private void CompleteConsumption(short token)
-    {
-        bool shouldReturn = false;
-        lock (_gate)
-        {
-            if (_leaseToken != token || _consumed || _state is StatePooled or StateRented)
-            {
-                return;
-            }
-
-            _consumed = true;
-            if (_state == StateCompleted)
-            {
-                _core.Reset();
-                _state = StatePooled;
-                shouldReturn = true;
             }
         }
 

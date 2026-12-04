@@ -28,6 +28,7 @@ public sealed class ConcurrentClockCache<TKey, TValue>
 {
     private readonly ClockCacheShard<TKey, TValue>[] _shards;
     private readonly int _shardMask;
+    private readonly int _shardShift;
     private readonly int _capacity;
     private readonly IEqualityComparer<TKey> _comparer;
 
@@ -53,6 +54,7 @@ public sealed class ConcurrentClockCache<TKey, TValue>
         _capacity = capacity;
         _shards = new ClockCacheShard<TKey, TValue>[resolvedShards];
         _shardMask = resolvedShards - 1;
+        _shardShift = resolvedShards > 1 ? 32 - BitOperations.Log2(checked((uint)resolvedShards)) : 0;
 
         int baseCap = capacity / resolvedShards;
         int remainder = capacity % resolvedShards;
@@ -92,6 +94,7 @@ public sealed class ConcurrentClockCache<TKey, TValue>
     /// <returns><see langword="true"/> if found; otherwise <see langword="false"/>.</returns>
     public bool TryGet(TKey key, [MaybeNullWhen(false)] out TValue value)
     {
+        ArgumentNullException.ThrowIfNull(key);
         int mixed = MixHash(_comparer.GetHashCode(key));
         return GetShard(mixed).TryGet(key, mixed, out value);
     }
@@ -104,6 +107,7 @@ public sealed class ConcurrentClockCache<TKey, TValue>
     /// <returns><see langword="true"/> if found; otherwise <see langword="false"/>.</returns>
     public bool TryPeek(TKey key, [MaybeNullWhen(false)] out TValue value)
     {
+        ArgumentNullException.ThrowIfNull(key);
         int mixed = MixHash(_comparer.GetHashCode(key));
         return GetShard(mixed).TryPeek(key, mixed, out value);
     }
@@ -147,6 +151,7 @@ public sealed class ConcurrentClockCache<TKey, TValue>
         [MaybeNullWhen(false)] out TKey evictedKey,
         [MaybeNullWhen(false)] out TValue evictedValue)
     {
+        ArgumentNullException.ThrowIfNull(key);
         int mixed = MixHash(_comparer.GetHashCode(key));
         return GetShard(mixed).Set(key, value, mixed, out evictedKey, out evictedValue);
     }
@@ -159,6 +164,7 @@ public sealed class ConcurrentClockCache<TKey, TValue>
     /// <returns><see langword="true"/> if removed; otherwise <see langword="false"/>.</returns>
     public bool TryRemove(TKey key, [MaybeNullWhen(false)] out TValue value)
     {
+        ArgumentNullException.ThrowIfNull(key);
         int mixed = MixHash(_comparer.GetHashCode(key));
         return GetShard(mixed).TryRemove(key, mixed, out value);
     }
@@ -174,7 +180,7 @@ public sealed class ConcurrentClockCache<TKey, TValue>
 
     private ClockCacheShard<TKey, TValue> GetShard(int mixedHash)
     {
-        int shardIdx = (mixedHash >>> 16) & _shardMask;
+        int shardIdx = (mixedHash >>> _shardShift) & _shardMask;
         return _shards[shardIdx];
     }
 

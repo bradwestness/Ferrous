@@ -280,13 +280,16 @@ public sealed class SpscRingBuffer<T>
     }
 }
 
-[StructLayout(LayoutKind.Explicit, Size = 128)]
+// 128-byte leading and trailing padding guarantees Index & CachedPeer occupy their own
+// cache line on both 64-byte (x86_64) and 128-byte (ARM64) CPUs with zero false sharing
+// against neighboring SpscRingBuffer header fields or the peer cursor.
+[StructLayout(LayoutKind.Explicit, Size = 272)]
 internal struct SpscPaddedCursor
 {
-    [FieldOffset(0)]
+    [FieldOffset(128)]
     public long Index;
 
-    [FieldOffset(8)]
+    [FieldOffset(136)]
     public long CachedPeer;
 }
 

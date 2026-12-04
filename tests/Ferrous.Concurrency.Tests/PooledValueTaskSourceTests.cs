@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Threading.Tasks.Sources;
 using Ferrous.Concurrency;
 using Ferrous.Testing;
 using Xunit;
@@ -215,5 +216,72 @@ public sealed class PooledValueTaskSourceTests
             iterations: 1000,
             maxBytesPerOp: 0.0,
             warmupIterations: 4);
+    }
+
+    [Fact]
+    public void ThrowingSyncContinuation_DoesNotWedgeSource_AndBlocksDoubleAwaitDuringCompleting()
+    {
+        var pool = new ValueTaskSourcePool<int>(maxCapacity: 4);
+        PooledValueTaskSource<int> source = pool.Rent(runContinuationsAsynchronously: false);
+        short token = source.Token;
+
+        bool doubleGetThrew = false;
+        ((IValueTaskSource<int>)source).OnCompleted(
+            _ =>
+            {
+                Assert.Equal(99, ((IValueTaskSource<int>)source).GetResult(token));
+                try
+                {
+                    _ = ((IValueTaskSource<int>)source).GetResult(token);
+                }
+                catch (InvalidOperationException)
+                {
+                    doubleGetThrew = true;
+                }
+
+                throw new InvalidOperationException("Boom in sync continuation");
+            },
+            state: null,
+            token,
+            ValueTaskSourceOnCompletedFlags.None);
+
+        Assert.Throws<InvalidOperationException>(() => source.SetResult(token, 99));
+        Assert.True(doubleGetThrew);
+        // Source MUST have returned to the pool despite the throwing continuation!
+        Assert.Equal(1, pool.PooledCount);
+
+        // Same for non-generic PooledValueTaskSource
+        var voidPool = new ValueTaskSourcePool(maxCapacity: 4);
+        PooledValueTaskSource voidSource = voidPool.Rent(runContinuationsAsynchronously: false);
+        short vToken = voidSource.Token;
+
+        ((IValueTaskSource)voidSource).OnCompleted(
+            _ =>
+            {
+                ((IValueTaskSource)voidSource).GetResult(vToken);
+                throw new InvalidOperationException("Boom in void continuation");
+            },
+            state: null,
+            vToken,
+            ValueTaskSourceOnCompletedFlags.None);
+
+        Assert.Throws<InvalidOperationException>(() => voidSource.SetResult(vToken));
+        Assert.Equal(1, voidPool.PooledCount);
+    }
+
+    [Fact]
+    public async Task PrematureGetResultWhilePending_DoesNotCorruptSubsequentAwait()
+    {
+        var pool = new ValueTaskSourcePool<int>(maxCapacity: 4);
+        PooledValueTaskSource<int> source = pool.Rent();
+        short token = source.Token;
+        ValueTask<int> vt = source.AsValueTask();
+
+        // Premature GetResult while still pending must throw without marking _consumed = true
+        Assert.Throws<InvalidOperationException>(() => _ = ((IValueTaskSource<int>)source).GetResult(token));
+
+        source.SetResult(token, 123);
+        Assert.Equal(123, await vt);
+        Assert.Equal(1, pool.PooledCount);
     }
 }

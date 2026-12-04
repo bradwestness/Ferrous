@@ -157,4 +157,16 @@ public sealed class ConcurrentClockCacheTests
         Assert.Equal(0, Volatile.Read(ref wrongKeyCount));
         Assert.InRange(cache.Count, 0, cache.Capacity);
     }
+
+    [Fact]
+    public void NullKeysThrow_AndShardCapacityUpperBoundIsEnforced()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ConcurrentClockCache<int, int>(capacity: (1 << 29) + 1, shardCount: 1));
+
+        var strCache = new ConcurrentClockCache<string, int>(capacity: 8, shardCount: 2);
+        Assert.Throws<ArgumentNullException>(() => strCache.Set(null!, 1));
+        Assert.Throws<ArgumentNullException>(() => _ = strCache.TryGet(null!, out _));
+        Assert.Throws<ArgumentNullException>(() => _ = strCache.TryPeek(null!, out _));
+        Assert.Throws<ArgumentNullException>(() => _ = strCache.TryRemove(null!, out _));
+    }
 }

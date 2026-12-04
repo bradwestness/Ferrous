@@ -1,3 +1,5 @@
+using System.Runtime.ExceptionServices;
+
 namespace Ferrous.Concurrency;
 
 /// <summary>
@@ -97,20 +99,25 @@ public sealed class WatchSender<T> : IDisposable
 /// reads the latest snapshot without queueing stale updates, and awaits future changes with zero
 /// steady-state heap allocations.
 /// </summary>
+/// <remarks>
+/// Each <see cref="WatchReceiver{T}"/> instance is designed for a single consumer loop; call
+/// <see cref="Clone"/> (or <see cref="WatchSender{T}.Subscribe"/>) to create an independent receiver
+/// for each concurrent reader.
+/// </remarks>
 /// <typeparam name="T">The broadcast value type.</typeparam>
 public sealed class WatchReceiver<T>
 {
     private readonly WatchState<T> _state;
-    private ulong _seenVersion;
+    internal ulong SeenVersionLocked;
 
     internal WatchReceiver(WatchState<T> state, ulong initialSeenVersion)
     {
         _state = state;
-        _seenVersion = initialSeenVersion;
+        SeenVersionLocked = initialSeenVersion;
     }
 
     /// <summary>Gets a value indicating whether a newer value has been published since this receiver last observed it.</summary>
-    public bool HasChanged => _state.ReadVersion() != Volatile.Read(ref _seenVersion);
+    public bool HasChanged => _state.HasChanged(this);
 
     /// <summary>Gets a value indicating whether the owning <see cref="WatchSender{T}"/> has been disposed.</summary>
     public bool IsClosed => _state.IsClosed;
@@ -130,28 +137,29 @@ public sealed class WatchReceiver<T>
     /// <returns>The latest published value.</returns>
     public T BorrowAndUpdate()
     {
-        (T value, ulong version) = _state.ReadCurrentWithVersion();
-        Volatile.Write(ref _seenVersion, version);
-        return value;
+        return _state.BorrowAndUpdate(this);
     }
 
-    /// <summary>Marks the current value as unseen so the next <see cref="WaitForChangeAsync"/> returns <see langword="true"/> immediately.</summary>
+    /// <summary>
+    /// Marks the current value as unseen so the next <see cref="WaitForChangeAsync"/> returns
+    /// <see langword="true"/> immediately (and immediately wakes any waiter currently pending on this receiver).
+    /// </summary>
     public void MarkChanged()
     {
-        Volatile.Write(ref _seenVersion, ulong.MaxValue);
+        _state.MarkChanged(this);
     }
 
     /// <summary>Marks the current version as already seen without reading the value.</summary>
     public void MarkUnchanged()
     {
-        Volatile.Write(ref _seenVersion, _state.ReadVersion());
+        _state.MarkUnchanged(this);
     }
 
     /// <summary>Creates an independent clone of this receiver starting from the same seen version.</summary>
     /// <returns>A cloned <see cref="WatchReceiver{T}"/>.</returns>
     public WatchReceiver<T> Clone()
     {
-        return new WatchReceiver<T>(_state, Volatile.Read(ref _seenVersion));
+        return _state.CloneReceiver(this);
     }
 
     /// <summary>
@@ -159,22 +167,20 @@ public sealed class WatchReceiver<T>
     /// version (returning <see langword="true"/> and marking the new version seen), or until the sender
     /// is disposed (returning <see langword="false"/>).
     /// </summary>
+    /// <remarks>
+    /// In consumer loops, call <see cref="BorrowAndUpdate"/> after <see cref="WaitForChangeAsync"/> returns
+    /// <see langword="true"/> so any additional publish that arrived before resumption is coalesced cleanly
+    /// instead of causing a redundant iteration.
+    /// </remarks>
     /// <param name="cancellationToken">A token to observe while waiting for the next change.</param>
     /// <returns>
     /// A <see cref="ValueTask{TResult}"/> producing <see langword="true"/> if a new value is ready to
-    /// read via <see cref="Borrow"/>, or <see langword="false"/> if the sender was closed with no unread updates.
+    /// read via <see cref="BorrowAndUpdate"/>, or <see langword="false"/> if the sender was closed with no unread updates.
     /// </returns>
     [MustUse("Await WaitForChangeAsync and check the bool result (false indicates the sender closed).")]
     public ValueTask<bool> WaitForChangeAsync(CancellationToken cancellationToken = default)
     {
         return _state.WaitForChangeAsync(this, cancellationToken);
-    }
-
-    internal ulong SeenVersion => Volatile.Read(ref _seenVersion);
-
-    internal void SetSeenVersion(ulong version)
-    {
-        Volatile.Write(ref _seenVersion, version);
     }
 }
 
@@ -189,6 +195,7 @@ internal sealed class WatchState<T>
     private T _value;
     private ulong _version;
     private bool _closed;
+    private bool _inModify;
     private WaiterNode? _head;
     private WaiterNode? _tail;
 
@@ -225,11 +232,66 @@ internal sealed class WatchState<T>
         }
     }
 
-    public (T Value, ulong Version) ReadCurrentWithVersion()
+    public bool HasChanged(WatchReceiver<T> receiver)
     {
         lock (_gate)
         {
-            return (_value, _version);
+            return _version != receiver.SeenVersionLocked;
+        }
+    }
+
+    public T BorrowAndUpdate(WatchReceiver<T> receiver)
+    {
+        lock (_gate)
+        {
+            receiver.SeenVersionLocked = _version;
+            return _value;
+        }
+    }
+
+    public void MarkUnchanged(WatchReceiver<T> receiver)
+    {
+        lock (_gate)
+        {
+            receiver.SeenVersionLocked = _version;
+        }
+    }
+
+    public WatchReceiver<T> CloneReceiver(WatchReceiver<T> receiver)
+    {
+        lock (_gate)
+        {
+            return new WatchReceiver<T>(this, receiver.SeenVersionLocked);
+        }
+    }
+
+    public void MarkChanged(WatchReceiver<T> receiver)
+    {
+        WaiterNode? detachedHead = null;
+        lock (_gate)
+        {
+            WaiterNode? curr = _head;
+            while (curr is not null)
+            {
+                WaiterNode? next = curr.Next;
+                if (ReferenceEquals(curr.Receiver, receiver) && !curr.Done)
+                {
+                    RemoveLocked(curr);
+                    curr.Done = true;
+                    curr.Receiver = null;
+                    curr.Next = detachedHead;
+                    detachedHead = curr;
+                }
+
+                curr = next;
+            }
+
+            receiver.SeenVersionLocked = detachedHead is not null ? _version : ulong.MaxValue;
+        }
+
+        if (detachedHead is not null)
+        {
+            WakeBatch(detachedHead, result: true);
         }
     }
 
@@ -238,6 +300,11 @@ internal sealed class WatchState<T>
         WaiterNode? batchHead;
         lock (_gate)
         {
+            if (_inModify)
+            {
+                throw new InvalidOperationException("Cannot re-entrantly modify or close a WatchChannel from inside a SendModify updater.");
+            }
+
             ObjectDisposedException.ThrowIf(_closed, typeof(WatchSender<T>));
             _value = value;
             _version = checked(_version + 1);
@@ -253,8 +320,22 @@ internal sealed class WatchState<T>
         T nextValue;
         lock (_gate)
         {
+            if (_inModify)
+            {
+                throw new InvalidOperationException("Cannot re-entrantly modify or close a WatchChannel from inside a SendModify updater.");
+            }
+
             ObjectDisposedException.ThrowIf(_closed, typeof(WatchSender<T>));
-            nextValue = updater(_value);
+            _inModify = true;
+            try
+            {
+                nextValue = updater(_value);
+            }
+            finally
+            {
+                _inModify = false;
+            }
+
             _value = nextValue;
             _version = checked(_version + 1);
             batchHead = DetachAllWaitersLocked(advanceSeenVersion: true);
@@ -269,6 +350,11 @@ internal sealed class WatchState<T>
         WaiterNode? batchHead;
         lock (_gate)
         {
+            if (_inModify)
+            {
+                throw new InvalidOperationException("Cannot re-entrantly modify or close a WatchChannel from inside a SendModify updater.");
+            }
+
             if (_closed)
             {
                 return;
@@ -295,9 +381,9 @@ internal sealed class WatchState<T>
 
         lock (_gate)
         {
-            if (_version != receiver.SeenVersion)
+            if (_version != receiver.SeenVersionLocked)
             {
-                receiver.SetSeenVersion(_version);
+                receiver.SeenVersionLocked = _version;
                 return ValueTask.FromResult(true);
             }
 
@@ -309,9 +395,11 @@ internal sealed class WatchState<T>
             source = _sourcePool.Rent(runContinuationsAsynchronously: true);
             token = source.Token;
             node = RentNodeLocked(canBeCanceled);
+            node.Owner = this;
             node.Receiver = receiver;
             node.Source = source;
             node.Token = token;
+            node.CancellationToken = cancellationToken;
             node.CanRecycle = !canBeCanceled;
             node.Done = false;
             EnqueueLocked(node);
@@ -319,15 +407,15 @@ internal sealed class WatchState<T>
 
         if (canBeCanceled)
         {
-            CancellationTokenRegistration reg = cancellationToken.Register(
+            CancellationTokenRegistration reg = cancellationToken.UnsafeRegister(
                 static state =>
                 {
-                    if (state is ValueTuple<WatchState<T>, WaiterNode, CancellationToken> tuple)
+                    if (state is WaiterNode waiterNode)
                     {
-                        tuple.Item1.CancelWaiter(tuple.Item2, tuple.Item3);
+                        waiterNode.Owner?.CancelWaiter(waiterNode, waiterNode.CancellationToken);
                     }
                 },
-                (this, node, cancellationToken));
+                node);
 
             bool alreadyDone;
             lock (_gate)
@@ -341,7 +429,7 @@ internal sealed class WatchState<T>
 
             if (alreadyDone)
             {
-                reg.Dispose();
+                _ = reg.Unregister();
             }
         }
 
@@ -366,6 +454,7 @@ internal sealed class WatchState<T>
             token = node.Token;
             node.Source = null;
             node.Receiver = null;
+            node.Owner = null;
         }
 
         if (source is not null)
@@ -385,7 +474,7 @@ internal sealed class WatchState<T>
                 node.Done = true;
                 if (advanceSeenVersion && node.Receiver is { } rx)
                 {
-                    rx.SetSeenVersion(_version);
+                    rx.SeenVersionLocked = _version;
                 }
 
                 node.Receiver = null;
@@ -399,6 +488,7 @@ internal sealed class WatchState<T>
 
     private void WakeBatch(WaiterNode? batchHead, bool result)
     {
+        List<Exception>? exceptions = null;
         WaiterNode? current = batchHead;
         while (current is not null)
         {
@@ -407,11 +497,13 @@ internal sealed class WatchState<T>
 
             CancellationTokenRegistration reg = current.Registration;
             current.Registration = default;
-            reg.Dispose();
+            _ = reg.Unregister();
 
             PooledValueTaskSource<bool>? source = current.Source;
             short token = current.Token;
             current.Source = null;
+            current.Owner = null;
+            current.CancellationToken = default;
 
             if (current.CanRecycle)
             {
@@ -420,10 +512,28 @@ internal sealed class WatchState<T>
 
             if (source is not null)
             {
-                _ = source.TrySetResult(token, result);
+                try
+                {
+                    _ = source.TrySetResult(token, result);
+                }
+                catch (Exception ex)
+                {
+                    exceptions ??= [];
+                    exceptions.Add(ex);
+                }
             }
 
             current = next;
+        }
+
+        if (exceptions is not null)
+        {
+            if (exceptions.Count == 1)
+            {
+                ExceptionDispatchInfo.Capture(exceptions[0]).Throw();
+            }
+
+            throw new AggregateException(exceptions);
         }
     }
 
@@ -497,9 +607,11 @@ internal sealed class WatchState<T>
 
     private sealed class WaiterNode
     {
+        public WatchState<T>? Owner;
         public WatchReceiver<T>? Receiver;
         public PooledValueTaskSource<bool>? Source;
         public short Token;
+        public CancellationToken CancellationToken;
         public CancellationTokenRegistration Registration;
         public WaiterNode? Prev;
         public WaiterNode? Next;

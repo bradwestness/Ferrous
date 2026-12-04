@@ -15,12 +15,13 @@ internal sealed class ClockCacheShard<TKey, TValue>
     private readonly int _mask;
     private readonly int _maxCount;
     private readonly IEqualityComparer<TKey> _comparer;
-    private int _seq;
+    private long _seq;
     private int _count;
     private int _clockHand;
 
     public ClockCacheShard(int maxCount, IEqualityComparer<TKey> comparer)
     {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(maxCount, 1 << 29);
         _maxCount = maxCount;
         _comparer = comparer;
         int tableSize = ComputeTableSize(maxCount);
@@ -36,9 +37,10 @@ internal sealed class ClockCacheShard<TKey, TValue>
     {
         for (int attempt = 0; attempt < MaxLockFreeRetries; attempt++)
         {
-            int seq1 = Volatile.Read(ref _seq);
+            long seq1 = Volatile.Read(ref _seq);
             if ((seq1 & 1) != 0)
             {
+                Thread.SpinWait(1 << attempt);
                 continue;
             }
 
@@ -61,9 +63,10 @@ internal sealed class ClockCacheShard<TKey, TValue>
     {
         for (int attempt = 0; attempt < MaxLockFreeRetries; attempt++)
         {
-            int seq1 = Volatile.Read(ref _seq);
+            long seq1 = Volatile.Read(ref _seq);
             if ((seq1 & 1) != 0)
             {
+                Thread.SpinWait(1 << attempt);
                 continue;
             }
 
@@ -95,9 +98,15 @@ internal sealed class ClockCacheShard<TKey, TValue>
             if (existing >= 0)
             {
                 BeginWriteLocked();
-                _slots[existing].Value = value;
-                _slots[existing].Referenced = 1;
-                EndWriteLocked();
+                try
+                {
+                    _slots[existing].Value = value;
+                    _slots[existing].Referenced = 1;
+                }
+                finally
+                {
+                    EndWriteLocked();
+                }
 
                 evictedKey = default;
                 evictedValue = default;
@@ -109,17 +118,24 @@ internal sealed class ClockCacheShard<TKey, TValue>
             evictedValue = default;
 
             BeginWriteLocked();
-            if (_count == _maxCount)
+            try
             {
-                int victim = SelectClockVictimLocked();
-                evicted = true;
-                evictedKey = _slots[victim].Key;
-                evictedValue = _slots[victim].Value;
-                RemoveAtLocked(victim);
+                if (_count == _maxCount)
+                {
+                    int victim = SelectClockVictimLocked();
+                    evicted = true;
+                    evictedKey = _slots[victim].Key;
+                    evictedValue = _slots[victim].Value;
+                    RemoveAtLocked(victim);
+                }
+
+                InsertNewLocked(key, value, mixedHash);
+            }
+            finally
+            {
+                EndWriteLocked();
             }
 
-            InsertNewLocked(key, value, mixedHash);
-            EndWriteLocked();
             return evicted;
         }
     }
@@ -137,8 +153,15 @@ internal sealed class ClockCacheShard<TKey, TValue>
 
             value = _slots[idx].Value;
             BeginWriteLocked();
-            RemoveAtLocked(idx);
-            EndWriteLocked();
+            try
+            {
+                RemoveAtLocked(idx);
+            }
+            finally
+            {
+                EndWriteLocked();
+            }
+
             return true;
         }
     }
@@ -153,17 +176,23 @@ internal sealed class ClockCacheShard<TKey, TValue>
             }
 
             BeginWriteLocked();
-            Array.Clear(_slots, 0, _slots.Length);
-            _count = 0;
-            _clockHand = 0;
-            EndWriteLocked();
+            try
+            {
+                Array.Clear(_slots, 0, _slots.Length);
+                _count = 0;
+                _clockHand = 0;
+            }
+            finally
+            {
+                EndWriteLocked();
+            }
         }
     }
 
     private bool TryProbeLockFree(
         TKey key,
         int mixedHash,
-        int seq1,
+        long seq1,
         bool markReferenced,
         [MaybeNullWhen(false)] out TValue value,
         out bool seqChanged)
@@ -196,7 +225,7 @@ internal sealed class ClockCacheShard<TKey, TValue>
 
                 if (_comparer.Equals(candidateKey, key))
                 {
-                    if (markReferenced && Volatile.Read(ref slot.Referenced) == 0)
+                    if (markReferenced && Volatile.Read(ref slot.Referenced) == 0 && Volatile.Read(ref _seq) == seq1)
                     {
                         Volatile.Write(ref slot.Referenced, 1);
                     }
@@ -320,14 +349,14 @@ internal sealed class ClockCacheShard<TKey, TValue>
 
     private void BeginWriteLocked()
     {
-        Volatile.Write(ref _seq, _seq + 1);
+        Volatile.Write(ref _seq, unchecked(_seq + 1));
         Interlocked.MemoryBarrier();
     }
 
     private void EndWriteLocked()
     {
         Interlocked.MemoryBarrier();
-        Volatile.Write(ref _seq, _seq + 1);
+        Volatile.Write(ref _seq, unchecked(_seq + 1));
     }
 
     private static int ComputeTableSize(int maxCount)

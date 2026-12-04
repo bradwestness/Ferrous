@@ -124,4 +124,35 @@ public sealed class WatchChannelTests
                 warmupIterations: 4);
         }
     }
+
+    [Fact]
+    public async Task SendModify_RejectsReentrantMutations_AndMarkChangedWakesPendingWaiter()
+    {
+        (WatchSender<int> tx, WatchReceiver<int> rx) = WatchChannel.Create(1);
+        using (tx)
+        {
+            Assert.Throws<InvalidOperationException>(() => tx.SendModify(v =>
+            {
+                tx.Send(v + 1);
+                return v + 2;
+            }));
+
+            Assert.Throws<InvalidOperationException>(() => tx.SendModify(v =>
+            {
+                tx.Dispose();
+                return v + 1;
+            }));
+
+            // Channel remains healthy after rejected re-entrancy
+            Assert.False(tx.IsClosed);
+            Assert.Equal(1, rx.Borrow());
+
+            // MarkChanged() while WaitForChangeAsync() is pending must wake the waiter immediately with true
+            ValueTask<bool> pending = rx.WaitForChangeAsync();
+            Assert.False(pending.IsCompleted);
+            rx.MarkChanged();
+            Assert.True(await pending);
+            Assert.False(rx.HasChanged);
+        }
+    }
 }
