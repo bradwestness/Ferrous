@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.4.3] - 2026-12-03
+
 ### Fixed
 - `Ferrous.Pedantic` (`FE0408` / `AsyncPedanticChecker`): Exempted awaited `Task.WhenAny(...)` (including `.ConfigureAwait(...)`) whose awaited result is the winning `Task`, while continuing to flag unwrapped `Task.Factory.StartNew(async () => ...)` and bare unawaited task-returning calls (surfaced via FusionCache `RunUtils.cs`).
 - `Ferrous.Pedantic` (`FE0439` / `ArrayPoolSafetyAnalyzer`): Exempted 0-argument `ArrayPool` `.AsSpan()` calls used solely as arguments to `MemoryMarshal.GetReference(...)` (directly or through a local variable), while continuing to flag unsliced spans exposed via `.Length` or other consumers (surfaced via FusionCache `ArrayPoolBufferWriter.cs`).

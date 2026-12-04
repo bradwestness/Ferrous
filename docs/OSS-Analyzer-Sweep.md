@@ -143,5 +143,5 @@ Every false positive discovered during the 16-repo sweep was fixed and locked do
 | `FE0502` | Lock released in `try/finally` (`ControlFlowBranch.FinallyRegions`) before subsequent `await` | Azure Cosmos DB .NET SDK | `v3.4.0` |
 | `FE0204` | Field-backed collection mutated on a different receiver instance (`this._x` vs `cloned._x`) | Azure Cosmos DB .NET SDK | `v3.4.0` |
 | `FE0434` | `SemaphoreSlim` without `AvailableWaitHandle` + `Dispose()` helper-method delegation | Azure Cosmos DB .NET SDK | `v3.4.0` |
-| `FE0408` | Awaited `Task.WhenAny(...)` / `Task.WhenAny(...).ConfigureAwait(...)` winning-task discard | FusionCache | `Unreleased` |
-| `FE0439` | 0-arg `ArrayPool` `.AsSpan()` consumed exclusively by `MemoryMarshal.GetReference(...)` | FusionCache | `Unreleased` |
+| `FE0408` | Awaited `Task.WhenAny(...)` / `Task.WhenAny(...).ConfigureAwait(...)` winning-task discard | FusionCache | `v3.4.3` |
+| `FE0439` | 0-arg `ArrayPool` `.AsSpan()` consumed exclusively by `MemoryMarshal.GetReference(...)` | FusionCache | `v3.4.3` |
