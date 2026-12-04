@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Xunit;
 
 namespace Ferrous.Concurrency.Tests;
@@ -130,14 +131,121 @@ public sealed class ConcurrencyPrimitivesTests
         (ChannelSender<string> utx, ChannelReceiver<string> urx) = TypedChannel.CreateUnbounded<string>();
         await utx.SendAsync("a");
         await utx.SendAsync("b");
-        utx.Complete();
+        Assert.True(utx.TryComplete());
+        Assert.False(utx.TryComplete());
 
         var items = new List<string>();
-        await foreach (string s in urx.ReceiveAllAsync())
+        await foreach (string s in urx.ReceiveAllAsync().ConfigureAwait(false))
         {
             items.Add(s);
         }
 
         Assert.Equal(["a", "b"], items);
+    }
+
+    [Fact]
+    [SuppressMessage("Ferrous.Ownership", FerrousDiagnostics.GuardStructCopied, Justification = "Intentionally verifying stale copied guard Value rejection.")]
+    public async Task Locks_RejectRecursionAndStaleCopiedGuardValueAccess_AndRwLockDisposeRetriesSafely()
+    {
+        // Mutex<T>: reject recursion & stale copied guard Value
+        var mutex = new Mutex<int>(1);
+        using (MutexGuard<int> outer = mutex.Lock())
+        {
+            Assert.Throws<LockRecursionException>(() =>
+            {
+                using MutexGuard<int> _ = mutex.Lock();
+            });
+            Assert.False(mutex.TryLock(out _));
+        }
+
+        MutexGuard<int> mg = mutex.Lock();
+        MutexGuard<int> mgCopy = mg;
+        mg.Dispose();
+        using (MutexGuard<int> mg2 = mutex.Lock())
+        {
+            mg2.Value = 5;
+            bool staleThrew = false;
+            try
+            {
+                _ = mgCopy.Value;
+            }
+            catch (ObjectDisposedException)
+            {
+                staleThrew = true;
+            }
+
+            Assert.True(staleThrew);
+        }
+
+        // RwLock<T>: TryRead/TryWrite return false on recursion, Dispose retry after SynchronizationLockException, stale copy Value rejected
+        var rw = new RwLock<int>(10);
+        ReadGuard<int> rg = rw.Read();
+        ReadGuard<int> rgCopy = rg;
+        Assert.False(rw.TryRead(out _));
+        Assert.False(rw.TryWrite(out _));
+        Assert.Throws<SynchronizationLockException>(() => rw.Dispose());
+        rg.Dispose();
+
+        using (WriteGuard<int> wg = rw.Write())
+        {
+            Assert.False(rw.TryRead(out _));
+            Assert.False(rw.TryWrite(out _));
+            bool staleReadThrew = false;
+            try
+            {
+                _ = rgCopy.Value;
+            }
+            catch (ObjectDisposedException)
+            {
+                staleReadThrew = true;
+            }
+
+            Assert.True(staleReadThrew);
+        }
+
+        // Retry Dispose after all guards released must succeed cleanly (no leaked ReaderWriterLockSlim)
+        rw.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => _ = rw.Read());
+
+        // AsyncMutex<T> & AsyncRwLock<T> stale copied guard Value throws ObjectDisposedException
+        using var asyncMutex = new AsyncMutex<int>(1);
+        AsyncMutexGuard<int> amg = await asyncMutex.LockAsync();
+        AsyncMutexGuard<int> amgCopy = amg;
+        amg.Dispose();
+        using (AsyncMutexGuard<int> amg2 = await asyncMutex.LockAsync())
+        {
+            amg2.Value = 2;
+            Assert.Throws<ObjectDisposedException>(() => _ = amgCopy.Value);
+        }
+
+        using var asyncRw = new AsyncRwLock<int>(1);
+        AsyncWriteGuard<int> awg = await asyncRw.WriteAsync();
+        AsyncWriteGuard<int> awgCopy = awg;
+        awg.Dispose();
+        using (AsyncWriteGuard<int> awg2 = await asyncRw.WriteAsync())
+        {
+            awg2.Value = 2;
+            Assert.Throws<ObjectDisposedException>(() => _ = awgCopy.Value);
+        }
+    }
+
+    [Fact]
+    public void OnceLock_AndLazyLock_RejectReentrantInitialization()
+    {
+        var once = new OnceLock<int>();
+        Assert.Throws<InvalidOperationException>(() =>
+            once.GetOrInit(() =>
+            {
+                _ = once.TrySet(1);
+                return 2;
+            }));
+        Assert.False(once.IsInitialized);
+
+        // Cell remains usable after rejected re-entrant attempt
+        Assert.Equal(42, once.GetOrInit(static () => 42));
+
+        LazyLock<int>? lazy = null;
+        lazy = new LazyLock<int>(() => lazy!.Value + 1);
+        Assert.Throws<InvalidOperationException>(() => _ = lazy.Value);
     }
 }

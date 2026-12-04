@@ -41,7 +41,7 @@ public sealed class RwLock<T> : IDisposable
     public bool TryRead(out ReadGuard<T> guard)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-        if (_rw.TryEnterReadLock(0))
+        if (!_rw.IsReadLockHeld && !_rw.IsWriteLockHeld && _rw.TryEnterReadLock(0))
         {
             guard = new ReadGuard<T>(this, TrackReadAcquire());
             return true;
@@ -68,7 +68,7 @@ public sealed class RwLock<T> : IDisposable
     public bool TryWrite(out WriteGuard<T> guard)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-        if (_rw.TryEnterWriteLock(0))
+        if (!_rw.IsReadLockHeld && !_rw.IsWriteLockHeld && _rw.TryEnterWriteLock(0))
         {
             ulong token = Interlocked.Increment(ref _nextToken);
             Volatile.Write(ref _writeToken, token);
@@ -85,12 +85,31 @@ public sealed class RwLock<T> : IDisposable
     {
         if (Interlocked.Exchange(ref _disposed, 1) == 0)
         {
-            _rw.Dispose();
+            try
+            {
+                _rw.Dispose();
+            }
+            catch (SynchronizationLockException)
+            {
+                Volatile.Write(ref _disposed, 0);
+                throw;
+            }
         }
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal ref T GetValueRef() => ref _value;
+    internal ref readonly T GetReadValueRef(ulong token)
+    {
+        ObjectDisposedException.ThrowIf(!_rw.IsReadLockHeld || !IsReadTokenActive(token), typeof(ReadGuard<T>));
+        return ref _value;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal ref T GetWriteValueRef(ulong token)
+    {
+        ObjectDisposedException.ThrowIf(!_rw.IsWriteLockHeld || Volatile.Read(ref _writeToken) != token, typeof(WriteGuard<T>));
+        return ref _value;
+    }
 
     internal void ExitRead(ulong token)
     {
@@ -108,6 +127,26 @@ public sealed class RwLock<T> : IDisposable
         {
             Volatile.Write(ref _writeToken, 0);
             _rw.ExitWriteLock();
+        }
+    }
+
+    private bool IsReadTokenActive(ulong token)
+    {
+        if (token == 0)
+        {
+            return false;
+        }
+
+        if (Volatile.Read(ref _singleReaderToken) == token)
+        {
+            return true;
+        }
+
+        lock (_tokenGate)
+        {
+            return _activeReaders > 0
+                && (_singleReaderToken == token
+                    || (_activeReaderTokens is not null && _activeReaderTokens.Contains(token)));
         }
     }
 
@@ -190,8 +229,9 @@ public ref struct ReadGuard<T>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get
         {
-            ObjectDisposedException.ThrowIf(_lock is null, nameof(ReadGuard<>));
-            return ref _lock.GetValueRef();
+            RwLock<T>? rw = _lock;
+            ObjectDisposedException.ThrowIf(rw is null, typeof(ReadGuard<T>));
+            return ref rw.GetReadValueRef(_token);
         }
     }
 
@@ -230,8 +270,9 @@ public ref struct WriteGuard<T>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get
         {
-            ObjectDisposedException.ThrowIf(_lock is null, nameof(WriteGuard<>));
-            return ref _lock.GetValueRef();
+            RwLock<T>? rw = _lock;
+            ObjectDisposedException.ThrowIf(rw is null, typeof(WriteGuard<T>));
+            return ref rw.GetWriteValueRef(_token);
         }
     }
 

@@ -51,6 +51,11 @@ public sealed class ChannelSender<T>
     /// <summary>Marks the channel as complete and consumes this sender handle.</summary>
     [ConsumesSelf]
     public void Complete(Exception? error = null) => _writer.Complete(error);
+
+    /// <summary>Attempts to mark the channel as complete without throwing if already completed.</summary>
+    /// <param name="error">Optional terminal exception.</param>
+    /// <returns><see langword="true"/> if this call completed the channel; otherwise <see langword="false"/>.</returns>
+    public bool TryComplete(Exception? error = null) => _writer.TryComplete(error);
 }
 
 /// <summary>
@@ -78,7 +83,7 @@ public sealed class ChannelReceiver<T>
     /// <summary>Streams all remaining items until the sender completes the channel.</summary>
     public async IAsyncEnumerable<T> ReceiveAllAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        while (await _reader.WaitToReadAsync(cancellationToken))
+        while (await _reader.WaitToReadAsync(cancellationToken).ConfigureAwait(false))
         {
             while (true)
             {

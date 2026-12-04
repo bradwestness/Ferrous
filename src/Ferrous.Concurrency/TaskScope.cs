@@ -15,10 +15,12 @@ public sealed class TaskScope : IAsyncDisposable
 {
     private readonly CancellationTokenSource _cts;
     private readonly CancellationToken _token;
+    private readonly CancellationToken _parentToken;
     private readonly Lock _gate = new();
     private readonly List<Task> _tasks = [];
     private Exception? _firstFailure;
     private List<DisposeWaiter>? _disposeWaiters;
+    private TaskCompletionSource? _activitySignal;
     private int _spawningCount;
     private int _activeCancels;
     private bool _cancelRequested;
@@ -34,6 +36,7 @@ public sealed class TaskScope : IAsyncDisposable
     /// <param name="cancellationToken">An optional parent token whose cancellation propagates to all child tasks.</param>
     public TaskScope(CancellationToken cancellationToken = default)
     {
+        _parentToken = cancellationToken;
         _cts = cancellationToken.CanBeCanceled
             ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken)
             : new CancellationTokenSource();
@@ -64,11 +67,22 @@ public sealed class TaskScope : IAsyncDisposable
         {
             await body(scope);
         }
-        catch (OperationCanceledException oce) when (cancellationToken.IsCancellationRequested && oce.CancellationToken == scope.Token)
+        catch (OperationCanceledException oce) when (cancellationToken.IsCancellationRequested && scope.IsScopeCancellation(oce))
         {
             scope._suppressDisposeRethrow = true;
             scope.Cancel();
             cancellationToken.ThrowIfCancellationRequested();
+        }
+        catch (OperationCanceledException oce) when (!cancellationToken.IsCancellationRequested && scope.IsScopeCancellation(oce))
+        {
+            scope.Cancel();
+            if (Volatile.Read(ref scope._firstFailure) is null)
+            {
+                scope._suppressDisposeRethrow = true;
+                throw;
+            }
+
+            return;
         }
         catch
         {
@@ -93,7 +107,7 @@ public sealed class TaskScope : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(work);
         lock (_gate)
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
+            ObjectDisposedException.ThrowIf(_disposed || _disposeStarted, this);
             _awaited = false;
             _spawningCount++;
         }
@@ -106,6 +120,7 @@ public sealed class TaskScope : IAsyncDisposable
         }
         finally
         {
+            TaskCompletionSource? signal;
             lock (_gate)
             {
                 if (tracked is not null)
@@ -114,7 +129,10 @@ public sealed class TaskScope : IAsyncDisposable
                 }
 
                 _spawningCount--;
+                signal = TakeActivitySignalLocked();
             }
+
+            signal?.TrySetResult();
         }
     }
 
@@ -131,7 +149,7 @@ public sealed class TaskScope : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(work);
         lock (_gate)
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
+            ObjectDisposedException.ThrowIf(_disposed || _disposeStarted, this);
             _awaited = false;
             _spawningCount++;
         }
@@ -144,6 +162,7 @@ public sealed class TaskScope : IAsyncDisposable
         }
         finally
         {
+            TaskCompletionSource? signal;
             lock (_gate)
             {
                 if (tracked is not null)
@@ -152,7 +171,10 @@ public sealed class TaskScope : IAsyncDisposable
                 }
 
                 _spawningCount--;
+                signal = TakeActivitySignalLocked();
             }
+
+            signal?.TrySetResult();
         }
     }
 
@@ -180,10 +202,14 @@ public sealed class TaskScope : IAsyncDisposable
             }
             finally
             {
+                TaskCompletionSource? signal;
                 lock (_gate)
                 {
                     _activeCancels--;
+                    signal = TakeActivitySignalLocked();
                 }
+
+                signal?.TrySetResult();
             }
         }
     }
@@ -196,14 +222,10 @@ public sealed class TaskScope : IAsyncDisposable
     {
         lock (_gate)
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
+            ObjectDisposedException.ThrowIf(_disposed || _disposeStarted, this);
         }
 
-        await DrainAllTasksAsync();
-        lock (_gate)
-        {
-            _awaited = true;
-        }
+        await DrainAllTasksAsync(markDisposedWhenEmpty: false, markAwaitedWhenEmpty: true);
 
         Exception? failure = Volatile.Read(ref _firstFailure);
         if (failure is not null)
@@ -243,6 +265,7 @@ public sealed class TaskScope : IAsyncDisposable
     private async ValueTask DisposeCoreAsync()
     {
         Exception? thrown = null;
+        Exception? cancelException = null;
         try
         {
             bool wasAwaited;
@@ -253,12 +276,24 @@ public sealed class TaskScope : IAsyncDisposable
 
             if (!wasAwaited)
             {
-                Cancel();
+                try
+                {
+                    Cancel();
+                }
+                catch (Exception ex)
+                {
+                    cancelException = ex;
+                }
             }
 
-            await DrainAllTasksAsync(markDisposedWhenEmpty: true);
-
-            _cts.Dispose();
+            try
+            {
+                await DrainAllTasksAsync(markDisposedWhenEmpty: true, markAwaitedWhenEmpty: false);
+            }
+            finally
+            {
+                _cts.Dispose();
+            }
 
             bool shouldRethrow;
             lock (_gate)
@@ -271,10 +306,19 @@ public sealed class TaskScope : IAsyncDisposable
                 Exception? failure = Volatile.Read(ref _firstFailure);
                 if (failure is not null)
                 {
-                    thrown = failure;
                     ExceptionDispatchInfo.Throw(failure);
                 }
             }
+
+            if (cancelException is not null)
+            {
+                ExceptionDispatchInfo.Throw(cancelException);
+            }
+        }
+        catch (Exception ex)
+        {
+            thrown = ex;
+            throw;
         }
         finally
         {
@@ -333,9 +377,9 @@ public sealed class TaskScope : IAsyncDisposable
         {
             await work(token);
         }
-        catch (OperationCanceledException oce) when (IsScopeCancellation(oce, token))
+        catch (OperationCanceledException oce) when (IsScopeCancellation(oce))
         {
-            return;
+            throw;
         }
         catch (Exception ex)
         {
@@ -350,7 +394,7 @@ public sealed class TaskScope : IAsyncDisposable
         {
             return await work(token);
         }
-        catch (OperationCanceledException oce) when (IsScopeCancellation(oce, token))
+        catch (OperationCanceledException oce) when (IsScopeCancellation(oce))
         {
             throw;
         }
@@ -361,10 +405,18 @@ public sealed class TaskScope : IAsyncDisposable
         }
     }
 
-    private static bool IsScopeCancellation(OperationCanceledException oce, CancellationToken scopeToken)
+    private bool IsScopeCancellation(OperationCanceledException oce)
     {
-        return scopeToken.IsCancellationRequested
-            && (oce.CancellationToken == scopeToken || oce.CancellationToken == CancellationToken.None);
+        if (!_token.IsCancellationRequested)
+        {
+            return false;
+        }
+
+        CancellationToken ct = oce.CancellationToken;
+        return ct == _token
+            || ct == _parentToken
+            || ct == CancellationToken.None
+            || ct.IsCancellationRequested;
     }
 
     private void RecordFailureAndCancelSiblings(Exception ex)
@@ -373,23 +425,30 @@ public sealed class TaskScope : IAsyncDisposable
         Cancel();
     }
 
-    private async ValueTask DrainAllTasksAsync(bool markDisposedWhenEmpty = false)
+    private TaskCompletionSource? TakeActivitySignalLocked()
     {
-        int processed = 0;
+        TaskCompletionSource? signal = _activitySignal;
+        _activitySignal = null;
+        return signal;
+    }
+
+    private async ValueTask DrainAllTasksAsync(bool markDisposedWhenEmpty, bool markAwaitedWhenEmpty)
+    {
         while (true)
         {
             Task[]? batch = null;
-            bool waitForSpawners = false;
+            Task? waitForActivity = null;
             lock (_gate)
             {
-                if (processed < _tasks.Count)
+                if (_tasks.Count > 0)
                 {
-                    batch = [.. _tasks.Skip(processed)];
-                    processed = _tasks.Count;
+                    batch = [.. _tasks];
+                    _tasks.Clear();
                 }
                 else if (_spawningCount > 0 || (markDisposedWhenEmpty && _activeCancels > 0))
                 {
-                    waitForSpawners = true;
+                    _activitySignal ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    waitForActivity = _activitySignal.Task;
                 }
                 else
                 {
@@ -398,13 +457,23 @@ public sealed class TaskScope : IAsyncDisposable
                         _disposed = true;
                     }
 
+                    if (markAwaitedWhenEmpty)
+                    {
+                        _awaited = true;
+                    }
+
                     break;
                 }
             }
 
-            if (waitForSpawners || batch is null)
+            if (waitForActivity is not null)
             {
-                await Task.Yield();
+                await waitForActivity;
+                continue;
+            }
+
+            if (batch is null)
+            {
                 continue;
             }
 
@@ -414,7 +483,7 @@ public sealed class TaskScope : IAsyncDisposable
                 {
                     await task;
                 }
-                catch (OperationCanceledException oce) when (IsScopeCancellation(oce, _token))
+                catch (OperationCanceledException oce) when (IsScopeCancellation(oce))
                 {
                     continue;
                 }

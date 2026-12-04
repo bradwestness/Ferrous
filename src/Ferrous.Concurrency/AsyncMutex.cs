@@ -55,11 +55,11 @@ public sealed class AsyncMutex<T> : IDisposable
             {
                 _locked = true;
                 ulong token = ++_nextToken;
-                _holderToken = token;
+                Volatile.Write(ref _holderToken, token);
                 return ValueTask.FromResult(new AsyncMutexGuard<T>(this, token));
             }
 
-            waiter = new Waiter();
+            waiter = new Waiter(this);
             EnqueueLocked(waiter);
         }
 
@@ -87,7 +87,7 @@ public sealed class AsyncMutex<T> : IDisposable
             {
                 _locked = true;
                 ulong token = ++_nextToken;
-                _holderToken = token;
+                Volatile.Write(ref _holderToken, token);
                 guard = new AsyncMutexGuard<T>(this, token);
                 return true;
             }
@@ -128,14 +128,18 @@ public sealed class AsyncMutex<T> : IDisposable
         {
             foreach (Waiter waiter in abandoned)
             {
-                waiter.Registration.Dispose();
+                _ = waiter.Registration.Unregister();
                 waiter.SetException(new ObjectDisposedException(nameof(AsyncMutex<>)));
             }
         }
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal ref T GetValueRef() => ref _value;
+    internal ref T GetValueRef(ulong token)
+    {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _holderToken) != token || token == 0, typeof(AsyncMutexGuard<T>));
+        return ref _value;
+    }
 
     internal void Release(ulong token)
     {
@@ -155,7 +159,7 @@ public sealed class AsyncMutex<T> : IDisposable
                 {
                     candidate.Done = true;
                     nextToken = ++_nextToken;
-                    _holderToken = nextToken;
+                    Volatile.Write(ref _holderToken, nextToken);
                     next = candidate;
                     break;
                 }
@@ -164,13 +168,13 @@ public sealed class AsyncMutex<T> : IDisposable
             if (next is null)
             {
                 _locked = false;
-                _holderToken = 0;
+                Volatile.Write(ref _holderToken, 0);
             }
         }
 
         if (next is not null)
         {
-            next.Registration.Dispose();
+            _ = next.Registration.Unregister();
             next.Grant(this, nextToken);
         }
     }
@@ -233,15 +237,15 @@ public sealed class AsyncMutex<T> : IDisposable
             return;
         }
 
-        CancellationTokenRegistration reg = cancellationToken.Register(
+        CancellationTokenRegistration reg = cancellationToken.UnsafeRegister(
             static (state, ct) =>
             {
-                if (state is (AsyncMutex<T> self, Waiter w))
+                if (state is Waiter w)
                 {
-                    self.OnWaiterCanceled(w, ct);
+                    w.Owner.OnWaiterCanceled(w, ct);
                 }
             },
-            (this, waiter));
+            waiter);
 
         bool alreadyDone;
         lock (_gate)
@@ -255,7 +259,7 @@ public sealed class AsyncMutex<T> : IDisposable
 
         if (alreadyDone)
         {
-            reg.Dispose();
+            _ = reg.Unregister();
         }
     }
 
@@ -274,17 +278,18 @@ public sealed class AsyncMutex<T> : IDisposable
 
         if (shouldCancel)
         {
-            waiter.Registration.Dispose();
             waiter.SetException(new OperationCanceledException(ct));
         }
     }
 
-    private sealed class Waiter : IValueTaskSource<AsyncMutexGuard<T>>
+    private sealed class Waiter(AsyncMutex<T> owner) : IValueTaskSource<AsyncMutexGuard<T>>
     {
         private ManualResetValueTaskSourceCore<AsyncMutexGuard<T>> _core = new()
         {
             RunContinuationsAsynchronously = true,
         };
+
+        public AsyncMutex<T> Owner { get; } = owner;
 
         public Waiter? Prev { get; set; }
 
@@ -341,8 +346,9 @@ public struct AsyncMutexGuard<T> : IDisposable
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get
         {
-            ObjectDisposedException.ThrowIf(_mutex is null, nameof(AsyncMutexGuard<>));
-            return ref _mutex.GetValueRef();
+            AsyncMutex<T>? mutex = _mutex;
+            ObjectDisposedException.ThrowIf(mutex is null, typeof(AsyncMutexGuard<T>));
+            return ref mutex.GetValueRef(_token);
         }
     }
 

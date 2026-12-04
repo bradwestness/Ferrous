@@ -165,4 +165,79 @@ public sealed class TaskScopeTests
             _ = manual.Spawn(static _ => Task.FromResult(1));
         });
     }
+
+    [Fact]
+    public async Task TaskScope_RunAsync_PreservesRootCauseWhenBodyHonorsScopeToken()
+    {
+        InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        {
+            await TaskScope.RunAsync(async scope =>
+            {
+                _ = scope.Spawn(async ct =>
+                {
+                    await Task.Delay(5, ct);
+                    throw new InvalidOperationException("root-cause-child");
+                });
+
+                await Task.Delay(10_000, scope.Token);
+            });
+        });
+
+        Assert.Equal("root-cause-child", ex.Message);
+    }
+
+    [Fact]
+    public async Task TaskScope_NonGenericSpawnTransitionsToCanceled_AndDisposeDrainsDespiteThrowingCallback()
+    {
+        bool childDrained = false;
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var scope = new TaskScope();
+
+        Task child = scope.Spawn(async ct =>
+        {
+            started.SetResult();
+            try
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+            }
+            finally
+            {
+                childDrained = true;
+            }
+        });
+
+        await started.Task;
+        using CancellationTokenRegistration reg = scope.Token.Register(static () => throw new InvalidOperationException("cancel-callback-boom"));
+
+        await Assert.ThrowsAsync<AggregateException>(async () => await scope.DisposeAsync());
+        Assert.True(childDrained);
+        Assert.Equal(TaskStatus.Canceled, child.Status);
+    }
+
+    [Fact]
+    public async Task TaskScope_RejectsSpawnAndWaitAllOnceDisposeStarts()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var scope = new TaskScope();
+
+        _ = scope.Spawn(async _ =>
+        {
+            started.SetResult();
+            await release.Task;
+        });
+
+        await started.Task;
+        ValueTask disposeTask = scope.DisposeAsync();
+
+        // Dispose has started (draining child): Spawn & WaitAllAsync must reject immediately
+        Assert.Throws<ObjectDisposedException>(() =>
+        {
+            _ = scope.Spawn(static _ => Task.CompletedTask);
+        });
+        await Assert.ThrowsAsync<ObjectDisposedException>(async () => await scope.WaitAllAsync());
+
+        release.SetResult();
+        await disposeTask;
+    }
 }

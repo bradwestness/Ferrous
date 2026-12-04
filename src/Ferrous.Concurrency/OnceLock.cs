@@ -13,6 +13,7 @@ public sealed class OnceLock<T>
     private readonly Lock _gate = new();
     private T? _value;
     private int _initialized;
+    private bool _initializing;
 
     /// <summary>Gets a value indicating whether the cell has been initialized.</summary>
     public bool IsInitialized => Volatile.Read(ref _initialized) == 1;
@@ -40,6 +41,11 @@ public sealed class OnceLock<T>
 
         lock (_gate)
         {
+            if (_initializing)
+            {
+                throw new InvalidOperationException("OnceLock<T> cannot be re-entrantly initialized from inside its own initialization factory.");
+            }
+
             if (_initialized == 1)
             {
                 return false;
@@ -62,9 +68,25 @@ public sealed class OnceLock<T>
 
         lock (_gate)
         {
+            if (_initializing)
+            {
+                throw new InvalidOperationException("OnceLock<T> cannot be re-entrantly initialized from inside its own initialization factory.");
+            }
+
             if (_initialized == 0)
             {
-                _value = factory();
+                _initializing = true;
+                T created;
+                try
+                {
+                    created = factory();
+                }
+                finally
+                {
+                    _initializing = false;
+                }
+
+                _value = created;
                 Volatile.Write(ref _initialized, 1);
             }
 
@@ -81,7 +103,7 @@ public sealed class OnceLock<T>
 public sealed class LazyLock<T>
 {
     private readonly OnceLock<T> _once = new();
-    private readonly Func<T> _factory;
+    private Func<T>? _factory;
 
     /// <summary>Initializes a new <see cref="LazyLock{T}"/> with the given <paramref name="factory"/>.</summary>
     public LazyLock(Func<T> factory)
@@ -93,5 +115,11 @@ public sealed class LazyLock<T>
     public bool IsInitialized => _once.IsInitialized;
 
     /// <summary>Gets the lazily initialized value.</summary>
-    public T Value => _once.GetOrInit(_factory);
+    public T Value => _once.GetOrInit(() =>
+    {
+        Func<T> factory = _factory ?? throw new InvalidOperationException("LazyLock<T> factory has already been consumed.");
+        T value = factory();
+        _factory = null;
+        return value;
+    });
 }

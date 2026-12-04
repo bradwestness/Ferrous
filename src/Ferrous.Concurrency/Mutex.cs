@@ -39,9 +39,14 @@ public sealed class Mutex<T>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public MutexGuard<T> Lock()
     {
+        if (_lock.IsHeldByCurrentThread)
+        {
+            throw new LockRecursionException("Mutex<T> does not support recursive acquisition.");
+        }
+
         _lock.Enter();
         ulong token = ++_nextToken;
-        _holderToken = token;
+        Volatile.Write(ref _holderToken, token);
         return new MutexGuard<T>(this, token);
     }
 
@@ -57,10 +62,10 @@ public sealed class Mutex<T>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryLock(out MutexGuard<T> guard)
     {
-        if (_lock.TryEnter())
+        if (!_lock.IsHeldByCurrentThread && _lock.TryEnter())
         {
             ulong token = ++_nextToken;
-            _holderToken = token;
+            Volatile.Write(ref _holderToken, token);
             guard = new MutexGuard<T>(this, token);
             return true;
         }
@@ -94,14 +99,18 @@ public sealed class Mutex<T>
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal ref T GetValueRef() => ref _value;
+    internal ref T GetValueRef(ulong token)
+    {
+        ObjectDisposedException.ThrowIf(!_lock.IsHeldByCurrentThread || Volatile.Read(ref _holderToken) != token, typeof(MutexGuard<T>));
+        return ref _value;
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void Exit(ulong token)
     {
-        if (_lock.IsHeldByCurrentThread && _holderToken == token)
+        if (_lock.IsHeldByCurrentThread && Volatile.Read(ref _holderToken) == token)
         {
-            _holderToken = 0;
+            Volatile.Write(ref _holderToken, 0);
             _lock.Exit();
         }
     }
@@ -130,13 +139,14 @@ public ref struct MutexGuard<T>
     /// Gets a managed reference to the protected value.
     /// </summary>
     /// <exception cref="ObjectDisposedException">Thrown if this guard has already been disposed or is uninitialized.</exception>
-    public ref T Value
+    public readonly ref T Value
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get
         {
-            ObjectDisposedException.ThrowIf(_mutex is null, nameof(MutexGuard<>));
-            return ref _mutex.GetValueRef();
+            Mutex<T>? mutex = _mutex;
+            ObjectDisposedException.ThrowIf(mutex is null, typeof(MutexGuard<T>));
+            return ref mutex.GetValueRef(_token);
         }
     }
 
