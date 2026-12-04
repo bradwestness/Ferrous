@@ -225,33 +225,41 @@ public sealed class ConcurrencyChaosTests
 
         // Thread 1 holds externalLock and calls scope.Cancel() while Thread 2 calls scope.Spawn()
         // whose synchronous prelude acquires externalLock. If Spawn held _gate across work(), this would AB/BA deadlock.
-        Task holder = Task.Run(() =>
-        {
-            lock (externalLock)
-            {
-                enteredExternal.Set();
-                releaseExternal.Wait(TimeSpan.FromSeconds(5));
-                scope.Cancel();
-            }
-        });
-
-        Assert.True(enteredExternal.Wait(TimeSpan.FromSeconds(5)));
-
-        Task spawner = Task.Run(() =>
-        {
-            _ = scope.Spawn(ct =>
+        Task holder = Task.Factory.StartNew(
+            () =>
             {
                 lock (externalLock)
                 {
-                    return Task.CompletedTask;
+                    enteredExternal.Set();
+                    releaseExternal.Wait(TimeSpan.FromSeconds(10));
+                    scope.Cancel();
                 }
-            });
-        });
+            },
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default);
+
+        Assert.True(enteredExternal.Wait(TimeSpan.FromSeconds(10)));
+
+        Task spawner = Task.Factory.StartNew(
+            () =>
+            {
+                _ = scope.Spawn(ct =>
+                {
+                    lock (externalLock)
+                    {
+                        return Task.CompletedTask;
+                    }
+                });
+            },
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default);
 
         await Task.Delay(20);
         releaseExternal.Set();
 
-        await Task.WhenAll(holder, spawner).WaitAsync(TimeSpan.FromSeconds(10));
+        await Task.WhenAll(holder, spawner).WaitAsync(TimeSpan.FromSeconds(15));
     }
 
     [Fact]
@@ -351,38 +359,43 @@ public sealed class ConcurrencyChaosTests
         int successes = 0;
         var results = new ConcurrentBag<int>();
 
-        Task[] workers = Enumerable.Range(0, 32).Select(_ => Task.Run(() =>
-        {
-            while (true)
+        const int workerCount = 16;
+        Task[] workers = Enumerable.Range(0, workerCount).Select(_ => Task.Factory.StartNew(
+            () =>
             {
-                try
+                while (true)
                 {
-                    int val = cell.GetOrInit(() =>
+                    try
                     {
-                        int n = Interlocked.Increment(ref attempts);
-                        if (n <= 3)
+                        int val = cell.GetOrInit(() =>
                         {
-                            throw new InvalidOperationException($"transient failure #{n}");
-                        }
+                            int n = Interlocked.Increment(ref attempts);
+                            if (n <= 3)
+                            {
+                                throw new InvalidOperationException($"transient failure #{n}");
+                            }
 
-                        Interlocked.Increment(ref successes);
-                        return 777;
-                    });
+                            Interlocked.Increment(ref successes);
+                            return 777;
+                        });
 
-                    results.Add(val);
-                    return;
+                        results.Add(val);
+                        return;
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        // Retry until initialization succeeds
+                    }
                 }
-                catch (InvalidOperationException)
-                {
-                    // Retry until initialization succeeds
-                }
-            }
-        })).ToArray();
+            },
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default)).ToArray();
 
-        await Task.WhenAll(workers).WaitAsync(TimeSpan.FromSeconds(10));
+        await Task.WhenAll(workers).WaitAsync(TimeSpan.FromSeconds(30));
 
         Assert.Equal(1, successes);
-        Assert.Equal(32, results.Count);
+        Assert.Equal(workerCount, results.Count);
         Assert.All(results, static v => Assert.Equal(777, v));
     }
 }

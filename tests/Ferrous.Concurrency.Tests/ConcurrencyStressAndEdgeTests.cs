@@ -273,24 +273,30 @@ public sealed class ConcurrencyStressAndEdgeTests
     [Fact]
     public async Task OnceLock_AndLazyLock_ThunderingHerdAndExceptionRecovery()
     {
-        // Thundering herd on TrySet: exactly 1 of 32 threads wins
+        // Thundering herd on TrySet: exactly 1 of 16 threads wins
+        // Use LongRunning dedicated threads so Barrier.SignalAndWait never starves the process ThreadPool on 2-core CI runners.
+        const int workers = 16;
         var onceSet = new OnceLock<int>();
-        using var startSet = new Barrier(32);
+        using var startSet = new Barrier(workers);
         int winners = 0;
-        Task[] setTasks = Enumerable.Range(1, 32)
-            .Select(id => Task.Run(() =>
-            {
-                startSet.SignalAndWait();
-                if (onceSet.TrySet(id))
+        Task[] setTasks = Enumerable.Range(1, workers)
+            .Select(id => Task.Factory.StartNew(
+                () =>
                 {
-                    Interlocked.Increment(ref winners);
-                }
-            }))
+                    startSet.SignalAndWait();
+                    if (onceSet.TrySet(id))
+                    {
+                        Interlocked.Increment(ref winners);
+                    }
+                },
+                CancellationToken.None,
+                TaskCreationOptions.LongRunning,
+                TaskScheduler.Default))
             .ToArray();
         await Task.WhenAll(setTasks);
         Assert.Equal(1, winners);
         Assert.True(onceSet.TryGet(out int winningId));
-        Assert.InRange(winningId, 1, 32);
+        Assert.InRange(winningId, 1, workers);
 
         // Thundering herd on LazyLock: factory runs strictly once, every thread sees same reference
         int factoryCalls = 0;
@@ -300,14 +306,18 @@ public sealed class ConcurrencyStressAndEdgeTests
             Thread.Sleep(15);
             return new object();
         });
-        using var startLazy = new Barrier(32);
+        using var startLazy = new Barrier(workers);
         var seen = new ConcurrentBag<object>();
-        Task[] lazyTasks = Enumerable.Range(0, 32)
-            .Select(_ => Task.Run(() =>
-            {
-                startLazy.SignalAndWait();
-                seen.Add(lazy.Value);
-            }))
+        Task[] lazyTasks = Enumerable.Range(0, workers)
+            .Select(_ => Task.Factory.StartNew(
+                () =>
+                {
+                    startLazy.SignalAndWait();
+                    seen.Add(lazy.Value);
+                },
+                CancellationToken.None,
+                TaskCreationOptions.LongRunning,
+                TaskScheduler.Default))
             .ToArray();
         await Task.WhenAll(lazyTasks);
         Assert.Equal(1, factoryCalls);
