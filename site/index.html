@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Ferrous — Rust-Grade Compile-Time Safety for .NET</title>
-  <meta name="description" content="Rust-grade compile-time safety, zero-allocation primitives, and rustc-style Roslyn analyzers for strict .NET 10 &amp; .NET 11 builds and AI coding agents." />
+  <meta name="description" content="Rust-grade compile-time safety, zero-allocation &amp; off-heap primitives, lock-free concurrency, and rustc-style Roslyn analyzers for strict .NET 10 &amp; .NET 11 builds and AI coding agents." />
   <link rel="icon" href="assets/icon.png" type="image/png" />
   <link rel="stylesheet" href="styles.css" />
   <script>
@@ -45,9 +45,11 @@
         <img class="hero-logo" src="assets/logo.png" alt="Ferrous Logo" width="112" height="112" />
         <h1>Rust-grade compile-time safety for .NET</h1>
         <p class="subtitle">
-          Zero-allocation <code>Result&lt;T, E&gt;</code> &amp; <code>Option&lt;T&gt;</code>, data-owning
-          <code>Mutex&lt;T&gt;</code> &amp; structured <code>TaskScope</code>, zero-boxing
-          <code>[DiscriminatedUnion]</code>, <code>[Newtype]</code>, <code>[TypedBuilder]</code> &amp; <code>[TryFromEnum]</code> generators, and <strong><code>rustc</code>-style Roslyn analyzers (<code>FE*</code>)</strong> that turn
+          Zero-allocation <code>Result&lt;T, E&gt;</code> &amp; <code>Option&lt;T&gt;</code>, off-heap
+          <code>NativeArena</code> / <code>NativeSlabPool</code> / <code>NativeSlabCache</code>, data-owning
+          <code>Mutex&lt;T&gt;</code>, lock-free <code>ConcurrentClockCache</code> &amp; <code>SpscRingBuffer</code>,
+          zero-boxing <code>[DiscriminatedUnion]</code> &amp; <code>[Newtype]</code> generators, and
+          <strong><code>rustc</code>-style Roslyn analyzers (<code>FE*</code>)</strong> that turn
           <code>dotnet build</code> into a deterministic guardrail for humans and <strong>AI coding agents</strong>—polyfilling
           on <strong>.NET 10</strong> and lighting up natively on <strong>.NET 11 / C# 15</strong>.
         </p>
@@ -73,11 +75,12 @@
         <h2>Core Pillars</h2>
         <div class="grid">
           <article class="card">
-            <h3>Zero-Allocation Primitives</h3>
+            <h3>Zero-Allocation &amp; Off-Heap Primitives</h3>
             <p>
               Stack-only <code>Result&lt;T, TError&gt;</code>, <code>Option&lt;T&gt;</code>,
-              <code>ContextError</code> chains, <code>ScopeGuard</code> RAII defer/rollback,
-              <code>NonZero&lt;T&gt;</code>, <code>NonEmptyString</code>, and checked math.
+              <code>ScopeGuard</code> RAII defer/rollback, generational <code>SlotMap&lt;T&gt;</code>,
+              <code>FixedLruCache&lt;TKey, TValue&gt;</code>, and zero-GC off-heap <code>NativeArena</code>,
+              <code>NativeSlabPool</code> (zero-pinning <code>Memory&lt;byte&gt;</code>), and <code>NativeSlabCache&lt;TKey&gt;</code>.
             </p>
           </article>
 
@@ -92,8 +95,9 @@
           <article class="card">
             <h3>Ownership &amp; Typestates</h3>
             <p>
-              CFG-based Roslyn analyzers enforcing move semantics (<code>[Consuming]</code> / <code>[ConsumesSelf]</code>),
-              borrow exclusivity, linear <code>[Typestate]</code> protocols, and terminal-state leak checks.
+              CFG-based Roslyn analyzers (<code>FE0200</code>–<code>FE0205</code>) enforcing move semantics
+              (<code>[Consuming]</code> / <code>[ConsumesSelf]</code>), borrow exclusivity, guard-struct copy prevention
+              (<code>SlabLease</code> / <code>SlabCachePin</code> / lock guards), and linear <code>[Typestate]</code> protocols.
             </p>
           </article>
 
@@ -101,7 +105,9 @@
             <h3>Fearless Concurrency</h3>
             <p>
               Data-owning <code>Mutex&lt;T&gt;</code>, <code>AsyncMutex&lt;T&gt;</code>, <code>RwLock&lt;T&gt;</code>,
-              <code>TypedChannel</code>, and structured <code>TaskScope</code>—backed by <code>FE0500</code>–<code>FE0508</code> analyzers (which caught a real <code>SemaphoreSlim</code> leak/deadlock <a href="https://github.com/microsoft/garnet/pull/2456">approved upstream in Microsoft Garnet</a>).
+              sharded lock-free <code>ConcurrentClockCache&lt;TKey, TValue&gt;</code>, wait-free
+              <code>SpscRingBuffer&lt;T&gt;</code>, <code>WatchChannel</code>, <code>PooledValueTaskSource&lt;T&gt;</code>,
+              <code>TypedChannel</code>, and structured <code>TaskScope</code>—backed by <code>FE0500</code>–<code>FE0508</code> analyzers.
             </p>
           </article>
 
@@ -121,7 +127,7 @@
               actionable <code>; help:</code> hints. Ship zero runtime deps with <code>Ferrous.Analyzers</code>
               (<code>DevelopmentDependency=true</code>) or run <code>dotnet fe check --pedantic</code> and
               <code>dotnet fe audit --suppressions --format json|sarif</code> in CI—paired with
-              <code>CompileAssert</code>, <code>PropAssert</code>, and <code>dotnet fe doc</code>.
+              <code>CompileAssert</code>, <code>PropAssert</code>, <code>AllocAssert</code> (<code>ZeroAsync</code> / <code>NoGc</code>), and <code>dotnet fe doc</code>.
             </p>
           </article>
         </div>

@@ -53,9 +53,9 @@ AI coding agents write C# fast—and subtle .NET footguns slip past a default `d
 >
 > **Hands-On Case Study:** Walk through a real-world, chapter-by-chapter port of the .NET Music Store (ASP.NET Core + EF Core SQLite + OpenAPI + Typestates) at **[ferrous.westness.cc/music-store/](https://ferrous.westness.cc/music-store/)** ([Companion Repo](https://github.com/bradwestness/FerrousMusicStore) · [Live Music Store API Docs](https://ferrous.westness.cc/music-store/api/)).
 >
-> **Deterministic Simulation Testing:** Ferrous's concurrency, `Instant`, and `Ferrous.Http` primitives are battle-tested across `.NET 10` & `.NET 11` (`runtime-async=on`) using sister project **[Faultline](https://faultline.westness.cc/)**—read **[Simulation Testing with Faultline](https://github.com/bradwestness/Ferrous/wiki/Simulation-Testing-with-Faultline)** for the real bugs and `.NET 11` runtime-async subtleties it uncovered.
+> **Deterministic Simulation Testing:** Ferrous's concurrency, off-heap slab/cache, `Instant`, and `Ferrous.Http` primitives are battle-tested across `.NET 10` & `.NET 11` (`runtime-async=on`) using sister project **[Faultline](https://faultline.westness.cc/)**—read **[Simulation Testing with Faultline](https://github.com/bradwestness/Ferrous/wiki/Simulation-Testing-with-Faultline)** for the real bugs and `.NET 11` runtime-async subtleties it uncovered.
 >
-> **Proven on Production .NET OSS:** Zero-touch `dotnet fe check` sweeps across 15 major open-source .NET repositories (including Kestrel, EF Core, Orleans, YARP, Npgsql, and Microsoft Garnet) run with 0 analyzer crashes and surfaced a real `SemaphoreSlim` leak/deadlock bug **approved upstream in Microsoft Garnet** ([microsoft/garnet#2456](https://github.com/microsoft/garnet/pull/2456))—see the **[OSS Analyzer Sweep](https://github.com/bradwestness/Ferrous/wiki/OSS-Analyzer-Sweep)**.
+> **Proven on Production .NET OSS:** Zero-touch `dotnet fe check` sweeps across 15+ major open-source .NET repositories (including Kestrel, EF Core, Orleans, YARP, Npgsql, and more) run with 0 analyzer crashes—see the **[OSS Analyzer Sweep](https://github.com/bradwestness/Ferrous/wiki/OSS-Analyzer-Sweep)**.
 
 ## Packages
 
