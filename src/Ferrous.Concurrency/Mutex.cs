@@ -6,6 +6,13 @@ namespace Ferrous.Concurrency;
 /// A data-owning mutual exclusion primitive inspired by Rust's <c>std::sync::Mutex&lt;T&gt;</c>.
 /// The protected value can only be accessed while holding a stack-allocated <see cref="MutexGuard{T}"/>.
 /// </summary>
+/// <remarks>
+/// Unlike <see cref="AsyncMutex{T}"/>, <see cref="AsyncRwLock{T}"/>, and <see cref="RwLock{T}"/>,
+/// <see cref="Mutex{T}"/> intentionally does not implement <see cref="IDisposable"/> because it wraps
+/// <see cref="Lock"/> (which holds no unmanaged resources or async waiter queue). This lets types hold
+/// <c>private readonly Mutex&lt;T&gt;</c> fields without triggering disposable-field analyzers
+/// (<c>FE0419</c>/<c>FE0434</c>/<c>CA2213</c>).
+/// </remarks>
 /// <typeparam name="T">The type of the protected value.</typeparam>
 public sealed class Mutex<T>
 {

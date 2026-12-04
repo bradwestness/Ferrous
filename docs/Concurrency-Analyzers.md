@@ -54,7 +54,8 @@ public sealed class MetricsStore
 ```
 
 - Because `MutexGuard<T>` is a `ref struct`, **C# itself refuses to compile** if you try to hold it across an `await` (`CS4007`), box it, or capture it in a lambda (`CS8175`).
-- Because `Lock()` and `MutexGuard<T>` are marked `[MustUse]`, forgetting `using var guard = ...` triggers `FE0001`.
+- Because `Lock()` and `MutexGuard<T>` are marked `[MustUse]`, forgetting `using var guard = ...` triggers `FE0001`, and copying any sync or async guard struct by value triggers `FE0205`.
+- **Disposal note:** `Mutex<T>` intentionally does **not** implement `IDisposable` because it wraps .NET's `System.Threading.Lock` (zero unmanaged resources and no async waiter queue), so classes holding a `private readonly Mutex<T>` field don't need boilerplate `IDisposable` implementations under `FE0419`/`FE0434`/`CA2213`. By contrast, `AsyncMutex<T>`, `AsyncRwLock<T>` (which fault queued async waiters on `Dispose()`), and `RwLock<T>` (backed by `ReaderWriterLockSlim`) implement `IDisposable`.
 - When you *do* need to hold a lock across an `await` (e.g., refreshing an OAuth token over HTTP), use **`AsyncMutex<T>`**, which has a zero-allocation uncontended `ValueTask` fast path and compiles with `.NET 11` `runtime-async=on`:
 
 ```csharp
