@@ -50,16 +50,34 @@ The overall goal of **Ferrous** is to bring **full Rust-like compile-time safety
    - CI dogfoods `Ferrous.Tool` by running `dotnet fe audit .` against the repository itself.
    - Keep `netstandard2.0` Roslyn analyzer/generator DLLs self-contained (no runtime dependencies on `Ferrous.Guard` or `Ferrous.Results`), and keep a la carte runtime packages decoupled from one another.
 6. **Deterministic Simulation Testing (`tests/Ferrous.Simulation.Tests`):**
-   - Keep the default seed counts in `tests/Ferrous.Simulation.Tests` fast (~80 ms total) via `SimConfig.Seeds(...)` so the suite runs automatically in CI on every PR across both `net10.0` and `net11.0` (`runtime-async=on`).
-   - Whenever modifying concurrency, threading, async, clock/time, or HTTP/networking primitives (`Ferrous.Concurrency`, `Instant`, `Ferrous.Http`, etc.), add or update Faultline simulation tests in `tests/Ferrous.Simulation.Tests` and run an on-demand deep fuzz pass locally before committing:
-     ```bash
-     FAULTLINE_SEED_MULTIPLIER=10 dotnet test tests/Ferrous.Simulation.Tests/Ferrous.Simulation.Tests.csproj -c Release
-     ```
+   - Keep the default seed counts in `tests/Ferrous.Simulation.Tests` fast (~150 ms total) via `SimConfig.Seeds(...)` so the suite runs automatically in CI on every PR across both `net10.0` and `net11.0` (`runtime-async=on`).
+   - Whenever adding or modifying concurrency, threading, async, off-heap/native slab, clock/time, or HTTP/networking primitives (`Ferrous.Concurrency`, `Ferrous.Guard`, `Instant`, `Ferrous.Http`, etc.), add or update Faultline simulation tests in `tests/Ferrous.Simulation.Tests` covering `SimRunner.Explore`, bounded-preemption `SimRunner.ExploreSchedules`, `SweepCancellation`/`SweepException` (where async), and `AssertDeterministic`.
 7. **Diagnostic Design Standards (Rust-Style Messages):**
    - Every `FE*` diagnostic message MUST follow the Rust-inspired structure: concise lowercase problem summary + optional `(note: ...)` context + actionable `; help: ...` fix hint (e.g., `use of moved value 'buf': value moved into 'Send()' at line 14; help: reassign 'buf' before reusing it, or avoid consuming it`).
    - Whenever a diagnostic has a secondary causal site (such as a move/consumption site in `Ferrous.Ownership`), attach it via `additionalLocations` in `Diagnostic.Create(...)` and reference the line/symbol in the message.
    - Every `DiagnosticDescriptor` MUST set `helpLinkUri` to the corresponding Ferrous Wiki guide (`https://github.com/bradwestness/Ferrous/wiki/<Page>`).
    - Keep `AnalyzerReleases.Shipped.md` / `AnalyzerReleases.Unshipped.md` up to date for all rules.
+
+## Independent Adversarial Review & Deep Fuzz Hardening
+
+Before committing or releasing any new primitive, concurrency/lock-free structure, off-heap/unsafe native allocator or slab type, `Memory<T>`/`IMemoryOwner<T>` interop, or non-trivial Roslyn analyzer/generator change:
+
+1. **Run an Independent Adversarial Review Team:**
+   - Launch focused, independent read-only reviewer subagents (`research`) split by attack surface so the implementing agent does not grade its own work:
+     - **Memory, Native & Lifetime Auditor:** UAF, double-free, native leaks, pointer/stride overflow, `AlignOf<T>()`/`LayoutKind.Auto` alignment, ABA on recycled slots/pins/`MemoryHandle`, `ArrayPool` self-aliasing/clearing, finalizers.
+     - **Lock-Free, Seqlock & Memory-Ordering Auditor:** ARM64/x86_64 acquire/release fences, seqlock sequence wraparound, cache-line false sharing (64 B & 128 B), probe-table exhaustion/infinite loops, unreachable shards.
+     - **Async, Cancellation & Re-entrancy Auditor:** `IValueTaskSource` state-machine wedging & double-await, throwing continuations, `CancellationTokenRegistration.Dispose()` AB-BA deadlocks (prefer `UnsafeRegister` + `Unregister()`), `lock` re-entrancy, task/CTS draining on cancel/exception.
+     - **Edge-Cases, Invariants & Analyzer Auditor:** Generic static-field collisions, `Enumerator` mutation/`default`/overflow, custom throwing/non-reflexive/re-entrant comparers, `AllocAssert` measurement bias on `.NET 10` & `.NET 11` (`runtime-async=on`), and Roslyn false positives/negatives (`ReducedFrom`, `PartialImplementationPart`, `try/catch`, cold contexts, modern C# operations).
+   - Require every reviewer to inspect every line of the target files and report only concrete, verified findings ranked `Critical` / `High` / `Medium` / `Low` with exact file/line citations, step-by-step repros, and minimal fixes.
+2. **Harden & Add Deterministic Regression Tests:**
+   - Fix every verified `Critical`, `High`, and `Medium` finding (and clear `Low`/doc accuracy issues) before shipping.
+   - Add a deterministic unit regression test reproducing each `Critical`/`High` bug (plus `AllocAssert.Zero` / `AllocAssert.PerOperation` verification for zero-allocation claims).
+3. **Run Deep Faultline Fuzzing Across `.NET 10` & `.NET 11`:**
+   - Run a **50×** targeted fuzz pass on newly added/modified simulation tests and a **10×** pass on the full simulation suite before committing:
+     ```bash
+     FAULTLINE_SEED_MULTIPLIER=50 dotnet test tests/Ferrous.Simulation.Tests/Ferrous.Simulation.Tests.csproj -c Release --filter <NewOrModifiedSimTests>
+     FAULTLINE_SEED_MULTIPLIER=10 dotnet test tests/Ferrous.Simulation.Tests/Ferrous.Simulation.Tests.csproj -c Release
+     ```
 ## Repository Hygiene & Bookkeeping Sweep
 
 After every notable feature, API change, milestone, or bug fix, run a bookkeeping sweep so all user-facing and planning artifacts stay in sync in the same commit/PR:
