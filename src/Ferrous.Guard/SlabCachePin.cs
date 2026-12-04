@@ -22,6 +22,7 @@ public struct SlabCachePin : IDisposable
     private readonly int _slotIndex;
     private readonly ulong _generation;
     private readonly ulong _pinMask;
+    private readonly ulong _overflowToken;
     private readonly int _payloadLength;
 
     internal SlabCachePin(
@@ -29,20 +30,22 @@ public struct SlabCachePin : IDisposable
         int slotIndex,
         ulong generation,
         ulong pinMask,
+        ulong overflowToken,
         int payloadLength)
     {
         _owner = owner;
         _slotIndex = slotIndex;
         _generation = generation;
         _pinMask = pinMask;
+        _overflowToken = overflowToken;
         _payloadLength = payloadLength;
     }
 
     /// <summary>Gets the byte length of the pinned payload, or 0 if disposed or invalid.</summary>
-    public readonly int Length => _owner is { } owner && owner.IsPinValid(_slotIndex, _generation, _pinMask) ? _payloadLength : 0;
+    public readonly int Length => _owner is { } owner && owner.IsPinValid(_slotIndex, _generation, _pinMask, _overflowToken) ? _payloadLength : 0;
 
     /// <summary>Gets a value indicating whether this pin currently holds an active reference to a cached block.</summary>
-    public readonly bool IsValid => _owner is { } owner && owner.IsPinValid(_slotIndex, _generation, _pinMask);
+    public readonly bool IsValid => _owner is { } owner && owner.IsPinValid(_slotIndex, _generation, _pinMask, _overflowToken);
 
     /// <summary>Gets a zero-copy <see cref="ReadOnlySpan{T}"/> over the pinned off-heap payload bytes.</summary>
     /// <exception cref="ObjectDisposedException">Thrown if this pin has been disposed or is invalid.</exception>
@@ -51,7 +54,7 @@ public struct SlabCachePin : IDisposable
         get
         {
             ObjectDisposedException.ThrowIf(_owner is null, typeof(SlabCachePin));
-            return _owner.GetPinnedSpan(_slotIndex, _generation, _pinMask, _payloadLength);
+            return _owner.GetPinnedSpan(_slotIndex, _generation, _pinMask, _overflowToken, _payloadLength);
         }
     }
 
@@ -75,16 +78,16 @@ public struct SlabCachePin : IDisposable
         _owner = null;
         if (owner is not null)
         {
-            owner.Unpin(_slotIndex, _generation, _pinMask);
+            owner.Unpin(_slotIndex, _generation, _pinMask, _overflowToken);
         }
     }
 }
 
 internal interface INativeSlabCacheOwner
 {
-    bool IsPinValid(int slotIndex, ulong generation, ulong pinMask);
+    bool IsPinValid(int slotIndex, ulong generation, ulong pinMask, ulong overflowToken);
 
-    ReadOnlySpan<byte> GetPinnedSpan(int slotIndex, ulong generation, ulong pinMask, int payloadLength);
+    ReadOnlySpan<byte> GetPinnedSpan(int slotIndex, ulong generation, ulong pinMask, ulong overflowToken, int payloadLength);
 
-    void Unpin(int slotIndex, ulong generation, ulong pinMask);
+    void Unpin(int slotIndex, ulong generation, ulong pinMask, ulong overflowToken);
 }

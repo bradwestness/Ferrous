@@ -116,6 +116,28 @@ public sealed class NativeSlabCacheTests
         // Because reader2 is STILL pinned, inserting key 2 MUST fail (block cannot be evicted!)
         Assert.False(cache.TrySet(2, [9, 9, 9, 9]));
         Assert.Equal([1, 2, 3, 4], reader2.Span.ToArray());
+
+        // Reader 3 joins while reader2 is still active -> staleCopyOfReader1 must NEVER collide with reader3!
+        using (SlabCachePin reader3 = GetRequired(cache, 1))
+        {
+            Assert.Equal(2, cache.ActivePins);
+            staleCopyOfReader1.Dispose();
+            Assert.Equal(2, cache.ActivePins);
+            Assert.True(reader3.IsValid);
+            Assert.Equal([1, 2, 3, 4], reader3.Span.ToArray());
+        }
+
+        // Drain PinCount to 0, then acquire reader4 on the same resident block -> staleCopyOfReader1
+        // from the earlier epoch must STILL fail to unpin reader4!
+        reader2.Dispose();
+        Assert.Equal(0, cache.ActivePins);
+
+        using SlabCachePin reader4 = GetRequired(cache, 1);
+        Assert.Equal(1, cache.ActivePins);
+        staleCopyOfReader1.Dispose();
+        Assert.Equal(1, cache.ActivePins);
+        Assert.True(reader4.IsValid);
+        Assert.Equal([1, 2, 3, 4], reader4.Span.ToArray());
     }
 
     [Fact]

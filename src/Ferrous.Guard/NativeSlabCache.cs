@@ -50,6 +50,7 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
     private int _residentCount;
     private int _totalActivePins;
     private int _clockHand;
+    private ulong _nextOverflowToken;
     private bool _disposed;
 
     /// <summary>
@@ -175,11 +176,11 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
             ref SlotMeta slot = ref _slots[slotIdx];
             slot.Referenced = true;
 
-            ulong pinMask = AcquirePinBitLocked(ref slot);
+            (ulong pinMask, ulong overflowToken) = AcquirePinIdentityLocked(ref slot);
             slot.PinCount++;
             _totalActivePins++;
 
-            pin = new SlabCachePin(this, slotIdx, slot.Generation, pinMask, slot.PayloadLength);
+            pin = new SlabCachePin(this, slotIdx, slot.Generation, pinMask, overflowToken, slot.PayloadLength);
             return true;
         }
     }
@@ -383,20 +384,20 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
         FreeNativeMemory(ptrToFree);
     }
 
-    bool INativeSlabCacheOwner.IsPinValid(int slotIndex, ulong generation, ulong pinMask)
+    bool INativeSlabCacheOwner.IsPinValid(int slotIndex, ulong generation, ulong pinMask, ulong overflowToken)
     {
         lock (_gate)
         {
-            return IsPinValidLocked(slotIndex, generation, pinMask);
+            return IsPinValidLocked(slotIndex, generation, pinMask, overflowToken);
         }
     }
 
-    ReadOnlySpan<byte> INativeSlabCacheOwner.GetPinnedSpan(int slotIndex, ulong generation, ulong pinMask, int payloadLength)
+    ReadOnlySpan<byte> INativeSlabCacheOwner.GetPinnedSpan(int slotIndex, ulong generation, ulong pinMask, ulong overflowToken, int payloadLength)
     {
         nint basePtr;
         lock (_gate)
         {
-            ObjectDisposedException.ThrowIf(!IsPinValidLocked(slotIndex, generation, pinMask), typeof(SlabCachePin));
+            ObjectDisposedException.ThrowIf(!IsPinValidLocked(slotIndex, generation, pinMask, overflowToken), typeof(SlabCachePin));
             basePtr = _basePtr;
         }
 
@@ -409,7 +410,7 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
         }
     }
 
-    void INativeSlabCacheOwner.Unpin(int slotIndex, ulong generation, ulong pinMask)
+    void INativeSlabCacheOwner.Unpin(int slotIndex, ulong generation, ulong pinMask, ulong overflowToken)
     {
         nint ptrToFree = 0;
         lock (_gate)
@@ -434,22 +435,29 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
 
                 slot.ActivePinMask &= ~pinMask;
             }
-            else
+            else if (overflowToken == 0 || slot.OverflowTokens is null || !slot.OverflowTokens.Remove(overflowToken))
             {
-                if (slot.OverflowPins <= 0)
-                {
-                    return;
-                }
-
-                slot.OverflowPins--;
+                return;
             }
 
             slot.PinCount--;
             _totalActivePins--;
 
-            if (slot.PinCount == 0 && slot.State == StateDetached)
+            if (slot.PinCount == 0)
             {
-                ReclaimUnpinnedSlotLocked(slotIndex);
+                if (slot.State == StateDetached)
+                {
+                    ReclaimUnpinnedSlotLocked(slotIndex);
+                }
+                else
+                {
+                    // Bump generation and reset issued mask whenever the pin epoch drains to zero,
+                    // ensuring no stale pin copy from an earlier epoch can ever collide with future pins.
+                    slot.Generation = checked(slot.Generation + 1);
+                    slot.IssuedPinMask = 0;
+                    slot.ActivePinMask = 0;
+                    slot.OverflowTokens?.Clear();
+                }
             }
 
             if (_disposed && _totalActivePins == 0)
@@ -461,7 +469,7 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
         FreeNativeMemory(ptrToFree);
     }
 
-    private bool IsPinValidLocked(int slotIndex, ulong generation, ulong pinMask)
+    private bool IsPinValidLocked(int slotIndex, ulong generation, ulong pinMask, ulong overflowToken)
     {
         if (_basePtr == 0 || slotIndex < 0 || slotIndex >= _blockCount)
         {
@@ -474,21 +482,26 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
             return false;
         }
 
-        return pinMask != 0 ? (slot.ActivePinMask & pinMask) != 0 : slot.OverflowPins > 0;
+        return pinMask != 0
+            ? (slot.ActivePinMask & pinMask) != 0
+            : overflowToken != 0 && slot.OverflowTokens is { } tokens && tokens.Contains(overflowToken);
     }
 
-    private static ulong AcquirePinBitLocked(ref SlotMeta slot)
+    private (ulong PinMask, ulong OverflowToken) AcquirePinIdentityLocked(ref SlotMeta slot)
     {
-        if (slot.ActivePinMask != ulong.MaxValue)
+        if (slot.IssuedPinMask != ulong.MaxValue)
         {
-            int bit = BitOperations.TrailingZeroCount(~slot.ActivePinMask);
+            int bit = BitOperations.TrailingZeroCount(~slot.IssuedPinMask);
             ulong mask = 1UL << bit;
+            slot.IssuedPinMask |= mask;
             slot.ActivePinMask |= mask;
-            return mask;
+            return (mask, 0);
         }
 
-        slot.OverflowPins++;
-        return 0;
+        ulong token = checked(++_nextOverflowToken);
+        slot.OverflowTokens ??= [];
+        slot.OverflowTokens.Add(token);
+        return (0, token);
     }
 
     private bool TryAcquireWritableSlotLocked(
@@ -555,8 +568,9 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
         slot.State = StateResident;
         slot.Referenced = true;
         slot.PinCount = 0;
+        slot.IssuedPinMask = 0;
         slot.ActivePinMask = 0;
-        slot.OverflowPins = 0;
+        slot.OverflowTokens?.Clear();
 
         InsertIntoIndexLocked(slotIdx, hash);
         _residentCount++;
@@ -698,9 +712,10 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
         public int PayloadLength;
         public int State;
         public int PinCount;
-        public int OverflowPins;
         public ulong Generation;
+        public ulong IssuedPinMask;
         public ulong ActivePinMask;
+        public HashSet<ulong>? OverflowTokens;
         public bool Referenced;
     }
 }
