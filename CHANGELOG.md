@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.6.0] - 2026-12-03
+
 ### Added
 - **`Ferrous.Pedantic` (`FE0413`, `FE0421`, `FE0422`):**
   - Expanded `[NoAlloc]` (`FE0413` & `FE0422`) via a shared `NoAllocOperationDetector` to flag non-constant string interpolation (exempting `[InterpolatedStringHandler]` targets such as `Span<char>.TryWrite`), non-constant string `+`/`+=` concatenation, LINQ (`Enumerable.*` / `Queryable.*`), interface and reference-enumerator `foreach` loops (exempting arrays, spans, strings, and struct enumerators like `List<T>.Enumerator`), `yield` iterator state machines, non-empty heap collection expressions (exempting `ReadOnlySpan<T>` and `[]`), instance method group delegates (exempting cached static lambdas/method groups), high-confidence allocating BCL methods (`ToArray`, `ToList`, `ToDictionary`, `ToHashSet`, non-`string` `ToString()`, `Task.FromResult`/`Run`/`WhenAll`/`WhenAny`/`Delay`, and allocating `string.*` helpers), and `async Task`/`Task<T>`/`void` or unpooled `async ValueTask`/`ValueTask<T>` methods (permitting `[AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder))]`). Exempts cold `throw` expressions, `[Conditional]` calls (`Debug.Assert`), and `[DoesNotReturn]` throw helpers from `[NoAlloc]` (while keeping `FE0421` `[NoThrow]` tracking) and deduplicates direct self-recursive `FE0422` chains (hardened via OSS sweep on `Npgsql`, `Garnet`, and `Markdig`).
