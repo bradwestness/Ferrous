@@ -11,7 +11,13 @@ namespace Ferrous.Concurrency;
 public sealed class RwLock<T> : IDisposable
 {
     private readonly ReaderWriterLockSlim _rw = new(LockRecursionPolicy.NoRecursion);
+    private readonly Lock _tokenGate = new();
     private T _value;
+    private ulong _nextToken;
+    private ulong _writeToken;
+    private ulong _singleReaderToken;
+    private HashSet<ulong>? _activeReaderTokens;
+    private int _activeReaders;
     private int _disposed;
 
     /// <summary>Initializes a new <see cref="RwLock{T}"/> owning <paramref name="initialValue"/>.</summary>
@@ -27,7 +33,7 @@ public sealed class RwLock<T> : IDisposable
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         _rw.EnterReadLock();
-        return new ReadGuard<T>(this);
+        return new ReadGuard<T>(this, TrackReadAcquire());
     }
 
     /// <summary>Attempts to acquire shared read access without blocking.</summary>
@@ -37,7 +43,7 @@ public sealed class RwLock<T> : IDisposable
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         if (_rw.TryEnterReadLock(0))
         {
-            guard = new ReadGuard<T>(this);
+            guard = new ReadGuard<T>(this, TrackReadAcquire());
             return true;
         }
 
@@ -52,7 +58,9 @@ public sealed class RwLock<T> : IDisposable
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         _rw.EnterWriteLock();
-        return new WriteGuard<T>(this);
+        ulong token = Interlocked.Increment(ref _nextToken);
+        Volatile.Write(ref _writeToken, token);
+        return new WriteGuard<T>(this, token);
     }
 
     /// <summary>Attempts to acquire exclusive write access without blocking.</summary>
@@ -62,7 +70,9 @@ public sealed class RwLock<T> : IDisposable
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         if (_rw.TryEnterWriteLock(0))
         {
-            guard = new WriteGuard<T>(this);
+            ulong token = Interlocked.Increment(ref _nextToken);
+            Volatile.Write(ref _writeToken, token);
+            guard = new WriteGuard<T>(this, token);
             return true;
         }
 
@@ -82,22 +92,96 @@ public sealed class RwLock<T> : IDisposable
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal ref T GetValueRef() => ref _value;
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal void ExitRead() => _rw.ExitReadLock();
+    internal void ExitRead(ulong token)
+    {
+        if (!_rw.IsReadLockHeld || !TryReleaseReadToken(token))
+        {
+            return;
+        }
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal void ExitWrite() => _rw.ExitWriteLock();
+        _rw.ExitReadLock();
+    }
+
+    internal void ExitWrite(ulong token)
+    {
+        if (_rw.IsWriteLockHeld && Volatile.Read(ref _writeToken) == token)
+        {
+            Volatile.Write(ref _writeToken, 0);
+            _rw.ExitWriteLock();
+        }
+    }
+
+    private ulong TrackReadAcquire()
+    {
+        ulong token = Interlocked.Increment(ref _nextToken);
+        lock (_tokenGate)
+        {
+            if (_activeReaders == 0)
+            {
+                _activeReaders = 1;
+                _singleReaderToken = token;
+                return token;
+            }
+
+            _activeReaderTokens ??= [];
+            if (_singleReaderToken != 0)
+            {
+                _ = _activeReaderTokens.Add(_singleReaderToken);
+                _singleReaderToken = 0;
+            }
+
+            _ = _activeReaderTokens.Add(token);
+            _activeReaders++;
+            return token;
+        }
+    }
+
+    private bool TryReleaseReadToken(ulong token)
+    {
+        if (token == 0)
+        {
+            return false;
+        }
+
+        lock (_tokenGate)
+        {
+            if (_activeReaders <= 0)
+            {
+                return false;
+            }
+
+            if (_singleReaderToken == token)
+            {
+                _singleReaderToken = 0;
+                _activeReaders--;
+                return true;
+            }
+
+            if (_activeReaderTokens is not null && _activeReaderTokens.Remove(token))
+            {
+                _activeReaders--;
+                return true;
+            }
+
+            return false;
+        }
+    }
 }
 
-/// <summary>Stack-allocated shared read guard for <see cref="RwLock{T}"/>.</summary>
+/// <summary>
+/// Stack-allocated shared read guard for <see cref="RwLock{T}"/>.
+/// Carries a unique acquisition token so disposing a stale copy can never release another read lock.
+/// </summary>
 [MustUse("Dispose the ReadGuard to release the read lock.")]
 public ref struct ReadGuard<T>
 {
     private RwLock<T>? _lock;
+    private readonly ulong _token;
 
-    internal ReadGuard(RwLock<T> rwLock)
+    internal ReadGuard(RwLock<T> rwLock, ulong token)
     {
         _lock = rwLock;
+        _token = token;
     }
 
     /// <summary>Gets a read-only managed reference to the protected value.</summary>
@@ -119,20 +203,25 @@ public ref struct ReadGuard<T>
         if (rw is not null)
         {
             _lock = null;
-            rw.ExitRead();
+            rw.ExitRead(_token);
         }
     }
 }
 
-/// <summary>Stack-allocated exclusive write guard for <see cref="RwLock{T}"/>.</summary>
+/// <summary>
+/// Stack-allocated exclusive write guard for <see cref="RwLock{T}"/>.
+/// Carries a unique acquisition token so disposing a stale copy can never release another write lock.
+/// </summary>
 [MustUse("Dispose the WriteGuard to release the write lock.")]
 public ref struct WriteGuard<T>
 {
     private RwLock<T>? _lock;
+    private readonly ulong _token;
 
-    internal WriteGuard(RwLock<T> rwLock)
+    internal WriteGuard(RwLock<T> rwLock, ulong token)
     {
         _lock = rwLock;
+        _token = token;
     }
 
     /// <summary>Gets a mutable managed reference to the protected value.</summary>
@@ -154,7 +243,7 @@ public ref struct WriteGuard<T>
         if (rw is not null)
         {
             _lock = null;
-            rw.ExitWrite();
+            rw.ExitWrite(_token);
         }
     }
 }

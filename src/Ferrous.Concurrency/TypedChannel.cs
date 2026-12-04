@@ -80,8 +80,14 @@ public sealed class ChannelReceiver<T>
     {
         while (await _reader.WaitToReadAsync(cancellationToken))
         {
-            while (_reader.TryRead(out T? item))
+            while (true)
             {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!_reader.TryRead(out T? item))
+                {
+                    break;
+                }
+
                 yield return item;
             }
         }

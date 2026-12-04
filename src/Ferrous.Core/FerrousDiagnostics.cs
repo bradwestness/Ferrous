@@ -29,7 +29,7 @@ public static class FerrousDiagnostics
     /// <summary><c>FE0104</c>: Invalid <c>[InlineVec]</c> declaration.</summary>
     public const string InvalidInlineVec = "FE0104";
 
-    // --- Ownership & Borrowing (FE0200–FE0204) ---
+    // --- Ownership & Borrowing (FE0200–FE0205) ---
 
     /// <summary><c>FE0200</c>: Use of moved value after consumption by <c>[Consuming]</c> or <c>[ConsumesSelf]</c>.</summary>
     public const string UseAfterMove = "FE0200";
@@ -45,6 +45,9 @@ public static class FerrousDiagnostics
 
     /// <summary><c>FE0204</c>: Collection mutated while a live <c>Span&lt;T&gt;</c> view or <c>foreach</c> enumerator is active.</summary>
     public const string CollectionMutatedWhileBorrowed = "FE0204";
+
+    /// <summary><c>FE0205</c>: Copying a <c>[MustUse]</c> disposable guard struct by value.</summary>
+    public const string GuardStructCopied = "FE0205";
 
     // --- Typestate Protocols (FE0300–FE0303) ---
 

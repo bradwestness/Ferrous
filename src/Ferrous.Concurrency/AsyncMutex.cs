@@ -6,16 +6,20 @@ namespace Ferrous.Concurrency;
 /// <summary>
 /// An async-capable data-owning mutual exclusion primitive inspired by <c>tokio::sync::Mutex&lt;T&gt;</c>.
 /// Uses a zero-allocation fast path when uncontended, a single-allocation <see cref="IValueTaskSource{TResult}"/>
-/// FIFO waiter queue under contention, cleanly faults queued waiters on <see cref="Dispose"/>,
-/// and never throws from guard disposal.
+/// intrusive FIFO waiter queue under contention (O(1) unlink on cancellation), acquisition-token-guarded
+/// <see cref="AsyncMutexGuard{T}"/> release (preventing stale copied guards from releasing another holder's lock),
+/// cleanly faults queued waiters on <see cref="Dispose"/>, and never throws from guard disposal.
 /// Compiled with .NET 11 runtime async (<c>runtime-async=on</c>) on <c>net11.0</c>.
 /// </summary>
 /// <typeparam name="T">The type of the protected value.</typeparam>
 public sealed class AsyncMutex<T> : IDisposable
 {
     private readonly Lock _gate = new();
-    private readonly Queue<Waiter> _waiters = new();
+    private Waiter? _head;
+    private Waiter? _tail;
     private T _value;
+    private ulong _nextToken;
+    private ulong _holderToken;
     private bool _locked;
     private bool _disposed;
 
@@ -47,14 +51,16 @@ public sealed class AsyncMutex<T> : IDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
 
-            if (!_locked && _waiters.Count == 0)
+            if (!_locked && _head is null)
             {
                 _locked = true;
-                return ValueTask.FromResult(new AsyncMutexGuard<T>(this));
+                ulong token = ++_nextToken;
+                _holderToken = token;
+                return ValueTask.FromResult(new AsyncMutexGuard<T>(this, token));
             }
 
             waiter = new Waiter();
-            _waiters.Enqueue(waiter);
+            EnqueueLocked(waiter);
         }
 
         RegisterCancellation(waiter, cancellationToken);
@@ -77,10 +83,12 @@ public sealed class AsyncMutex<T> : IDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
 
-            if (!_locked && _waiters.Count == 0)
+            if (!_locked && _head is null)
             {
                 _locked = true;
-                guard = new AsyncMutexGuard<T>(this);
+                ulong token = ++_nextToken;
+                _holderToken = token;
+                guard = new AsyncMutexGuard<T>(this, token);
                 return true;
             }
         }
@@ -104,9 +112,9 @@ public sealed class AsyncMutex<T> : IDisposable
             }
 
             _disposed = true;
-            while (_waiters.Count > 0)
+            while (_head is { } waiter)
             {
-                Waiter waiter = _waiters.Dequeue();
+                RemoveLocked(waiter);
                 if (!waiter.Done)
                 {
                     waiter.Done = true;
@@ -129,22 +137,25 @@ public sealed class AsyncMutex<T> : IDisposable
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal ref T GetValueRef() => ref _value;
 
-    internal void Release()
+    internal void Release(ulong token)
     {
         Waiter? next = null;
+        ulong nextToken = 0;
         lock (_gate)
         {
-            if (!_locked)
+            if (!_locked || _holderToken != token)
             {
                 return;
             }
 
-            while (!_disposed && _waiters.Count > 0)
+            while (!_disposed && _head is { } candidate)
             {
-                Waiter candidate = _waiters.Dequeue();
+                RemoveLocked(candidate);
                 if (!candidate.Done)
                 {
                     candidate.Done = true;
+                    nextToken = ++_nextToken;
+                    _holderToken = nextToken;
                     next = candidate;
                     break;
                 }
@@ -153,14 +164,66 @@ public sealed class AsyncMutex<T> : IDisposable
             if (next is null)
             {
                 _locked = false;
+                _holderToken = 0;
             }
         }
 
         if (next is not null)
         {
             next.Registration.Dispose();
-            next.SetResult(new AsyncMutexGuard<T>(this));
+            next.Grant(this, nextToken);
         }
+    }
+
+    private void EnqueueLocked(Waiter waiter)
+    {
+        waiter.Prev = _tail;
+        waiter.Next = null;
+        waiter.InQueue = true;
+
+        if (_tail is not null)
+        {
+            _tail.Next = waiter;
+        }
+        else
+        {
+            _head = waiter;
+        }
+
+        _tail = waiter;
+    }
+
+    private void RemoveLocked(Waiter waiter)
+    {
+        if (!waiter.InQueue)
+        {
+            return;
+        }
+
+        Waiter? prev = waiter.Prev;
+        Waiter? next = waiter.Next;
+
+        if (prev is not null)
+        {
+            prev.Next = next;
+        }
+        else
+        {
+            _head = next;
+        }
+
+        if (next is not null)
+        {
+            next.Prev = prev;
+        }
+        else
+        {
+            _tail = prev;
+        }
+
+        waiter.Prev = null;
+        waiter.Next = null;
+        waiter.InQueue = false;
     }
 
     private void RegisterCancellation(Waiter waiter, CancellationToken cancellationToken)
@@ -204,6 +267,7 @@ public sealed class AsyncMutex<T> : IDisposable
             if (!waiter.Done)
             {
                 waiter.Done = true;
+                RemoveLocked(waiter);
                 shouldCancel = true;
             }
         }
@@ -222,13 +286,19 @@ public sealed class AsyncMutex<T> : IDisposable
             RunContinuationsAsynchronously = true,
         };
 
+        public Waiter? Prev { get; set; }
+
+        public Waiter? Next { get; set; }
+
+        public bool InQueue { get; set; }
+
         public bool Done { get; set; }
 
         public CancellationTokenRegistration Registration { get; set; }
 
         public ValueTask<AsyncMutexGuard<T>> AsValueTask() => new(this, _core.Version);
 
-        public void SetResult(AsyncMutexGuard<T> guard) => _core.SetResult(guard);
+        public void Grant(AsyncMutex<T> owner, ulong token) => _core.SetResult(new AsyncMutexGuard<T>(owner, token));
 
         public void SetException(Exception exception) => _core.SetException(exception);
 
@@ -246,17 +316,20 @@ public sealed class AsyncMutex<T> : IDisposable
 
 /// <summary>
 /// A RAII guard providing exclusive access to the value owned by an <see cref="AsyncMutex{T}"/>.
+/// Carries a unique acquisition token so disposing a stale copy can never release another holder's lock.
 /// </summary>
 /// <typeparam name="T">The type of the protected value.</typeparam>
 [MustUse("Dispose the AsyncMutexGuard (e.g., with 'using var guard = await mutex.LockAsync();') to release the lock.")]
 public struct AsyncMutexGuard<T> : IDisposable
 {
     private AsyncMutex<T>? _mutex;
+    private readonly ulong _token;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal AsyncMutexGuard(AsyncMutex<T> mutex)
+    internal AsyncMutexGuard(AsyncMutex<T> mutex, ulong token)
     {
         _mutex = mutex;
+        _token = token;
     }
 
     /// <summary>
@@ -283,7 +356,7 @@ public struct AsyncMutexGuard<T> : IDisposable
         if (mutex is not null)
         {
             _mutex = null;
-            mutex.Release();
+            mutex.Release(_token);
         }
     }
 }

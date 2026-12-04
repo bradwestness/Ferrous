@@ -10,3 +10,4 @@ FE0201 | Usage | Error | OwnershipAnalyzer
 FE0202 | Usage | Error | BorrowAnalyzer
 FE0203 | Usage | Error | BorrowAnalyzer
 FE0204 | Usage | Warning | CollectionMutationAnalyzer
+FE0205 | Usage | Warning | GuardStructCopyAnalyzer

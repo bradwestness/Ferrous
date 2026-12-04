@@ -53,11 +53,20 @@ Delegating directly to `ChannelReader<T>.ReadAllAsync(...)` inherited the BCL it
 
 Delegating `Instant.Now()` to `Instant.Now(TimeProvider.System)` keeps zero-allocation performance, makes `Instant.Now()` comparable with `Instant.Now(TimeProvider.System)`, and lets `Faultline.Rewriter` automatically virtualize `Instant.Now()`—including per-host `SimClock` offsets and linear ppm drift!
 
-### 7. `Ferrous.Http`: Mid-Body Network Faults & Response Disposal
-Running `Ferrous.Http` against `SimNetwork` partitions, host crashes (TCP RST), and mid-body stream faults led to consolidating request/response handling into a single `SendAndReadAsync<T>` helper:
+### 7. `Ferrous.Http`: Mid-Body Network Faults, Invalid Charsets & Cancellation Sweeps
+Running `Ferrous.Http` against `SimNetwork` partitions, host crashes (TCP RST), `SimChaosProfiles.RollingRestarts`, `SimRunner.SweepCancellation`, and mid-body stream faults led to consolidating request/response handling into a single `SendAndReadAsync<T>` helper:
 
 - Guarantees `using HttpResponseMessage response` on both 2xx and non-2xx paths (preventing response leaks if reading a non-2xx error body fails).
-- Catches `HttpRequestException`, `IOException`, timeout `TaskCanceledException`, and `JsonException` across **both** header send and body read so mid-body resets always return typed `Result.Err(HttpError)`.
+- Catches `HttpRequestException`, `IOException`, timeout `OperationCanceledException` (when `!cancellationToken.IsCancellationRequested`), `JsonException`, and invalid `Content-Type` charset errors (`InvalidOperationException` / `NotSupportedException`) across response reads so network/content faults always return typed `Result.Err(HttpError)` while caller cancellation propagates cleanly.
+
+### 8. Faultline `1.6.0` Adversarial Sweep Findings (`ExploreSchedules`, `SweepCancellation`, Liveness & Preemption Injection)
+Upgrading to **Faultline `1.6.0`** and adding `AdversarialFaultlineTests` (synchronous preemption-point injection, bounded-preemption `SimRunner.ExploreSchedules`, strict per-await `SimRunner.SweepCancellation` / `SweepException`, and `SimWorld.AssertProgressAsync`) exposed five more edge-case bugs:
+
+- **Stale copied guard structs releasing active locks (`AsyncMutex<T>`, `AsyncRwLock<T>`, `Mutex<T>`, `RwLock<T>`):** Disposing a copied value-type guard after the lock moved on to another holder (or within the same concurrent read batch) could release another holder's lock or corrupt the active reader count. Fixed with monotonic acquisition tokens on all 6 async & sync guards plus a new compile-time Roslyn analyzer rule **`FE0205`** (`GuardStructCopyAnalyzer`) forbidding by-value copies of `[MustUse]` disposable guard structs.
+- **Unbounded canceled-waiter retention (`AsyncMutex<T>`, `AsyncRwLock<T>`):** Replaced `Queue<Waiter>` with an intrusive doubly-linked FIFO queue so canceled waiters unlink in O(1) immediately while a lock is held.
+- **`TaskScope.RunAsync` parent cancellation swallowing:** `SimRunner.SweepCancellation` caught `TaskScope.RunAsync(..., ct)` silently returning normally when `ct` fired during `WaitAllAsync()` and leaking the disposed linked token when `ct` fired during `body`. Fixed to propagate `ct` cleanly after draining all children.
+- **`TaskScope.DisposeAsync()` post-`WaitAllAsync` hang:** `SimWorld.AssertProgressAsync` caught `DisposeAsync()` skipping `Cancel()` and hanging if a new child was spawned after an earlier `WaitAllAsync()` call. Fixed by resetting `_awaited` under `_gate` on every `Spawn`.
+- **`TypedChannel.ReceiveAllAsync` mid-buffer cancellation:** Fixed `ReceiveAllAsync(ct)` to check `ct.ThrowIfCancellationRequested()` before each buffered `TryRead` so canceled consumers stop immediately without stealing items from sibling consumers.
 
 ---
 

@@ -187,13 +187,13 @@ public static class FerrousHttpClientExtensions
             using HttpResponseMessage response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
-                string body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+                string body = await ReadErrorBodySafeAsync(response.Content, cancellationToken).ConfigureAwait(false);
                 int code = (int)response.StatusCode;
                 string reason = response.ReasonPhrase ?? response.StatusCode.ToString();
                 return Result.Err<T, HttpError>(HttpError.HttpStatus(code, reason, body));
             }
 
-            return await reader(response, cancellationToken).ConfigureAwait(false);
+            return await ReadSuccessBodyAsync(response, reader, cancellationToken).ConfigureAwait(false);
         }
         catch (HttpRequestException ex)
         {
@@ -203,13 +203,44 @@ public static class FerrousHttpClientExtensions
         {
             return Result.Err<T, HttpError>(HttpError.NetworkError(ex.Message));
         }
-        catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
         {
             return Result.Err<T, HttpError>(HttpError.Timeout(ex.Message));
         }
         catch (JsonException ex)
         {
             return Result.Err<T, HttpError>(HttpError.DeserializationError(ex.Message));
+        }
+        catch (NotSupportedException ex)
+        {
+            return Result.Err<T, HttpError>(HttpError.DeserializationError(ex.Message));
+        }
+    }
+
+    private static async Task<Result<T, HttpError>> ReadSuccessBodyAsync<T>(
+        HttpResponseMessage response,
+        Func<HttpResponseMessage, CancellationToken, Task<Result<T, HttpError>>> reader,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await reader(response, cancellationToken).ConfigureAwait(false);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Result.Err<T, HttpError>(HttpError.DeserializationError(ex.Message));
+        }
+    }
+
+    private static async Task<string> ReadErrorBodySafeAsync(HttpContent content, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (InvalidOperationException)
+        {
+            return string.Empty;
         }
     }
 

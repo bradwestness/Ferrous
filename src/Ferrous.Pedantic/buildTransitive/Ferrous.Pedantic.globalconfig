@@ -7,6 +7,7 @@ dotnet_diagnostic.FE0201.severity = error
 dotnet_diagnostic.FE0202.severity = error
 dotnet_diagnostic.FE0203.severity = error
 dotnet_diagnostic.FE0204.severity = error
+dotnet_diagnostic.FE0205.severity = error
 dotnet_diagnostic.FE0300.severity = error
 dotnet_diagnostic.FE0301.severity = error
 dotnet_diagnostic.FE0302.severity = error

@@ -57,10 +57,18 @@ public sealed class TaskScope : IAsyncDisposable
     public static async Task RunAsync(Func<TaskScope, Task> body, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(body);
+        cancellationToken.ThrowIfCancellationRequested();
+
         await using var scope = new TaskScope(cancellationToken);
         try
         {
             await body(scope);
+        }
+        catch (OperationCanceledException oce) when (cancellationToken.IsCancellationRequested && oce.CancellationToken == scope.Token)
+        {
+            scope._suppressDisposeRethrow = true;
+            scope.Cancel();
+            cancellationToken.ThrowIfCancellationRequested();
         }
         catch
         {
@@ -70,6 +78,7 @@ public sealed class TaskScope : IAsyncDisposable
         }
 
         await scope.WaitAllAsync();
+        cancellationToken.ThrowIfCancellationRequested();
     }
 
     /// <summary>
@@ -85,6 +94,7 @@ public sealed class TaskScope : IAsyncDisposable
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
+            _awaited = false;
             _spawningCount++;
         }
 
@@ -122,6 +132,7 @@ public sealed class TaskScope : IAsyncDisposable
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
+            _awaited = false;
             _spawningCount++;
         }
 
@@ -183,9 +194,16 @@ public sealed class TaskScope : IAsyncDisposable
     /// </summary>
     public async ValueTask WaitAllAsync()
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+        }
+
         await DrainAllTasksAsync();
-        _awaited = true;
+        lock (_gate)
+        {
+            _awaited = true;
+        }
 
         Exception? failure = Volatile.Read(ref _firstFailure);
         if (failure is not null)
@@ -227,7 +245,13 @@ public sealed class TaskScope : IAsyncDisposable
         Exception? thrown = null;
         try
         {
-            if (!_awaited)
+            bool wasAwaited;
+            lock (_gate)
+            {
+                wasAwaited = _awaited;
+            }
+
+            if (!wasAwaited)
             {
                 Cancel();
             }
@@ -236,7 +260,13 @@ public sealed class TaskScope : IAsyncDisposable
 
             _cts.Dispose();
 
-            if (!_awaited && !_suppressDisposeRethrow)
+            bool shouldRethrow;
+            lock (_gate)
+            {
+                shouldRethrow = !_awaited && !_suppressDisposeRethrow;
+            }
+
+            if (shouldRethrow)
             {
                 Exception? failure = Volatile.Read(ref _firstFailure);
                 if (failure is not null)

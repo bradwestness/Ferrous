@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`Ferrous.Ownership` (`FE0205` / `GuardStructCopyAnalyzer`):** New Roslyn analyzer flagging by-value copies of `[MustUse]` disposable guard structs (`AsyncMutexGuard<T>`, `AsyncReadGuard<T>`, `AsyncWriteGuard<T>`, `MutexGuard<T>`, `ReadGuard<T>`, `WriteGuard<T>`, `ScopeGuard`, `RentedBuffer<T>`, `ScopedValue<T>`, and custom `[MustUse]` disposable structs) via local/field assignment, by-value argument passing, `with` expressions, boxing, or tuples, while permitting single-owner `using`, `in`/`ref` borrows, `return`, `out` transfers, and discards. Escalated to `error` under `<FerrousPedantic>true</FerrousPedantic>`.
+- **Faultline `1.6.0` Adversarial Simulation Suite:** Upgraded `Faultline`, `Faultline.Analyzers`, `Faultline.Rewriter`, and `Faultline.Testing` from `0.3.2` to `1.6.0` and added `AdversarialFaultlineTests` exercising synchronous preemption-point injection (`<FaultlinePreemptionTypes>`), bounded-preemption schedule exploration (`SimRunner.ExploreSchedules`), per-await cancellation & exception sweeps (`SimRunner.SweepCancellation` / `SimRunner.SweepException`), liveness assertions (`SimWorld.AssertProgressAsync`), rewriter verification (`SimWorld.AssertAssemblyRewritten`), and chaos profiles (`SimChaosProfiles.RollingRestarts`).
+
+### Fixed
+- **`Ferrous.Concurrency` (`AsyncMutex<T>`, `AsyncRwLock<T>`, `Mutex<T>`, `RwLock<T>`):**
+  - Attached monotonic acquisition tokens to `AsyncMutexGuard<T>`, `AsyncReadGuard<T>`, `AsyncWriteGuard<T>`, `MutexGuard<T>`, `ReadGuard<T>`, and `WriteGuard<T>` so disposing a stale copied struct guard is always a safe no-op and can never release another holder's lock or corrupt active reader counts (even within the same concurrent read batch).
+  - Replaced `Queue<Waiter>` inside `AsyncMutex<T>` and `AsyncRwLock<T>` with an intrusive doubly-linked FIFO waiter queue so canceled waiters are unlinked in O(1) immediately instead of accumulating while a lock is held.
+- **`Ferrous.Concurrency` (`TaskScope`):**
+  - Fixed `TaskScope.RunAsync(..., cancellationToken)` silently swallowing parent `CancellationToken` cancellation during `WaitAllAsync()` and leaking the disposed internal linked token instead of propagating the caller's `cancellationToken`.
+  - Fixed `TaskScope.DisposeAsync()` skipping `Cancel()` and hanging on children spawned after an earlier `WaitAllAsync()` call (resets `_awaited` under `_gate` on new `Spawn`).
+- **`Ferrous.Concurrency` (`TypedChannel`):**
+  - Fixed `ChannelReceiver<T>.ReceiveAllAsync(ct)` ignoring `CancellationToken` while draining already-buffered items; now checks `cancellationToken.ThrowIfCancellationRequested()` before each `TryRead` so canceled consumers stop immediately without stealing buffered items from sibling consumers.
+- **`Ferrous.Http` (`FerrousHttpClientExtensions`):**
+  - Fixed `SendAndReadAsync` catching only `TaskCanceledException` instead of base `OperationCanceledException` on internal timeouts when `!cancellationToken.IsCancellationRequested`, and handled invalid response `Content-Type` charsets (`InvalidOperationException` / `NotSupportedException`) cleanly as `HttpError.DeserializationError` (or empty error body on non-2xx `HttpStatus`).
+
 ## [3.4.3] - 2026-12-03
 
 ### Fixed

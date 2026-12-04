@@ -214,4 +214,66 @@ public sealed class FerrousHttpTests
             onHttpStatus: static (_, _, _) => { },
             onDeserializationError: static _ => { }));
     }
+
+    [Fact]
+    public async Task UnsupportedContentExceptionsOn2xxAndErrorResponses_ReturnTypedHttpErrors()
+    {
+        using var notSupported200 = new HttpClient(new StubHandler((_, _) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ThrowingReadContent(() => new NotSupportedException("unsupported media type")),
+            })))
+        {
+            BaseAddress = new Uri("https://example.test"),
+        };
+
+        Result<string, HttpError> res200 = await notSupported200.GetStringResultAsync("/unsupported");
+        Assert.True(res200.TryGetErr(out HttpError err200));
+        Assert.True(err200.IsDeserializationError);
+
+        using var badCharset200 = new HttpClient(new StubHandler((_, _) =>
+        {
+            var content = new ByteArrayContent(Encoding.UTF8.GetBytes("{\"id\":1,\"name\":\"a\"}"));
+            content.Headers.TryAddWithoutValidation("Content-Type", "application/json; charset=bogus-encoding");
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
+        }))
+        {
+            BaseAddress = new Uri("https://example.test"),
+        };
+
+        Result<string, HttpError> resInv = await badCharset200.GetStringResultAsync("/bad-charset");
+        Assert.True(resInv.TryGetErr(out HttpError errInv));
+        Assert.True(errInv.IsDeserializationError);
+
+        using var badCharset500 = new HttpClient(new StubHandler((_, _) =>
+        {
+            var content = new ByteArrayContent(Encoding.UTF8.GetBytes("backend exploded"));
+            content.Headers.TryAddWithoutValidation("Content-Type", "text/plain; charset=bogus-encoding");
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadGateway) { Content = content });
+        }))
+        {
+            BaseAddress = new Uri("https://example.test"),
+        };
+
+        Result<string, HttpError> res500 = await badCharset500.GetStringResultAsync("/err-charset");
+        Assert.True(res500.TryGetErr(out HttpError err500));
+        Assert.True(err500.TryGetHttpStatus(out int statusCode, out _, out string? errBody));
+        Assert.Equal(502, statusCode);
+        Assert.Equal(string.Empty, errBody);
+    }
+
+    private sealed class ThrowingReadContent(Func<Exception> exceptionFactory) : HttpContent
+    {
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context)
+            => Task.FromException(exceptionFactory());
+
+        protected override Task<Stream> CreateContentReadStreamAsync()
+            => Task.FromException<Stream>(exceptionFactory());
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = -1;
+            return false;
+        }
+    }
 }

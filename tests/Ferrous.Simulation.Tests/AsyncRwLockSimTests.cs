@@ -250,12 +250,16 @@ public sealed class AsyncRwLockSimTests
                 using var rw = new AsyncRwLock<int>(5);
 
                 AsyncReadGuard<int> r1 = await rw.ReadAsync();
+#pragma warning disable FE0205 // Intentionally testing runtime token defense against copied guards
                 AsyncReadGuard<int> rCopy = r1;
+#pragma warning restore FE0205
                 r1.Dispose();
                 rCopy.Dispose();
 
                 AsyncWriteGuard<int> w1 = await rw.WriteAsync();
+#pragma warning disable FE0205 // Intentionally testing runtime token defense against copied guards
                 AsyncWriteGuard<int> wCopy = w1;
+#pragma warning restore FE0205
                 w1.Value = 42;
                 w1.Dispose();
                 wCopy.Dispose();

@@ -11,6 +11,8 @@ public sealed class Mutex<T>
 {
     private readonly Lock _lock = new();
     private T _value;
+    private ulong _nextToken;
+    private ulong _holderToken;
 
     /// <summary>
     /// Initializes a new <see cref="Mutex{T}"/> owning <paramref name="initialValue"/>.
@@ -31,7 +33,9 @@ public sealed class Mutex<T>
     public MutexGuard<T> Lock()
     {
         _lock.Enter();
-        return new MutexGuard<T>(this);
+        ulong token = ++_nextToken;
+        _holderToken = token;
+        return new MutexGuard<T>(this, token);
     }
 
     /// <summary>
@@ -48,7 +52,9 @@ public sealed class Mutex<T>
     {
         if (_lock.TryEnter())
         {
-            guard = new MutexGuard<T>(this);
+            ulong token = ++_nextToken;
+            _holderToken = token;
+            guard = new MutexGuard<T>(this, token);
             return true;
         }
 
@@ -84,23 +90,33 @@ public sealed class Mutex<T>
     internal ref T GetValueRef() => ref _value;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal void Exit() => _lock.Exit();
+    internal void Exit(ulong token)
+    {
+        if (_lock.IsHeldByCurrentThread && _holderToken == token)
+        {
+            _holderToken = 0;
+            _lock.Exit();
+        }
+    }
 }
 
 /// <summary>
 /// A stack-allocated RAII guard providing exclusive access to the value owned by a <see cref="Mutex{T}"/>.
 /// Because this is a <see langword="ref struct"/>, it cannot escape to the heap or be held across <c>await</c>.
+/// Carries a unique acquisition token so disposing a stale copy can never release another holder's lock.
 /// </summary>
 /// <typeparam name="T">The type of the protected value.</typeparam>
 [MustUse("Dispose the MutexGuard (e.g., with 'using var guard = mutex.Lock();') to release the lock.")]
 public ref struct MutexGuard<T>
 {
     private Mutex<T>? _mutex;
+    private readonly ulong _token;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal MutexGuard(Mutex<T> mutex)
+    internal MutexGuard(Mutex<T> mutex, ulong token)
     {
         _mutex = mutex;
+        _token = token;
     }
 
     /// <summary>
@@ -127,7 +143,7 @@ public ref struct MutexGuard<T>
         if (mutex is not null)
         {
             _mutex = null;
-            mutex.Exit();
+            mutex.Exit(_token);
         }
     }
 }

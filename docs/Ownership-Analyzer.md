@@ -2,7 +2,7 @@
 
 > **What are Ownership, Moves, and Borrowing?** **Ownership** tracks which variable currently controls a resource (like a pooled buffer or state handle). **Moving** transfers ownership to a callee (`[Consuming]` / `[ConsumesSelf]`) so reusing the old variable becomes a compile error. **Borrowing** (`[Borrow]` / `[BorrowMut]`) temporarily lends a value without transferring ownership while preventing simultaneous mutable aliasing or escaping references. *(New to Rust terminology? See [[Rust Concepts for C# Developers|Concepts-Glossary]].)*
 
-`Ferrous.Ownership` runs a forward fixed-point data-flow analysis over Roslyn's `ControlFlowGraph` to enforce Rust-style **affine move semantics** (`FE0200`–`FE0201`), **borrowing exclusivity & escape rules** (`FE0202`–`FE0203`), and **live-span/enumerator collection mutation checks** (`FE0204`) in C#.
+`Ferrous.Ownership` runs a forward fixed-point data-flow analysis over Roslyn's `ControlFlowGraph` to enforce Rust-style **affine move semantics** (`FE0200`–`FE0201`), **borrowing exclusivity & escape rules** (`FE0202`–`FE0203`), **live-span/enumerator collection mutation checks** (`FE0204`), and **disposable `[MustUse]` guard-struct copy prevention** (`FE0205`) in C#.
 
 ---
 
@@ -94,3 +94,4 @@ public sealed class Processor
 | **`FE0202`** | Error | Conflicting mutable borrow (aliasing-XOR-mutability) on `[Borrow]`, `[BorrowMut]`, or `ref`/`in`/`out` arguments in a single invocation. |
 | **`FE0203`** | Error | `[Borrow]` or `[BorrowMut]` parameter escapes its method via `return`, field/property assignment, or closure capture. |
 | **`FE0204`** | Warning | Collection mutated while a `CollectionsMarshal.AsSpan` / `GetValueRefOrNullRef` borrow or `foreach` enumerator is still live (Rust `E0502`). |
+| **`FE0205`** | Warning | Copying a `[MustUse]` disposable guard struct (`AsyncMutexGuard<T>`, `AsyncReadGuard<T>`, `AsyncWriteGuard<T>`, `MutexGuard<T>`, `ReadGuard<T>`, `WriteGuard<T>`, `ScopeGuard`, `RentedBuffer<T>`, etc.) by value via assignment, argument passing, `with`, boxing, or tuples. |

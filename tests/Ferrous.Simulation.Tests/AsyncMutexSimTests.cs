@@ -192,7 +192,9 @@ public sealed class AsyncMutexSimTests
             {
                 using var mutex = new AsyncMutex<int>(1);
                 AsyncMutexGuard<int> guard = await mutex.LockAsync();
+#pragma warning disable FE0205 // Intentionally testing runtime token defense against copied guards
                 AsyncMutexGuard<int> copy = guard;
+#pragma warning restore FE0205
 
                 guard.Dispose();
                 copy.Dispose();

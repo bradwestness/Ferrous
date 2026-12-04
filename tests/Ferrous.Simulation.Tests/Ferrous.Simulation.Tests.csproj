@@ -3,7 +3,8 @@
     <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
-    <FaultlineRewriteAssemblies>Ferrous.Results,Ferrous.Concurrency,Ferrous.Http,Ferrous.Guard,Ferrous.Simulation.Tests</FaultlineRewriteAssemblies>
+    <FaultlineRewriteAssemblies>Ferrous.Results,Ferrous.Concurrency,Ferrous.Http,Ferrous.Simulation.Tests</FaultlineRewriteAssemblies>
+    <FaultlinePreemptionTypes>Ferrous.Concurrency.AsyncMutex*,Ferrous.Concurrency.AsyncRwLock*,Ferrous.Concurrency.TaskScope</FaultlinePreemptionTypes>
   </PropertyGroup>
 
   <ItemGroup>
