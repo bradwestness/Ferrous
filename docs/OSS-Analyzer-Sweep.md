@@ -102,7 +102,7 @@ All 16 repositories below were swept with **0 `AD0001` crashes** in any Ferrous 
 | **RabbitMQ.Client** (`rabbitmq/rabbitmq-dotnet-client`) | `RabbitMQ.Client` | `net8.0` | 314 | 0 | 0 new false positives on hardened rules |
 | **LiteDB** (`mbdavid/LiteDB`) | `LiteDB` | `netstandard2.0` | 469 | 0 | 0 new false positives on hardened rules |
 | **Azure Cosmos DB .NET SDK** (`Azure/azure-cosmos-dotnet-v3`) | `Microsoft.Azure.Cosmos.Direct` | `netstandard2.0` | 525 | 0 | Swept via `dotnet fe check`; hardened `FE0502` (`try/finally` lock release) & `FE0204` (field receiver identity) |
-| **FusionCache** (`ZiggyCreatures/FusionCache`) | All 15 `src/` projects | `netstandard2.0`–`net10.0` | 249 | 0 | Swept via `dotnet fe check`; surfaced `FE0434` (`StripedAsyncKeyedMemoryLocker.Dispose()`, `MemoryDistributedLocker : IDisposable`) & `FE0506` (`ChaosSerializer`); hardened `FE0408` (`await Task.WhenAny`) & `FE0439` (`MemoryMarshal.GetReference`) |
+| **FusionCache** (`ZiggyCreatures/FusionCache`) | All 15 `src/` projects | `netstandard2.0`–`net10.0` | 249 | 0 | **3 real bugs found & PRs submitted**: [#679](https://github.com/ZiggyCreatures/FusionCache/pull/679) (`FE0434`), [#681](https://github.com/ZiggyCreatures/FusionCache/pull/681) (`FE0434`), [#683](https://github.com/ZiggyCreatures/FusionCache/pull/683) (`FE0506`); hardened `FE0408` (`await Task.WhenAny`) & `FE0439` (`MemoryMarshal.GetReference`) |
 
 ---
 
@@ -118,11 +118,16 @@ All 16 repositories below were swept with **0 `AD0001` crashes** in any Ferrous 
    * **Finding:** Eight `LoggerExtensions.Log*(..., Id)` calls in `NpgsqlConnector.cs` and `NpgsqlDataReader.cs` passed `Id` / `Connector.Id` with 0 template placeholders, boxing `Id` into `object[]` and silently discarding it from both formatted messages and structured log state.
    * **Fix:** Converted all 8 call sites to `[LoggerMessage]` methods in `LogMessages.cs` with `int ConnectorId` + regression test in `LoggingTests.cs`.
 
+3. **FusionCache — 3 Disposal & Cancellation Bugs (`FE0434`, `FE0506`)**
+   * **`StripedAsyncKeyedMemoryLocker.Dispose()` no-op (`FE0434`):** [ZiggyCreatures/FusionCache#678](https://github.com/ZiggyCreatures/FusionCache/issues/678) · [PR #679](https://github.com/ZiggyCreatures/FusionCache/pull/679) — `Dispose()` was empty and never disposed `_locker` (`StripedAsyncKeyedLocker<string>`, 4,049 `SemaphoreSlim` stripes by default). Added idempotent `_locker?.Dispose()` matching `AsyncKeyedMemoryLocker` + regression test.
+   * **`MemoryDistributedLocker` missing `IDisposable` (`FE0434`):** [ZiggyCreatures/FusionCache#680](https://github.com/ZiggyCreatures/FusionCache/issues/680) · [PR #681](https://github.com/ZiggyCreatures/FusionCache/pull/681) — Implemented `public void Dispose()` (compacting and disposing `_lockCache`) without declaring `: IDisposable`, preventing `using` statements and `ServiceProvider` automatic disposal. Added `, IDisposable` + DI disposal regression test.
+   * **`ChaosSerializer` drops `CancellationToken` (`FE0506`):** [ZiggyCreatures/FusionCache#682](https://github.com/ZiggyCreatures/FusionCache/issues/682) · [PR #683](https://github.com/ZiggyCreatures/FusionCache/pull/683) — `SerializeAsync` and `DeserializeAsync` called `MaybeChaosAsync()` without forwarding `token`, preventing chaos delays from honoring cancellation. Forwarded `token` + regression test.
+
 ---
 
 ## Ferrous Precision Improvements Surfaced
 
-Every false positive discovered during the 15-repo sweep was fixed and locked down with regression tests:
+Every false positive discovered during the 16-repo sweep was fixed and locked down with regression tests:
 
 | Rule | Pattern Surfaced | Source Repo(s) | Shipped In |
 | --- | --- | --- | --- |
