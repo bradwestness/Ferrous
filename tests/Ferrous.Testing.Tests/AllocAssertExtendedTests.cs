@@ -3,6 +3,8 @@ using System.Threading.Tasks.Sources;
 using Ferrous.Testing;
 using Xunit;
 
+[assembly: CollectionBehavior(DisableTestParallelization = true)]
+
 namespace Ferrous.Testing.Tests;
 
 [CollectionDefinition("AllocAssertSerial", DisableParallelization = true)]
@@ -151,6 +153,28 @@ public sealed class AllocAssertExtendedTests
     {
         var source = new ReusableAsyncSource();
         await AllocAssert.ZeroAsync(() => source.StartZeroAllocAsync(), warmupIterations: 0);
+    }
+
+    [Fact]
+    public async Task ZeroAsync_DetectsCrossThreadAllocationAfterAsyncSuspension()
+    {
+        await Assert.ThrowsAsync<FerrousAssertionException>(() =>
+            AllocAssert.ZeroAsync(
+                static async () =>
+                {
+                    await Task.Yield();
+                    _ = new byte[512];
+                },
+                warmupIterations: 0));
+
+        await Assert.ThrowsAsync<FerrousAssertionException>(() =>
+            AllocAssert.ZeroAsync(
+                static async ValueTask () =>
+                {
+                    await Task.Yield();
+                    _ = new byte[512];
+                },
+                warmupIterations: 0));
     }
 
     private sealed class ReusableAsyncSource : IValueTaskSource

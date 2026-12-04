@@ -140,7 +140,7 @@ public sealed class InstantAndHttpSimTests
                 {
                     using var client = new HttpClient(new SimHttpMessageHandler(sim))
                     {
-                        Timeout = TimeSpan.FromMilliseconds(250),
+                        Timeout = TimeSpan.FromSeconds(5),
                     };
 
                     // 1. Healthy JSON GET

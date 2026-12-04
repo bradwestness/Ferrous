@@ -376,7 +376,11 @@ public static class AllocAssert
         private readonly TaskCompletionSource _tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly Action _continueAction;
         private int _remaining;
-        private long _before;
+        private int _startThreadId;
+        private long _beforeTotal;
+        private long _beforeThread;
+        private bool _inOnCompleted;
+        private bool _everLeftThread;
         private ConfiguredTaskAwaitable.ConfiguredTaskAwaiter _awaiter;
 
         public TaskAllocRunner(Func<Task> action, int iterations, long maxBytes, double maxBytesPerOp, bool isPerOp)
@@ -394,7 +398,9 @@ public static class AllocAssert
 
         public void Start()
         {
-            _before = GC.GetTotalAllocatedBytes(precise: true);
+            _startThreadId = Environment.CurrentManagedThreadId;
+            _beforeThread = GC.GetAllocatedBytesForCurrentThread();
+            _beforeTotal = GC.GetTotalAllocatedBytes(precise: true);
             DriveLoop();
         }
 
@@ -409,7 +415,24 @@ public static class AllocAssert
                     if (!awaiter.IsCompleted)
                     {
                         _awaiter = awaiter;
-                        awaiter.UnsafeOnCompleted(_continueAction);
+                        bool onStartThread = Environment.CurrentManagedThreadId == _startThreadId;
+                        if (onStartThread)
+                        {
+                            _inOnCompleted = true;
+                        }
+
+                        try
+                        {
+                            awaiter.UnsafeOnCompleted(_continueAction);
+                        }
+                        finally
+                        {
+                            if (onStartThread)
+                            {
+                                _inOnCompleted = false;
+                            }
+                        }
+
                         return;
                     }
 
@@ -428,6 +451,15 @@ public static class AllocAssert
         {
             try
             {
+                if (Environment.CurrentManagedThreadId != _startThreadId || !_inOnCompleted)
+                {
+                    _everLeftThread = true;
+                }
+                else
+                {
+                    _inOnCompleted = false;
+                }
+
                 _awaiter.GetResult();
                 _awaiter = default;
                 DriveLoop();
@@ -440,7 +472,9 @@ public static class AllocAssert
 
         private void Finish()
         {
-            long allocated = GC.GetTotalAllocatedBytes(precise: true) - _before;
+            long allocated = (_everLeftThread || Environment.CurrentManagedThreadId != _startThreadId)
+                ? GC.GetTotalAllocatedBytes(precise: true) - _beforeTotal
+                : GC.GetAllocatedBytesForCurrentThread() - _beforeThread;
             if (_isPerOp)
             {
                 ThrowIfOverPerOpBudget(allocated, _iterations, _maxBytesPerOp);
@@ -472,7 +506,11 @@ public static class AllocAssert
         private readonly TaskCompletionSource _tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly Action _continueAction;
         private int _remaining;
-        private long _before;
+        private int _startThreadId;
+        private long _beforeTotal;
+        private long _beforeThread;
+        private bool _inOnCompleted;
+        private bool _everLeftThread;
         private ConfiguredValueTaskAwaitable.ConfiguredValueTaskAwaiter _awaiter;
 
         public ValueTaskAllocRunner(Func<ValueTask> action, int iterations, long maxBytes, double maxBytesPerOp, bool isPerOp)
@@ -490,7 +528,9 @@ public static class AllocAssert
 
         public void Start()
         {
-            _before = GC.GetTotalAllocatedBytes(precise: true);
+            _startThreadId = Environment.CurrentManagedThreadId;
+            _beforeThread = GC.GetAllocatedBytesForCurrentThread();
+            _beforeTotal = GC.GetTotalAllocatedBytes(precise: true);
             DriveLoop();
         }
 
@@ -506,7 +546,24 @@ public static class AllocAssert
                     if (!awaiter.IsCompleted)
                     {
                         _awaiter = awaiter;
-                        awaiter.UnsafeOnCompleted(_continueAction);
+                        bool onStartThread = Environment.CurrentManagedThreadId == _startThreadId;
+                        if (onStartThread)
+                        {
+                            _inOnCompleted = true;
+                        }
+
+                        try
+                        {
+                            awaiter.UnsafeOnCompleted(_continueAction);
+                        }
+                        finally
+                        {
+                            if (onStartThread)
+                            {
+                                _inOnCompleted = false;
+                            }
+                        }
+
                         return;
                     }
 
@@ -525,6 +582,15 @@ public static class AllocAssert
         {
             try
             {
+                if (Environment.CurrentManagedThreadId != _startThreadId || !_inOnCompleted)
+                {
+                    _everLeftThread = true;
+                }
+                else
+                {
+                    _inOnCompleted = false;
+                }
+
                 _awaiter.GetResult();
                 _awaiter = default;
                 DriveLoop();
@@ -537,7 +603,9 @@ public static class AllocAssert
 
         private void Finish()
         {
-            long allocated = GC.GetTotalAllocatedBytes(precise: true) - _before;
+            long allocated = (_everLeftThread || Environment.CurrentManagedThreadId != _startThreadId)
+                ? GC.GetTotalAllocatedBytes(precise: true) - _beforeTotal
+                : GC.GetAllocatedBytesForCurrentThread() - _beforeThread;
             if (_isPerOp)
             {
                 ThrowIfOverPerOpBudget(allocated, _iterations, _maxBytesPerOp);
