@@ -102,7 +102,7 @@ Consume(scratch.WrittenReadOnlySpan);
 
 ## Generational Off-Heap Allocators (`NativeArena` & `NativeSlabPool`)
 
-For hot paths that need bounded, GC-invisible memory (memtables, write-ahead log buffers, block caches) without sacrificing safety:
+For hot paths that need bounded, GC-invisible memory (parsers, protocol buffers, per-request/per-frame scratch space, and fixed-size I/O or cache buffers) without sacrificing safety:
 
 ### `NativeArena` (`ArenaRef<T>` & `ArenaSlice`)
 

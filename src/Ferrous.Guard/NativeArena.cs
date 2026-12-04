@@ -26,6 +26,9 @@ public sealed class NativeArena : IDisposable
     /// <summary>Default base alignment in bytes (64-byte cache line).</summary>
     public const int DefaultAlignment = 64;
 
+    private static ulong _nextArenaId;
+
+    private readonly ulong _arenaId;
     private nint _basePtr;
     private readonly nuint _capacity;
     private readonly nuint _baseAlignment;
@@ -62,6 +65,7 @@ public sealed class NativeArena : IDisposable
             throw new ArgumentOutOfRangeException(nameof(alignment), "Alignment must be a positive power of two.");
         }
 
+        _arenaId = Interlocked.Increment(ref _nextArenaId);
         _capacity = capacity;
         _baseAlignment = alignment;
 
@@ -71,6 +75,9 @@ public sealed class NativeArena : IDisposable
             _basePtr = (nint)NativeMemory.AlignedAlloc(capacity, alignment);
         }
     }
+
+    /// <summary>Gets the process-unique identifier for this arena instance.</summary>
+    public ulong ArenaId => _arenaId;
 
     /// <summary>Gets the total byte capacity of this arena.</summary>
     public nuint Capacity => _capacity;
@@ -170,7 +177,7 @@ public sealed class NativeArena : IDisposable
             Unsafe.WriteUnaligned((byte*)_basePtr + offset, value);
         }
 
-        handle = new ArenaRef<T>(_generation, offset);
+        handle = new ArenaRef<T>(_arenaId, _generation, offset);
         return true;
     }
 
@@ -229,7 +236,7 @@ public sealed class NativeArena : IDisposable
             }
         }
 
-        slice = new ArenaSlice(_generation, offset, length);
+        slice = new ArenaSlice(_arenaId, _generation, offset, length);
         return true;
     }
 
@@ -246,7 +253,7 @@ public sealed class NativeArena : IDisposable
         where T : unmanaged
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        ValidateGeneration(handle.Generation);
+        ValidateHandle(handle.ArenaId, handle.Generation);
 
         // SAFETY: SizeOf<T> is a pure layout query for unmanaged T.
         nuint size = checked((nuint)Unsafe.SizeOf<T>());
@@ -286,7 +293,7 @@ public sealed class NativeArena : IDisposable
     public Span<byte> GetSpan(ArenaSlice slice)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        ValidateGeneration(slice.Generation);
+        ValidateHandle(slice.ArenaId, slice.Generation);
 
         if (slice.Length < 0 || slice.Offset > _offset || checked((nuint)slice.Length) > _offset - slice.Offset)
         {
@@ -319,7 +326,7 @@ public sealed class NativeArena : IDisposable
     public bool IsValid<T>(ArenaRef<T> handle)
         where T : unmanaged
     {
-        if (_disposed || handle.Generation == 0 || handle.Generation != _generation)
+        if (_disposed || handle.ArenaId != _arenaId || handle.Generation == 0 || handle.Generation != _generation)
         {
             return false;
         }
@@ -336,7 +343,7 @@ public sealed class NativeArena : IDisposable
     /// <returns><see langword="true"/> if resolving <paramref name="slice"/> is currently valid.</returns>
     public bool IsValid(ArenaSlice slice)
     {
-        if (_disposed || slice.Generation == 0 || slice.Generation != _generation || slice.Length < 0)
+        if (_disposed || slice.ArenaId != _arenaId || slice.Generation == 0 || slice.Generation != _generation || slice.Length < 0)
         {
             return false;
         }
@@ -413,11 +420,17 @@ public sealed class NativeArena : IDisposable
         return true;
     }
 
-    private void ValidateGeneration(ulong handleGeneration)
+    private void ValidateHandle(ulong handleArenaId, ulong handleGeneration)
     {
-        if (handleGeneration == 0)
+        if (handleArenaId == 0 || handleGeneration == 0)
         {
             throw new InvalidOperationException("Cannot dereference a default (null) arena handle.");
+        }
+
+        if (handleArenaId != _arenaId)
+        {
+            throw new InvalidOperationException(
+                $"Cross-arena handle mismatch: handle belongs to arena #{handleArenaId}, not arena #{_arenaId}.");
         }
 
         if (handleGeneration != _generation)

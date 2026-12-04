@@ -144,7 +144,7 @@ await TaskScope.RunAsync(async scope =>
 
 ## Pooled Reusable `IValueTaskSource` (`PooledValueTaskSource` & `ValueTaskSourcePool`)
 
-For allocation-free async producer/consumer handoffs (channels, WAL batch flushers, custom async locks), `Ferrous.Concurrency` provides bounded, version-token-checked `PooledValueTaskSource` and `PooledValueTaskSource<T>` backed by `ManualResetValueTaskSourceCore<T>`:
+For allocation-free async producer/consumer handoffs (channels, custom async locks, I/O completions, and pooled request pipelines), `Ferrous.Concurrency` provides bounded, version-token-checked `PooledValueTaskSource` and `PooledValueTaskSource<T>` backed by `ManualResetValueTaskSourceCore<T>`:
 
 ```csharp
 using Ferrous.Concurrency;

@@ -6,7 +6,7 @@ namespace Ferrous.Guard;
 /// <summary>
 /// A thread-safe, bounded, fixed-size off-heap block pool backed by a single contiguous
 /// <see cref="NativeMemory.AlignedAlloc(nuint, nuint)"/> slab that the GC never scans.
-/// Ideal for block caches, write-ahead log write buffers, and bounded-memory I/O staging.
+/// Ideal for fixed-size I/O staging buffers, protocol buffers, pooled page/frame caches, and bounded-memory hot paths.
 /// </summary>
 /// <remarks>
 /// <para>

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **`Ferrous.Guard` (`NativeArena`, `ArenaRef<T>`, `ArenaSlice`):** Assigned every `NativeArena` a process-unique monotonic `ArenaId` (via `Interlocked.Increment`) and embedded it in `ArenaRef<T>` and `ArenaSlice` so resolving a handle minted by arena A through arena B fails fast with `InvalidOperationException` instead of silently reading arena B's memory at the matching generation and offset.
+- **`Ferrous.Pedantic` (`FE0413` / `FE0422`):** Flagged all `ToString(...)` overloads returning `string` on non-`string` receivers (including `x.ToString(CultureInfo.InvariantCulture)`, `x.ToString("X")`, `x.ToString("X", CultureInfo.InvariantCulture)`, and `ReadOnlySpan<char>.ToString()`) inside `[NoAlloc]` methods while continuing to exempt zero-alloc `string.ToString(...)`.
+
+### Changed
+- **Documentation & XML Docs:** Generalized `NativeArena`, `NativeSlabPool`, and `PooledValueTaskSource` descriptions to domain-neutral systems patterns (parsers, protocol buffers, per-request scratch space, fixed-size I/O/cache buffers, and async completion pipelines).
+
 ## [3.6.0] - 2026-12-03
 
 ### Added

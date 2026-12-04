@@ -392,4 +392,44 @@ public sealed class NoAllocAndCallChainTests
         Diagnostic fe0421 = Assert.Single(result.Diagnostics, static d => d.Id == FerrousDiagnostics.InterproceduralThrowInNoThrow);
         Assert.Contains("StillCaughtByNoThrow() -> ReadInt32() -> ThrowBounds()", fe0421.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void NoAlloc_FlagsAllNonStringToStringOverloads_IncludingPrimitivesAndFormatProviders()
+    {
+        const string code = """
+            using System;
+            using System.Globalization;
+            using Ferrous;
+
+            public static class ToStringCases
+            {
+                [NoAlloc]
+                public static void BadToStrings(int x, long y, ReadOnlySpan<char> chars)
+                {
+                    _ = x.ToString();
+                    _ = 42.ToString();
+                    _ = x.ToString(CultureInfo.InvariantCulture);
+                    _ = x.ToString("X");
+                    _ = y.ToString("D", CultureInfo.InvariantCulture);
+                    _ = chars.ToString();
+                }
+
+                [NoAlloc]
+                public static void CleanStringToString(string s)
+                {
+                    _ = s.ToString();
+                    _ = s.ToString(CultureInfo.InvariantCulture);
+                }
+            }
+            """;
+
+        CompileResult result = CompileAssert.Fails(code, FerrousDiagnostics.AllocationInNoAlloc);
+        Diagnostic[] fe0413 = result.Diagnostics
+            .Where(static d => d.Id == FerrousDiagnostics.AllocationInNoAlloc)
+            .ToArray();
+
+        Assert.Equal(6, fe0413.Length);
+        Assert.All(fe0413, static d =>
+            Assert.Contains("BadToStrings", d.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal));
+    }
 }

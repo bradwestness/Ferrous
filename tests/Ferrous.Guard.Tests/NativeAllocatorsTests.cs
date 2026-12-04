@@ -140,6 +140,41 @@ public sealed class NativeAllocatorsTests
     }
 
     [Fact]
+    public void NativeArena_CrossArenaHandleAndSlice_AreRejectedWithInvalidOperationException()
+    {
+        using var arenaA = new NativeArena(capacity: 256);
+        using var arenaB = new NativeArena(capacity: 256);
+        using var arenaC = new NativeArena(capacity: 256);
+
+        Assert.NotEqual(arenaA.ArenaId, arenaB.ArenaId);
+        Assert.NotEqual(arenaB.ArenaId, arenaC.ArenaId);
+
+        ArenaRef<int> refA = arenaA.Allocate(111);
+        ArenaRef<int> refB = arenaB.Allocate(222);
+        ArenaSlice sliceB = arenaB.AllocateBytes(16, alignment: 8, zeroMemory: true);
+        ArenaSlice sliceC = arenaC.AllocateBytes(16, alignment: 8, zeroMemory: true);
+        arenaC.GetSpan(sliceC).Fill(0xCC);
+
+        // Same generation (1) and same offset (0), yet handles must NOT be equal or cross-resolvable
+        Assert.NotEqual(refA, refB);
+        Assert.Equal(111, arenaA.GetRef(refA));
+        Assert.Equal(222, arenaB.GetRef(refB));
+
+        Assert.False(arenaB.IsValid(refA));
+        Assert.False(arenaA.IsValid(refB));
+        Assert.False(arenaC.IsValid(sliceB));
+        Assert.False(arenaB.IsValid(sliceC));
+
+        InvalidOperationException refEx = Assert.Throws<InvalidOperationException>(() => _ = arenaB.GetRef(refA));
+        Assert.Contains("Cross-arena", refEx.Message, StringComparison.Ordinal);
+        Assert.Throws<InvalidOperationException>(() => _ = arenaB.GetReadOnlyRef(refA));
+
+        InvalidOperationException sliceEx = Assert.Throws<InvalidOperationException>(() => _ = arenaC.GetSpan(sliceB));
+        Assert.Contains("Cross-arena", sliceEx.Message, StringComparison.Ordinal);
+        Assert.Throws<InvalidOperationException>(() => _ = arenaC.GetReadOnlySpan(sliceB));
+    }
+
+    [Fact]
     public void NativeArena_SteadyStateBumpAndReset_IsZeroManagedAlloc()
     {
         using var arena = new NativeArena(capacity: 4096);

@@ -669,6 +669,71 @@ public sealed class PooledValueTaskSourceAndAllocatorsSimTests
     }
 
     [Fact]
+    public void NativeArena_MultiArenaCrossHandleIsolation_Explore()
+    {
+        SimRunner.Explore(
+            seedCount: SimConfig.Seeds(20),
+            async sim =>
+            {
+                using var arenaA = new NativeArena(capacity: 512);
+                using var arenaB = new NativeArena(capacity: 512);
+                using var lockA = new AsyncMutex<NativeArena>(arenaA);
+                using var lockB = new AsyncMutex<NativeArena>(arenaB);
+
+                ArenaRef<long> lastRefA = default;
+                ArenaSlice lastSliceB = default;
+                var sharedGate = new Lock();
+
+                Task workerA = sim.Engine.StartHostTask(null, async () =>
+                {
+                    for (int i = 0; i < 6; i++)
+                    {
+                        await sim.YieldAsync();
+                        using AsyncMutexGuard<NativeArena> g = await lockA.LockAsync();
+                        ArenaRef<long> r = g.Value.Allocate(1000L + i);
+                        ArenaSlice foreignSlice;
+                        lock (sharedGate)
+                        {
+                            lastRefA = r;
+                            foreignSlice = lastSliceB;
+                        }
+
+                        if (!foreignSlice.IsNull)
+                        {
+                            Assert.False(g.Value.IsValid(foreignSlice));
+                            Assert.Throws<InvalidOperationException>(() => _ = g.Value.GetSpan(foreignSlice));
+                        }
+                    }
+                });
+
+                Task workerB = sim.Engine.StartHostTask(null, async () =>
+                {
+                    for (int i = 0; i < 6; i++)
+                    {
+                        await sim.YieldAsync();
+                        using AsyncMutexGuard<NativeArena> g = await lockB.LockAsync();
+                        ArenaSlice s = g.Value.AllocateBytes(16, alignment: 8, zeroMemory: true);
+                        g.Value.GetSpan(s).Fill((byte)(i + 1));
+                        ArenaRef<long> foreignRef;
+                        lock (sharedGate)
+                        {
+                            lastSliceB = s;
+                            foreignRef = lastRefA;
+                        }
+
+                        if (!foreignRef.IsNull)
+                        {
+                            Assert.False(g.Value.IsValid(foreignRef));
+                            Assert.Throws<InvalidOperationException>(() => _ = g.Value.GetRef(foreignRef));
+                        }
+                    }
+                });
+
+                await Task.WhenAll(workerA, workerB);
+            });
+    }
+
+    [Fact]
     public void NativeSlabPool_BitForBitDeterministicReplay()
     {
         SimRunner.AssertDeterministic(

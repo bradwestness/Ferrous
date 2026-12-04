@@ -11,11 +11,15 @@ namespace Ferrous.Guard;
 public readonly struct ArenaRef<T> : IEquatable<ArenaRef<T>>
     where T : unmanaged
 {
-    internal ArenaRef(ulong generation, nuint offset)
+    internal ArenaRef(ulong arenaId, ulong generation, nuint offset)
     {
+        ArenaId = arenaId;
         Generation = generation;
         Offset = offset;
     }
+
+    /// <summary>Gets the unique identifier of the owning <see cref="NativeArena"/> (0 for <see langword="default"/>).</summary>
+    public ulong ArenaId { get; }
 
     /// <summary>Gets the arena generation that minted this handle (0 for <see langword="default"/>).</summary>
     public ulong Generation { get; }
@@ -24,12 +28,12 @@ public readonly struct ArenaRef<T> : IEquatable<ArenaRef<T>>
     public nuint Offset { get; }
 
     /// <summary>Gets a value indicating whether this handle is the uninitialized <see langword="default"/> value.</summary>
-    public bool IsNull => Generation == 0;
+    public bool IsNull => ArenaId == 0 || Generation == 0;
 
     /// <inheritdoc />
     public bool Equals(ArenaRef<T> other)
     {
-        return Generation == other.Generation && Offset == other.Offset;
+        return ArenaId == other.ArenaId && Generation == other.Generation && Offset == other.Offset;
     }
 
     /// <inheritdoc />
@@ -41,7 +45,7 @@ public readonly struct ArenaRef<T> : IEquatable<ArenaRef<T>>
     /// <inheritdoc />
     public override int GetHashCode()
     {
-        return HashCode.Combine(Generation, Offset);
+        return HashCode.Combine(ArenaId, Generation, Offset);
     }
 
     /// <summary>Compares two handles for equality.</summary>
@@ -58,12 +62,16 @@ public readonly struct ArenaRef<T> : IEquatable<ArenaRef<T>>
 /// </summary>
 public readonly struct ArenaSlice : IEquatable<ArenaSlice>
 {
-    internal ArenaSlice(ulong generation, nuint offset, int length)
+    internal ArenaSlice(ulong arenaId, ulong generation, nuint offset, int length)
     {
+        ArenaId = arenaId;
         Generation = generation;
         Offset = offset;
         Length = length;
     }
+
+    /// <summary>Gets the unique identifier of the owning <see cref="NativeArena"/> (0 for <see langword="default"/>).</summary>
+    public ulong ArenaId { get; }
 
     /// <summary>Gets the arena generation that minted this slice (0 for <see langword="default"/>).</summary>
     public ulong Generation { get; }
@@ -75,7 +83,7 @@ public readonly struct ArenaSlice : IEquatable<ArenaSlice>
     public int Length { get; }
 
     /// <summary>Gets a value indicating whether this slice is the uninitialized <see langword="default"/> value.</summary>
-    public bool IsNull => Generation == 0;
+    public bool IsNull => ArenaId == 0 || Generation == 0;
 
     /// <summary>Gets a value indicating whether this slice has zero length.</summary>
     public bool IsEmpty => Length == 0;
@@ -83,7 +91,7 @@ public readonly struct ArenaSlice : IEquatable<ArenaSlice>
     /// <inheritdoc />
     public bool Equals(ArenaSlice other)
     {
-        return Generation == other.Generation && Offset == other.Offset && Length == other.Length;
+        return ArenaId == other.ArenaId && Generation == other.Generation && Offset == other.Offset && Length == other.Length;
     }
 
     /// <inheritdoc />
@@ -95,7 +103,7 @@ public readonly struct ArenaSlice : IEquatable<ArenaSlice>
     /// <inheritdoc />
     public override int GetHashCode()
     {
-        return HashCode.Combine(Generation, Offset, Length);
+        return HashCode.Combine(ArenaId, Generation, Offset, Length);
     }
 
     /// <summary>Compares two slices for equality.</summary>

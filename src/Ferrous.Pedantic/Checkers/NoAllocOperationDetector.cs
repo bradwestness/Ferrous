@@ -309,7 +309,7 @@ internal static class NoAllocOperationDetector
         }
 
         if (method.Name == "ToString"
-            && method.Parameters.Length == 0
+            && method.ReturnType.SpecialType == SpecialType.System_String
             && containingType.SpecialType != SpecialType.System_String)
         {
             description = $"allocating call '{containingType.Name}.ToString()'";
