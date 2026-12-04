@@ -38,9 +38,18 @@ internal static class NoAllocOperationDetector
             case IObjectCreationOperation creation:
                 return TryDescribeObjectCreation(creation, out description);
 
-            case IArrayCreationOperation arrayCreation:
-                description = arrayCreation.IsImplicit ? "implicit 'params' array creation" : "array allocation";
+            case IAnonymousObjectCreationOperation:
+                description = "anonymous object allocation";
                 return true;
+
+            case ITypeParameterObjectCreationOperation typeParamCreation:
+                return TryDescribeTypeParameterCreation(typeParamCreation, out description);
+
+            case IWithOperation withOp:
+                return TryDescribeWithExpression(withOp, out description);
+
+            case IArrayCreationOperation arrayCreation:
+                return TryDescribeArrayCreation(arrayCreation, out description);
 
             case ICollectionExpressionOperation collectionExpr:
                 return TryDescribeCollectionExpression(collectionExpr, out description);
@@ -48,8 +57,11 @@ internal static class NoAllocOperationDetector
             case IConversionOperation conversion:
                 return TryDescribeBoxing(conversion, out description);
 
+            case ILocalFunctionOperation localFunction:
+                return TryDescribeAsyncMethodAllocation(localFunction.Symbol, out description);
+
             case IAnonymousFunctionOperation lambda:
-                return TryDescribeClosure(lambda, out description);
+                return TryDescribeLambda(lambda, out description);
 
             case IDelegateCreationOperation delegateCreation:
                 return TryDescribeDelegateCreation(delegateCreation, out description);
@@ -126,15 +138,80 @@ internal static class NoAllocOperationDetector
         return false;
     }
 
-    private static bool TryDescribeCollectionExpression(ICollectionExpressionOperation expr, out string description)
+    private static bool TryDescribeTypeParameterCreation(ITypeParameterObjectCreationOperation creation, out string description)
     {
-        if (expr.Elements.Length > 0 && expr.Type is { IsReferenceType: true })
+        if (creation.Type is not { IsValueType: true })
         {
-            description = $"collection expression allocating '{expr.Type.Name}'";
+            description = $"generic 'new {creation.Type?.Name ?? "T"}()' allocation";
             return true;
         }
 
         description = string.Empty;
+        return false;
+    }
+
+    private static bool TryDescribeWithExpression(IWithOperation withOp, out string description)
+    {
+        if (withOp.Type is { IsReferenceType: true })
+        {
+            description = $"record 'with' clone allocating '{withOp.Type.Name}'";
+            return true;
+        }
+
+        description = string.Empty;
+        return false;
+    }
+
+    private static bool TryDescribeArrayCreation(IArrayCreationOperation arrayCreation, out string description)
+    {
+        // Roslyn lowers zero-argument `params T[]` calls to `Array.Empty<T>()` (0 bytes).
+        if (arrayCreation.IsImplicit
+            && arrayCreation.DimensionSizes.Length == 1
+            && arrayCreation.DimensionSizes[0].ConstantValue is { HasValue: true, Value: 0 })
+        {
+            description = string.Empty;
+            return false;
+        }
+
+        description = arrayCreation.IsImplicit ? "implicit 'params' array creation" : "array allocation";
+        return true;
+    }
+
+    private static bool TryDescribeCollectionExpression(ICollectionExpressionOperation expr, out string description)
+    {
+        if (expr.Type is not { IsReferenceType: true })
+        {
+            description = string.Empty;
+            return false;
+        }
+
+        if (expr.Elements.Length == 0 && IsZeroAllocEmptyCollectionTarget(expr.Type))
+        {
+            description = string.Empty;
+            return false;
+        }
+
+        string display = expr.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
+        description = $"collection expression allocating '{display}'";
+        return true;
+    }
+
+    private static bool IsZeroAllocEmptyCollectionTarget(ITypeSymbol type)
+    {
+        if (type is IArrayTypeSymbol)
+        {
+            return true;
+        }
+
+        if (type is INamedTypeSymbol named)
+        {
+            string fullName = PedanticSymbolHelpers.GetFullMetadataName(named);
+            return fullName is "System.Collections.IEnumerable"
+                or "System.Collections.Generic.IEnumerable`1"
+                or "System.Collections.Generic.IReadOnlyCollection`1"
+                or "System.Collections.Generic.IReadOnlyList`1";
+        }
+
         return false;
     }
 
@@ -152,8 +229,13 @@ internal static class NoAllocOperationDetector
         return false;
     }
 
-    private static bool TryDescribeClosure(IAnonymousFunctionOperation lambda, out string description)
+    private static bool TryDescribeLambda(IAnonymousFunctionOperation lambda, out string description)
     {
+        if (TryDescribeAsyncMethodAllocation(lambda.Symbol, out description))
+        {
+            return true;
+        }
+
         if (lambda.SemanticModel is { } model)
         {
             DataFlowAnalysis? flow = model.AnalyzeDataFlow(lambda.Syntax);
@@ -170,7 +252,8 @@ internal static class NoAllocOperationDetector
 
     private static bool TryDescribeDelegateCreation(IDelegateCreationOperation creation, out string description)
     {
-        if (creation.Target is IMethodReferenceOperation { Method.IsStatic: false } methodRef)
+        if (creation.Target is IMethodReferenceOperation methodRef
+            && (methodRef.Instance is not null || !methodRef.Method.IsStatic))
         {
             description = $"instance method group delegate '{methodRef.Method.Name}'";
             return true;
@@ -242,10 +325,22 @@ internal static class NoAllocOperationDetector
             return true;
         }
 
-        ITypeSymbol? enumeratorReturn = FindGetEnumeratorReturnType(collectionType);
+        string methodName = forEach.IsAsynchronous ? "GetAsyncEnumerator" : "GetEnumerator";
+        if (collectionType is ITypeParameterSymbol typeParam)
+        {
+            return TryDescribeTypeParameterForEach(typeParam, methodName, out description);
+        }
+
+        ITypeSymbol? enumeratorReturn = FindGetEnumeratorReturnType(collectionType, methodName);
         if (enumeratorReturn is { IsReferenceType: true })
         {
             description = $"foreach allocating enumerator '{enumeratorReturn.Name}'";
+            return true;
+        }
+
+        if (enumeratorReturn is null && ImplementsEnumerableInterface(collectionType, forEach.IsAsynchronous))
+        {
+            description = $"explicit interface foreach over '{collectionType.Name}'";
             return true;
         }
 
@@ -253,14 +348,53 @@ internal static class NoAllocOperationDetector
         return false;
     }
 
-    private static ITypeSymbol? FindGetEnumeratorReturnType(ITypeSymbol type)
+    private static bool TryDescribeTypeParameterForEach(ITypeParameterSymbol typeParam, string methodName, out string description)
+    {
+        foreach (ITypeSymbol constraint in typeParam.ConstraintTypes)
+        {
+            if (constraint.TypeKind != TypeKind.Interface
+                && FindGetEnumeratorReturnType(constraint, methodName) is { IsValueType: true })
+            {
+                description = string.Empty;
+                return false;
+            }
+        }
+
+        description = $"generic interface foreach over '{typeParam.Name}'";
+        return true;
+    }
+
+    private static bool ImplementsEnumerableInterface(ITypeSymbol type, bool isAsync)
+    {
+        foreach (INamedTypeSymbol iface in type.AllInterfaces)
+        {
+            string name = PedanticSymbolHelpers.GetFullMetadataName(iface);
+            if (isAsync)
+            {
+                if (name == "System.Collections.Generic.IAsyncEnumerable`1")
+                {
+                    return true;
+                }
+            }
+            else if (name is "System.Collections.IEnumerable" or "System.Collections.Generic.IEnumerable`1")
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static ITypeSymbol? FindGetEnumeratorReturnType(ITypeSymbol type, string methodName)
     {
         ITypeSymbol? current = type;
         while (current is not null)
         {
-            foreach (ISymbol member in current.GetMembers("GetEnumerator"))
+            foreach (ISymbol member in current.GetMembers(methodName))
             {
-                if (member is IMethodSymbol { Parameters.Length: 0, DeclaredAccessibility: Accessibility.Public } method)
+                if (member is IMethodSymbol { DeclaredAccessibility: Accessibility.Public } method
+                    && (method.Parameters.Length == 0
+                        || (methodName == "GetAsyncEnumerator" && method.Parameters.Length == 1)))
                 {
                     return method.ReturnType;
                 }
@@ -330,13 +464,13 @@ internal static class NoAllocOperationDetector
         return method.Name is "ToDictionary" or "ToHashSet" || method.Parameters.Length == 0;
     }
 
-    public static bool IsExemptColdCallee(IMethodSymbol method)
+    public static bool IsExemptColdCallee(IMethodSymbol method, SyntaxTree? callSiteTree = null)
     {
-        return HasAttributeByMetadataName(method, "System.Diagnostics.ConditionalAttribute")
-            || HasAttributeByMetadataName(method, "System.Diagnostics.CodeAnalysis.DoesNotReturnAttribute");
+        return HasAttributeByMetadataName(method, "System.Diagnostics.CodeAnalysis.DoesNotReturnAttribute")
+            || IsDebugOnlyOrInactiveConditional(method, callSiteTree);
     }
 
-    private static bool IsInsideExemptColdContext(IOperation operation)
+    public static bool IsInsideExemptColdContext(IOperation operation)
     {
         IOperation? current = operation.Parent;
         while (current is not null)
@@ -346,7 +480,7 @@ internal static class NoAllocOperationDetector
                 return true;
             }
 
-            if (current is IInvocationOperation inv && IsExemptColdCallee(inv.TargetMethod))
+            if (current is IInvocationOperation inv && IsExemptColdCallee(inv.TargetMethod, inv.Syntax.SyntaxTree))
             {
                 return true;
             }
@@ -355,6 +489,36 @@ internal static class NoAllocOperationDetector
         }
 
         return false;
+    }
+
+    private static bool IsDebugOnlyOrInactiveConditional(IMethodSymbol method, SyntaxTree? callSiteTree)
+    {
+        bool hasConditional = false;
+        IEnumerable<string>? activeSymbols = callSiteTree?.Options.PreprocessorSymbolNames;
+
+        foreach (AttributeData attr in method.GetAttributes())
+        {
+            if (attr.AttributeClass is not { } attrClass
+                || PedanticSymbolHelpers.GetFullMetadataName(attrClass) != "System.Diagnostics.ConditionalAttribute"
+                || attr.ConstructorArguments.Length == 0
+                || attr.ConstructorArguments[0].Value is not string condition)
+            {
+                continue;
+            }
+
+            hasConditional = true;
+            if (condition == "DEBUG")
+            {
+                continue;
+            }
+
+            if (activeSymbols is null || activeSymbols.Contains(condition, StringComparer.Ordinal))
+            {
+                return false;
+            }
+        }
+
+        return hasConditional;
     }
 
     private static bool HasAttributeByMetadataName(IMethodSymbol method, string metadataName)

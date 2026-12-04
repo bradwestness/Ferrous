@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Threading.Tasks.Sources;
 using Ferrous.Testing;
 using Xunit;
 
@@ -138,7 +139,41 @@ public sealed class AllocAssertExtendedTests
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             AllocAssert.PerOperation(static () => { }, iterations: 10, maxBytesPerOp: double.NaN));
         Assert.Throws<ArgumentOutOfRangeException>(() =>
+            AllocAssert.PerOperation(static () => { }, iterations: 10, maxBytesPerOp: double.PositiveInfinity));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            AllocAssert.PerOperation(static () => { }, iterations: 10, maxBytesPerOp: double.NegativeInfinity));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
             AllocAssert.PerOperation(static () => { }, iterations: 10, maxBytesPerOp: 0, warmupIterations: -1));
+    }
+
+    [Fact]
+    public async Task ZeroAsync_WithZeroWarmupAndSuspendingValueTaskSource_DoesNotChargeAllocAssertBox()
+    {
+        var source = new ReusableAsyncSource();
+        await AllocAssert.ZeroAsync(() => source.StartZeroAllocAsync(), warmupIterations: 0);
+    }
+
+    private sealed class ReusableAsyncSource : IValueTaskSource
+    {
+        private ManualResetValueTaskSourceCore<bool> _core;
+
+        public ValueTask StartZeroAllocAsync()
+        {
+            _core.Reset();
+            short version = _core.Version;
+            // Synchronously schedule completion right inside OnCompleted (0 bytes allocated by test)
+            return new ValueTask(this, version);
+        }
+
+        public void GetResult(short token) => _ = _core.GetResult(token);
+
+        public ValueTaskSourceStatus GetStatus(short token) => _core.GetStatus(token);
+
+        public void OnCompleted(Action<object?> continuation, object? state, short token, ValueTaskSourceOnCompletedFlags flags)
+        {
+            _core.OnCompleted(continuation, state, token, flags);
+            _core.SetResult(true);
+        }
     }
 
     [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder))]

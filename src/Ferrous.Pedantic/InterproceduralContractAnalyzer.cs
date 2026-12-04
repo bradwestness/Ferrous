@@ -82,8 +82,9 @@ public sealed class InterproceduralContractAnalyzer : DiagnosticAnalyzer
                 bool checkThrow = PedanticSymbolHelpers.IsInNoThrowOrResultMethod(owner, noThrowAttr, resultType);
                 bool checkAlloc = PedanticSymbolHelpers.IsInAttributeScope(owner, noAllocAttr, checkContainingType: false);
                 bool suppressesDirectThrow = HasSuppressMessageForRule(owner, FerrousDiagnostics.ThrowInNoThrow);
-                MethodSummary summary = SummarizeBlock(blockContext.OperationBlocks, owner, checkThrow, checkAlloc, suppressesDirectThrow, callSites);
-                summaries[owner.OriginalDefinition] = summary;
+                IMethodSymbol normalizedOwner = NormalizeMethod(owner);
+                MethodSummary summary = SummarizeBlock(blockContext.OperationBlocks, normalizedOwner, checkThrow, checkAlloc, suppressesDirectThrow, callSites);
+                summaries[normalizedOwner] = summary;
             });
 
             compilationContext.RegisterCompilationEndAction(endContext =>
@@ -117,7 +118,12 @@ public sealed class InterproceduralContractAnalyzer : DiagnosticAnalyzer
         {
             foreach (IOperation op in block.DescendantsAndSelf())
             {
-                if (directThrowLocation is null && !suppressesDirectThrow && op is IThrowOperation)
+                bool insideAnonymousFunction = IsInsideAnonymousFunction(op, block);
+                if (directThrowLocation is null
+                    && !suppressesDirectThrow
+                    && !insideAnonymousFunction
+                    && op is IThrowOperation
+                    && !IsHandledByCatchAll(op, block))
                 {
                     directThrowLocation = op.Syntax.GetLocation();
                 }
@@ -128,29 +134,40 @@ public sealed class InterproceduralContractAnalyzer : DiagnosticAnalyzer
                     directAllocLocation = op.Syntax.GetLocation();
                 }
 
-                if (op is IInvocationOperation inv)
+                IMethodSymbol? calledMethod = ExtractCalledMethod(op);
+                if (calledMethod is null)
                 {
-                    IMethodSymbol target = inv.TargetMethod.OriginalDefinition;
-                    if (target.DeclaringSyntaxReferences.Length > 0 && IsSameCompilationNonVirtual(target))
+                    continue;
+                }
+
+                IMethodSymbol target = NormalizeMethod(calledMethod);
+                if (target.DeclaringSyntaxReferences.Length > 0 && IsSameCompilationNonVirtual(target))
+                {
+                    bool isSelfCall = SymbolEqualityComparer.Default.Equals(target, owner);
+                    bool isHandledThrow = insideAnonymousFunction || IsHandledByCatchAll(op, block);
+                    bool isColdAllocSite = NoAllocOperationDetector.IsExemptColdCallee(target, op.Syntax.SyntaxTree)
+                        || NoAllocOperationDetector.IsInsideExemptColdContext(op);
+
+                    if (!isHandledThrow)
                     {
-                        bool isSelfCall = SymbolEqualityComparer.Default.Equals(target, owner.OriginalDefinition);
-                        bool isColdAllocCallee = NoAllocOperationDetector.IsExemptColdCallee(target);
-
                         throwCallees.Add(target);
-                        if (!isColdAllocCallee)
-                        {
-                            allocCallees.Add(target);
-                        }
+                    }
 
-                        if (!isSelfCall && (checkThrow || (checkAlloc && !isColdAllocCallee)))
-                        {
-                            callSites.Add(new CheckedCallSite(
-                                owner.Name,
-                                target,
-                                inv.Syntax.GetLocation(),
-                                checkThrow,
-                                checkAlloc && !isColdAllocCallee));
-                        }
+                    if (!isColdAllocSite)
+                    {
+                        allocCallees.Add(target);
+                    }
+
+                    bool recordThrow = checkThrow && !isHandledThrow;
+                    bool recordAlloc = checkAlloc && !isColdAllocSite;
+                    if (!isSelfCall && (recordThrow || recordAlloc))
+                    {
+                        callSites.Add(new CheckedCallSite(
+                            owner,
+                            target,
+                            op.Syntax.GetLocation(),
+                            recordThrow,
+                            recordAlloc));
                     }
                 }
             }
@@ -162,6 +179,68 @@ public sealed class InterproceduralContractAnalyzer : DiagnosticAnalyzer
             directAllocReason,
             [.. throwCallees],
             [.. allocCallees]);
+    }
+
+    private static IMethodSymbol NormalizeMethod(IMethodSymbol method)
+    {
+        IMethodSymbol normalized = (method.ReducedFrom ?? method).OriginalDefinition;
+        return normalized.PartialImplementationPart ?? normalized;
+    }
+
+    private static IMethodSymbol? ExtractCalledMethod(IOperation op)
+    {
+        return op switch
+        {
+            IInvocationOperation inv => inv.TargetMethod,
+            IPropertyReferenceOperation propRef => propRef.Parent is ISimpleAssignmentOperation assign && assign.Target == propRef
+                ? propRef.Property.SetMethod
+                : propRef.Property.GetMethod,
+            IObjectCreationOperation { Type.IsValueType: true, Constructor: { } ctor } => ctor,
+            _ => null,
+        };
+    }
+
+    private static bool IsInsideAnonymousFunction(IOperation op, IOperation blockRoot)
+    {
+        IOperation? current = op.Parent;
+        while (current is not null && !ReferenceEquals(current, blockRoot))
+        {
+            if (current is IAnonymousFunctionOperation)
+            {
+                return true;
+            }
+
+            current = current.Parent;
+        }
+
+        return false;
+    }
+
+    private static bool IsHandledByCatchAll(IOperation op, IOperation blockRoot)
+    {
+        IOperation? child = op;
+        IOperation? current = op.Parent;
+        while (current is not null && !ReferenceEquals(current, blockRoot))
+        {
+            if (current is ITryOperation tryOp && ReferenceEquals(child, tryOp.Body))
+            {
+                foreach (ICatchClauseOperation catchClause in tryOp.Catches)
+                {
+                    if (catchClause.Filter is null
+                        && (catchClause.ExceptionType is null
+                            || (catchClause.ExceptionType is INamedTypeSymbol exType
+                                && PedanticSymbolHelpers.GetFullMetadataName(exType) == "System.Exception")))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            child = current;
+            current = current.Parent;
+        }
+
+        return false;
     }
 
     private static bool IsSameCompilationNonVirtual(IMethodSymbol method)
@@ -203,7 +282,7 @@ public sealed class InterproceduralContractAnalyzer : DiagnosticAnalyzer
         foreach (CheckedCallSite site in callSites)
         {
             if (site.CheckThrow
-                && TryFindEffectChain(site.CallerName, site.Callee, summaries, isAlloc: false, out EffectChain throwChain))
+                && TryFindEffectChain(site.CallerSymbol, site.Callee, summaries, isAlloc: false, out EffectChain throwChain))
             {
                 Location[] extra = throwChain.LeafLocation != Location.None ? [throwChain.LeafLocation] : [];
                 context.ReportDiagnostic(Diagnostic.Create(
@@ -211,12 +290,12 @@ public sealed class InterproceduralContractAnalyzer : DiagnosticAnalyzer
                     site.Location,
                     extra,
                     site.Callee.Name,
-                    site.CallerName,
+                    site.CallerSymbol.Name,
                     throwChain.ChainDisplay));
             }
 
             if (site.CheckAlloc
-                && TryFindEffectChain(site.CallerName, site.Callee, summaries, isAlloc: true, out EffectChain allocChain))
+                && TryFindEffectChain(site.CallerSymbol, site.Callee, summaries, isAlloc: true, out EffectChain allocChain))
             {
                 Location[] extra = allocChain.LeafLocation != Location.None ? [allocChain.LeafLocation] : [];
                 context.ReportDiagnostic(Diagnostic.Create(
@@ -224,7 +303,7 @@ public sealed class InterproceduralContractAnalyzer : DiagnosticAnalyzer
                     site.Location,
                     extra,
                     site.Callee.Name,
-                    site.CallerName,
+                    site.CallerSymbol.Name,
                     allocChain.ChainDisplay,
                     allocChain.Reason));
             }
@@ -232,15 +311,15 @@ public sealed class InterproceduralContractAnalyzer : DiagnosticAnalyzer
     }
 
     private static bool TryFindEffectChain(
-        string callerName,
+        IMethodSymbol callerSymbol,
         IMethodSymbol startCallee,
         ConcurrentDictionary<IMethodSymbol, MethodSummary> summaries,
         bool isAlloc,
         out EffectChain result)
     {
-        var visited = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default) { startCallee };
+        var visited = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default) { callerSymbol, startCallee };
         var queue = new Queue<(IMethodSymbol Method, List<string> Path, int Depth)>();
-        queue.Enqueue((startCallee, [$"{callerName}()", $"{startCallee.Name}()"], 0));
+        queue.Enqueue((startCallee, [$"{callerSymbol.Name}()", $"{startCallee.Name}()"], 0));
 
         while (queue.Count > 0)
         {
@@ -323,16 +402,16 @@ public sealed class InterproceduralContractAnalyzer : DiagnosticAnalyzer
 
     private readonly struct CheckedCallSite
     {
-        public CheckedCallSite(string callerName, IMethodSymbol callee, Location location, bool checkThrow, bool checkAlloc)
+        public CheckedCallSite(IMethodSymbol callerSymbol, IMethodSymbol callee, Location location, bool checkThrow, bool checkAlloc)
         {
-            CallerName = callerName;
+            CallerSymbol = callerSymbol;
             Callee = callee;
             Location = location;
             CheckThrow = checkThrow;
             CheckAlloc = checkAlloc;
         }
 
-        public string CallerName { get; }
+        public IMethodSymbol CallerSymbol { get; }
 
         public IMethodSymbol Callee { get; }
 

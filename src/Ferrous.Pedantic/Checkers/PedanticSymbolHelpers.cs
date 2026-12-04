@@ -27,7 +27,9 @@ internal static class PedanticSymbolHelpers
             return false;
         }
 
-        if (noThrowAttr is not null && HasAttribute(method, noThrowAttr))
+        if (noThrowAttr is not null
+            && (HasAttribute(method, noThrowAttr)
+                || (method.AssociatedSymbol is { } associated && HasAttribute(associated, noThrowAttr))))
         {
             return true;
         }

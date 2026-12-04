@@ -432,4 +432,169 @@ public sealed class NoAllocAndCallChainTests
         Assert.All(fe0413, static d =>
             Assert.Contains("BadToStrings", d.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void Interprocedural_CatchesExtensionPartialAndNoThrowProperty_AndRespectsTryCatchAndColdSites()
+    {
+        const string code = """
+            using System;
+            using Ferrous;
+
+            public static class ExtHelpers
+            {
+                public static string BadExtAlloc(this int x) => new string('a', x);
+                public static int BadExtThrow(this int x) => throw new InvalidOperationException();
+            }
+
+            public partial class PartialHelpers
+            {
+                public static partial string BadPartialAlloc(int x);
+                public static partial int BadPartialThrow(int x);
+            }
+
+            public partial class PartialHelpers
+            {
+                public static partial string BadPartialAlloc(int x) => new string('b', x);
+                public static partial int BadPartialThrow(int x) => throw new InvalidOperationException();
+            }
+
+            public sealed class AuditCases
+            {
+                private static Exception MakeError(int i) => new ArgumentOutOfRangeException(nameof(i), $"bad {i}");
+                private static int UnsafeParse(int i) => i < 0 ? throw new ArgumentException() : i;
+                private static Action RegisterCallback() => () => throw new InvalidOperationException();
+
+                [NoAlloc]
+                public int HotWithExtAndPartial(int x)
+                {
+                    if (x < 0)
+                    {
+                        throw MakeError(x); // cold throw context: must NOT emit FE0422
+                    }
+
+                    return x.BadExtAlloc().Length + PartialHelpers.BadPartialAlloc(x).Length;
+                }
+
+                [NoThrow]
+                public int SafeWithExtAndPartial(int x)
+                {
+                    _ = RegisterCallback(); // uninvoked lambda throw: must NOT emit FE0421
+                    try
+                    {
+                        _ = UnsafeParse(x); // caught by catch (Exception): must NOT emit FE0421
+                    }
+                    catch (Exception)
+                    {
+                        return 0;
+                    }
+
+                    return x.BadExtThrow() + PartialHelpers.BadPartialThrow(x);
+                }
+
+                [NoThrow]
+                public int ThrowingProperty => UnsafeParse(1);
+
+                [NoAlloc]
+                public int MutualA(int n)
+                {
+                    _ = new object(); // direct FE0413 only
+                    return n <= 0 ? 0 : MutualB(n - 1); // must NOT falsely blame MutualB via FE0422
+                }
+
+                private int MutualB(int n) => n <= 0 ? 0 : MutualA(n - 1);
+            }
+            """;
+
+        CompileResult result = CompileAssert.Fails(
+            code,
+            FerrousDiagnostics.AllocationInNoAlloc,
+            FerrousDiagnostics.InterproceduralAllocInNoAlloc,
+            FerrousDiagnostics.InterproceduralThrowInNoThrow);
+
+        Diagnostic[] fe0422 = result.Diagnostics
+            .Where(static d => d.Id == FerrousDiagnostics.InterproceduralAllocInNoAlloc)
+            .ToArray();
+        Assert.Equal(2, fe0422.Length);
+        Assert.Contains(fe0422, static d => d.GetMessage(CultureInfo.InvariantCulture).Contains("BadExtAlloc", StringComparison.Ordinal));
+        Assert.Contains(fe0422, static d => d.GetMessage(CultureInfo.InvariantCulture).Contains("BadPartialAlloc", StringComparison.Ordinal));
+
+        Diagnostic[] fe0421 = result.Diagnostics
+            .Where(static d => d.Id == FerrousDiagnostics.InterproceduralThrowInNoThrow)
+            .ToArray();
+        Assert.Equal(3, fe0421.Length);
+        Assert.Contains(fe0421, static d => d.GetMessage(CultureInfo.InvariantCulture).Contains("BadExtThrow", StringComparison.Ordinal));
+        Assert.Contains(fe0421, static d => d.GetMessage(CultureInfo.InvariantCulture).Contains("BadPartialThrow", StringComparison.Ordinal));
+        Assert.Contains(fe0421, static d => d.GetMessage(CultureInfo.InvariantCulture).Contains("UnsafeParse", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void NoAlloc_CatchesModernCSharpAllocations_AndAllowsEmptyParamsAndRecordStructWith()
+    {
+        const string code = """
+            using System;
+            using System.Collections;
+            using System.Collections.Generic;
+            using System.Threading.Tasks;
+            using Ferrous;
+
+            public record class RefPoint(int X);
+            public readonly record struct ValPoint(int X);
+
+            public struct ExplicitEnumerable : IEnumerable<int>
+            {
+                IEnumerator<int> IEnumerable<int>.GetEnumerator() => ((IEnumerable<int>)Array.Empty<int>()).GetEnumerator();
+                IEnumerator IEnumerable.GetEnumerator() => ((IEnumerable<int>)this).GetEnumerator();
+            }
+
+            public static class ExtDelegateHelper
+            {
+                public static void ExtMethod(this object o) { }
+            }
+
+            public static class ModernNoAllocCases
+            {
+                private static void TakesParams(params int[] xs) { }
+
+                [NoAlloc]
+                public static void BadCases<T>(RefPoint rp, object obj, ExplicitEnumerable exp, T genericSeq)
+                    where T : IEnumerable<int>, new()
+                {
+                    _ = rp with { X = 1 };                                 // 1: record class with
+                    _ = new { A = 1 };                                     // 2: anonymous object
+                    _ = new T();                                           // 3: generic new T()
+                    List<int> emptyList = [];                              // 4: empty mutable List<int>
+                    Action boundExt = obj.ExtMethod;                       // 5: bound extension delegate
+                    static async Task InnerAsync() => await Task.Yield();  // 6: async local function
+                    Func<Task> staticAsync = static async () => await Task.Yield(); // 7: static async lambda
+                    foreach (int x in exp) { _ = x; }                      // 8: explicit IEnumerable<int> foreach
+                    foreach (int x in genericSeq) { _ = x; }               // 9: generic IEnumerable<int> foreach
+                    _ = emptyList;
+                    _ = boundExt;
+                    _ = InnerAsync;
+                    _ = staticAsync;
+                }
+
+                [NoAlloc]
+                public static ValPoint CleanCases<TStruct>(ValPoint vp)
+                    where TStruct : struct
+                {
+                    TakesParams(); // empty params lowers to Array.Empty<int>()
+                    int[] emptyArr = [];
+                    ReadOnlySpan<int> emptySpan = [];
+                    _ = emptyArr.Length + emptySpan.Length;
+                    _ = new TStruct();
+                    return vp with { X = 2 };
+                }
+            }
+            """;
+
+        CompileResult result = CompileAssert.Fails(code, FerrousDiagnostics.AllocationInNoAlloc);
+        Diagnostic[] fe0413 = result.Diagnostics
+            .Where(static d => d.Id == FerrousDiagnostics.AllocationInNoAlloc)
+            .ToArray();
+
+        Assert.All(fe0413, static d =>
+            Assert.Contains("BadCases", d.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal));
+        Assert.True(fe0413.Length >= 9, $"Expected at least 9 FE0413 diagnostics, got {fe0413.Length}");
+    }
 }
