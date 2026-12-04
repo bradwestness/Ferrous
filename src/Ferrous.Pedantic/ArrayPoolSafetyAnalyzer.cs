@@ -158,7 +158,7 @@ public sealed class ArrayPoolSafetyAnalyzer : DiagnosticAnalyzer
                 inStates[i] = merged;
 
                 var state = new Dictionary<ILocalSymbol, BufferState>(merged, SymbolEqualityComparer.Default);
-                SimulateBlock(block, state, arrayPoolType, report: false, context, null);
+                SimulateBlock(block, state, arrayPoolType, cfg, report: false, context, null);
 
                 if (!StatesEqual(outStates[i], state))
                 {
@@ -178,7 +178,7 @@ public sealed class ArrayPoolSafetyAnalyzer : DiagnosticAnalyzer
             }
 
             var state = new Dictionary<ILocalSymbol, BufferState>(inStates[i], SymbolEqualityComparer.Default);
-            SimulateBlock(block, state, arrayPoolType, report: true, context, reported);
+            SimulateBlock(block, state, arrayPoolType, cfg, report: true, context, reported);
         }
     }
 
@@ -226,18 +226,19 @@ public sealed class ArrayPoolSafetyAnalyzer : DiagnosticAnalyzer
         BasicBlock block,
         Dictionary<ILocalSymbol, BufferState> state,
         INamedTypeSymbol arrayPoolType,
+        ControlFlowGraph cfg,
         bool report,
         OperationBlockAnalysisContext context,
         HashSet<Location>? reported)
     {
         foreach (IOperation op in block.Operations)
         {
-            SimulateOperation(op, state, arrayPoolType, report, context, reported);
+            SimulateOperation(op, state, arrayPoolType, cfg, report, context, reported);
         }
 
         if (block.BranchValue is not null)
         {
-            SimulateOperation(block.BranchValue, state, arrayPoolType, report, context, reported);
+            SimulateOperation(block.BranchValue, state, arrayPoolType, cfg, report, context, reported);
         }
     }
 
@@ -245,6 +246,7 @@ public sealed class ArrayPoolSafetyAnalyzer : DiagnosticAnalyzer
         IOperation op,
         Dictionary<ILocalSymbol, BufferState> state,
         INamedTypeSymbol arrayPoolType,
+        ControlFlowGraph cfg,
         bool report,
         OperationBlockAnalysisContext context,
         HashSet<Location>? reported)
@@ -252,11 +254,11 @@ public sealed class ArrayPoolSafetyAnalyzer : DiagnosticAnalyzer
         switch (op)
         {
             case ISimpleAssignmentOperation assign:
-                SimulateAssignment(assign, state, arrayPoolType, report, context, reported);
+                SimulateAssignment(assign, state, arrayPoolType, cfg, report, context, reported);
                 return;
 
             case IInvocationOperation inv:
-                SimulateInvocation(inv, state, arrayPoolType, report, context, reported);
+                SimulateInvocation(inv, state, arrayPoolType, cfg, report, context, reported);
                 return;
 
             case ILocalReferenceOperation localRef:
@@ -266,7 +268,7 @@ public sealed class ArrayPoolSafetyAnalyzer : DiagnosticAnalyzer
 
         foreach (IOperation child in op.ChildOperations)
         {
-            SimulateOperation(child, state, arrayPoolType, report, context, reported);
+            SimulateOperation(child, state, arrayPoolType, cfg, report, context, reported);
         }
     }
 
@@ -274,11 +276,12 @@ public sealed class ArrayPoolSafetyAnalyzer : DiagnosticAnalyzer
         ISimpleAssignmentOperation assign,
         Dictionary<ILocalSymbol, BufferState> state,
         INamedTypeSymbol arrayPoolType,
+        ControlFlowGraph cfg,
         bool report,
         OperationBlockAnalysisContext context,
         HashSet<Location>? reported)
     {
-        SimulateOperation(assign.Value, state, arrayPoolType, report, context, reported);
+        SimulateOperation(assign.Value, state, arrayPoolType, cfg, report, context, reported);
 
         if (assign.Target is ILocalReferenceOperation targetLocal)
         {
@@ -300,13 +303,14 @@ public sealed class ArrayPoolSafetyAnalyzer : DiagnosticAnalyzer
         }
 
         // Writing to buf[i] or span[i] after return is a use-after-return.
-        SimulateOperation(assign.Target, state, arrayPoolType, report, context, reported);
+        SimulateOperation(assign.Target, state, arrayPoolType, cfg, report, context, reported);
     }
 
     private static void SimulateInvocation(
         IInvocationOperation inv,
         Dictionary<ILocalSymbol, BufferState> state,
         INamedTypeSymbol arrayPoolType,
+        ControlFlowGraph cfg,
         bool report,
         OperationBlockAnalysisContext context,
         HashSet<Location>? reported)
@@ -334,7 +338,7 @@ public sealed class ArrayPoolSafetyAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        CheckUnslicedExtensionCall(inv, state, report, context, reported);
+        CheckUnslicedExtensionCall(inv, state, cfg, report, context, reported);
 
         // Cross-method ArrayPool<T>.Return handoff: if a same-compilation helper returns the parameter,
         // mark the caller's buffer as returned (preventing false leaks and catching post-call UAF/double-return).
@@ -366,13 +370,14 @@ public sealed class ArrayPoolSafetyAnalyzer : DiagnosticAnalyzer
 
         foreach (IOperation child in inv.ChildOperations)
         {
-            SimulateOperation(child, state, arrayPoolType, report, context, reported);
+            SimulateOperation(child, state, arrayPoolType, cfg, report, context, reported);
         }
     }
 
     private static void CheckUnslicedExtensionCall(
         IInvocationOperation inv,
         Dictionary<ILocalSymbol, BufferState> state,
+        ControlFlowGraph cfg,
         bool report,
         OperationBlockAnalysisContext context,
         HashSet<Location>? reported)
@@ -386,6 +391,7 @@ public sealed class ArrayPoolSafetyAnalyzer : DiagnosticAnalyzer
             && inv.TargetMethod.ContainingType?.ToDisplayString() == "System.MemoryExtensions"
             && inv.Arguments.Length == 1
             && !IsImmediatelySliced(inv)
+            && !IsMemoryMarshalGetReferenceOnly(inv, cfg)
             && Unwrap(inv.Arguments[0].Value) is ILocalReferenceOperation unslicedBuf
             && state.TryGetValue(unslicedBuf.Local, out BufferState unslicedState)
             && unslicedState.Status == BufferStatus.Rented
@@ -466,6 +472,86 @@ public sealed class ArrayPoolSafetyAnalyzer : DiagnosticAnalyzer
         }
 
         return inv.Syntax.Parent is Microsoft.CodeAnalysis.CSharp.Syntax.ElementAccessExpressionSyntax;
+    }
+
+    private static bool IsMemoryMarshalGetReferenceOnly(IInvocationOperation inv, ControlFlowGraph cfg)
+    {
+        if (IsMemoryMarshalGetReferenceArg(inv))
+        {
+            return true;
+        }
+
+        IOperation? parent = inv.Parent;
+        while (parent is IConversionOperation or IParenthesizedOperation)
+        {
+            parent = parent.Parent;
+        }
+
+        ILocalSymbol? spanLocal = parent switch
+        {
+            IVariableInitializerOperation { Parent: IVariableDeclaratorOperation decl } => decl.Symbol,
+            ISimpleAssignmentOperation { Target: ILocalReferenceOperation target } => target.Local,
+            _ => null,
+        };
+
+        if (spanLocal is null)
+        {
+            return false;
+        }
+
+        bool sawRead = false;
+        foreach (BasicBlock block in cfg.Blocks)
+        {
+            foreach (IOperation root in EnumerateBlockRoots(block))
+            {
+                foreach (IOperation op in root.DescendantsAndSelf())
+                {
+                    if (op is ILocalReferenceOperation localRef
+                        && SymbolEqualityComparer.Default.Equals(localRef.Local, spanLocal))
+                    {
+                        if (localRef.Parent is ISimpleAssignmentOperation assign && ReferenceEquals(assign.Target, localRef))
+                        {
+                            continue;
+                        }
+
+                        if (!IsMemoryMarshalGetReferenceArg(localRef))
+                        {
+                            return false;
+                        }
+
+                        sawRead = true;
+                    }
+                }
+            }
+        }
+
+        return sawRead;
+    }
+
+    private static IEnumerable<IOperation> EnumerateBlockRoots(BasicBlock block)
+    {
+        foreach (IOperation op in block.Operations)
+        {
+            yield return op;
+        }
+
+        if (block.BranchValue is not null)
+        {
+            yield return block.BranchValue;
+        }
+    }
+
+    private static bool IsMemoryMarshalGetReferenceArg(IOperation op)
+    {
+        IOperation? parent = op.Parent;
+        while (parent is IConversionOperation or IParenthesizedOperation)
+        {
+            parent = parent.Parent;
+        }
+
+        return parent is IArgumentOperation { Parent: IInvocationOperation call }
+            && call.TargetMethod.Name == "GetReference"
+            && call.TargetMethod.ContainingType?.ToDisplayString() == "System.Runtime.InteropServices.MemoryMarshal";
     }
 
     private static void MarkReturned(ILocalSymbol rootBuffer, Location returnLoc, Dictionary<ILocalSymbol, BufferState> state)

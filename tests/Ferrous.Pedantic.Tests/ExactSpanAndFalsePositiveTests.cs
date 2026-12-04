@@ -473,4 +473,71 @@ public sealed class ExactSpanAndFalsePositiveTests
 
         CompileAssert.VerifySpans(marked, OwnedDisposableFieldAnalyzer.DiagnosticId);
     }
+
+    [Fact]
+    public void UnawaitedTask_ExactSpans_AllowsAwaitedTaskWhenAny_StillFlagsUnwrappedNestedTask()
+    {
+        const string marked = """
+            using System.Threading.Tasks;
+
+            public static class TimeoutHelpers
+            {
+                public static async Task SafeWhenAny(Task work, Task delay)
+                {
+                    await Task.WhenAny(work, delay);
+                    await Task.WhenAny(work, delay).ConfigureAwait(false);
+                }
+
+                public static async Task UnsafeStartNewAsync()
+                {
+                    [|await Task.Factory.StartNew(async () => await Task.Delay(1));|]
+                }
+
+                public static void UnsafeBareCall()
+                {
+                    [|Task.Delay(1);|]
+                }
+            }
+            """;
+
+        CompileAssert.VerifySpans(marked, FerrousDiagnostics.UnawaitedTask);
+    }
+
+    [Fact]
+    public void ArrayPoolSafety_ExactSpans_AllowsMemoryMarshalGetReference_StillFlagsUnslicedSpan()
+    {
+        const string marked = """
+            using System;
+            using System.Buffers;
+            using System.Runtime.CompilerServices;
+            using System.Runtime.InteropServices;
+
+            public static class PoolCopyHelpers
+            {
+                public static void SafeCopyViaGetReference(byte[] src, int written)
+                {
+                    byte[] dst = ArrayPool<byte>.Shared.Rent(written * 2);
+                    Span<byte> dstSpan = dst.AsSpan();
+                    Unsafe.CopyBlockUnaligned(
+                        ref MemoryMarshal.GetReference(dstSpan),
+                        ref MemoryMarshal.GetReference(src.AsSpan()),
+                        (uint)written);
+                    ref byte directRef = ref MemoryMarshal.GetReference(dst.AsSpan());
+                    _ = directRef;
+                    ArrayPool<byte>.Shared.Return(dst);
+                }
+
+                public static int UnsafeUnslicedSpan(int requested)
+                {
+                    byte[] buf = ArrayPool<byte>.Shared.Rent(requested);
+                    Span<byte> bad = [|buf.AsSpan()|];
+                    int len = bad.Length;
+                    ArrayPool<byte>.Shared.Return(buf);
+                    return len;
+                }
+            }
+            """;
+
+        CompileAssert.VerifySpans(marked, ArrayPoolSafetyAnalyzer.DiagnosticId);
+    }
 }

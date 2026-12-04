@@ -89,6 +89,11 @@ internal static class AsyncPedanticChecker
             expr = conv.Operand;
         }
 
+        if (expr is IAwaitOperation awaitOp && IsTaskWhenAnyAwait(awaitOp))
+        {
+            return;
+        }
+
         if (expr.Type is not INamedTypeSymbol namedType || !IsTaskLike(namedType))
         {
             return;
@@ -122,6 +127,27 @@ internal static class AsyncPedanticChecker
             statement.Syntax.GetLocation(),
             typeName,
             exprName));
+    }
+
+    private static bool IsTaskWhenAnyAwait(IAwaitOperation awaitOp)
+    {
+        IOperation operand = awaitOp.Operation;
+        while (operand is IConversionOperation conv)
+        {
+            operand = conv.Operand;
+        }
+
+        if (operand is IInvocationOperation { TargetMethod.Name: "ConfigureAwait", Instance: not null } configureAwait)
+        {
+            operand = configureAwait.Instance;
+            while (operand is IConversionOperation conv)
+            {
+                operand = conv.Operand;
+            }
+        }
+
+        return operand is IInvocationOperation { TargetMethod.Name: "WhenAny" } whenAny
+            && whenAny.TargetMethod.ContainingType?.ToDisplayString() == "System.Threading.Tasks.Task";
     }
 
     public static void ReportPendingUnawaitedTasks(

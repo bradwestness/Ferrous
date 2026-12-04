@@ -81,9 +81,9 @@ Parse the `.sarif` reports by `ruleId`, inspect high-signal concurrency/memory/o
 
 ---
 
-## 15-Repository Corpus Results
+## 16-Repository Corpus Results
 
-All 15 repositories below were swept with **0 `AD0001` crashes** in any Ferrous analyzer across `netstandard2.0`, `net8.0`, `net10.0`, and `net11.0`:
+All 16 repositories below were swept with **0 `AD0001` crashes** in any Ferrous analyzer across `netstandard2.0`, `net8.0`, `net9.0`, `net10.0`, and `net11.0`:
 
 | Repository | Project Swept | TFM | Total `FE*` | Ferrous `AD0001` | Key Outcome |
 | --- | --- | --- | ---: | ---: | --- |
@@ -102,6 +102,7 @@ All 15 repositories below were swept with **0 `AD0001` crashes** in any Ferrous 
 | **RabbitMQ.Client** (`rabbitmq/rabbitmq-dotnet-client`) | `RabbitMQ.Client` | `net8.0` | 314 | 0 | 0 new false positives on hardened rules |
 | **LiteDB** (`mbdavid/LiteDB`) | `LiteDB` | `netstandard2.0` | 469 | 0 | 0 new false positives on hardened rules |
 | **Azure Cosmos DB .NET SDK** (`Azure/azure-cosmos-dotnet-v3`) | `Microsoft.Azure.Cosmos.Direct` | `netstandard2.0` | 525 | 0 | Swept via `dotnet fe check`; hardened `FE0502` (`try/finally` lock release) & `FE0204` (field receiver identity) |
+| **FusionCache** (`ZiggyCreatures/FusionCache`) | All 15 `src/` projects | `netstandard2.0`–`net10.0` | 249 | 0 | Swept via `dotnet fe check`; surfaced `FE0434` (`StripedAsyncKeyedMemoryLocker.Dispose()`, `MemoryDistributedLocker : IDisposable`) & `FE0506` (`ChaosSerializer`); hardened `FE0408` (`await Task.WhenAny`) & `FE0439` (`MemoryMarshal.GetReference`) |
 
 ---
 
@@ -137,3 +138,5 @@ Every false positive discovered during the 15-repo sweep was fixed and locked do
 | `FE0502` | Lock released in `try/finally` (`ControlFlowBranch.FinallyRegions`) before subsequent `await` | Azure Cosmos DB .NET SDK | `v3.4.0` |
 | `FE0204` | Field-backed collection mutated on a different receiver instance (`this._x` vs `cloned._x`) | Azure Cosmos DB .NET SDK | `v3.4.0` |
 | `FE0434` | `SemaphoreSlim` without `AvailableWaitHandle` + `Dispose()` helper-method delegation | Azure Cosmos DB .NET SDK | `v3.4.0` |
+| `FE0408` | Awaited `Task.WhenAny(...)` / `Task.WhenAny(...).ConfigureAwait(...)` winning-task discard | FusionCache | `Unreleased` |
+| `FE0439` | 0-arg `ArrayPool` `.AsSpan()` consumed exclusively by `MemoryMarshal.GetReference(...)` | FusionCache | `Unreleased` |
