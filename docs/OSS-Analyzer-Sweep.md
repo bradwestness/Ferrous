@@ -104,6 +104,12 @@ All 16 repositories below were swept with **0 `AD0001` crashes** in any Ferrous 
 | **Azure Cosmos DB .NET SDK** (`Azure/azure-cosmos-dotnet-v3`) | `Microsoft.Azure.Cosmos.Direct` | `netstandard2.0` | 525 | 0 | Swept via `dotnet fe check`; hardened `FE0502` (`try/finally` lock release) & `FE0204` (field receiver identity) |
 | **FusionCache** (`ZiggyCreatures/FusionCache`) | All 15 `src/` projects | `netstandard2.0`–`net10.0` | 249 | 0 | **3 real bugs found & PRs submitted**: [#679](https://github.com/ZiggyCreatures/FusionCache/pull/679) (`FE0434`), [#681](https://github.com/ZiggyCreatures/FusionCache/pull/681) (`FE0434`), [#683](https://github.com/ZiggyCreatures/FusionCache/pull/683) (`FE0506`); hardened `FE0408` (`await Task.WhenAny`) & `FE0439` (`MemoryMarshal.GetReference`) |
 
+### Re-Sweep After `FE0205` & Expanded `[NoAlloc]` (`FE0413`/`FE0422`)
+Re-swept `Polly.Core`, `Markdig`, `Npgsql`, `Garnet.server`, `FusionCache`, `LiteDB`, `Faultline`, and `FerrousMusicStore` with **0 Ferrous `AD0001` crashes** across all ~6,900 diagnostics, plus targeted annotation probes (`[NoAlloc]` on 12 `Npgsql` `PoolingAsyncValueTaskMethodBuilder<>` methods and 20 `Markdig` `StringSlice` methods; `[MustUse]` on 9 `Npgsql`/`Garnet` disposable guard structs):
+- **0 false positives** on `FE0205` across all 9 real-world disposable guard structs (`NestedWriteScope`, `NestedReadScope`, `UserAction`, `TransactionGuard`, `VectorSetLock`, `PreparedVectorData`, `FlushGuard`, `ReadRangeIndexLock`, `ExclusiveRangeIndexLock`).
+- **0 false positives** on all 12 `Npgsql` open-generic `[AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]` methods and all 20 `Markdig` `StringSlice` methods.
+- **Hardened `FE0413`/`FE0422` from real `Npgsql` probe findings:** exempted cold `throw` expressions, `[Conditional]` calls (`Debug.Assert`), and `[DoesNotReturn]` throw helpers from `[NoAlloc]` (while preserving `FE0421` `[NoThrow]` tracking), and deduplicated direct self-recursive `FE0422` chains (eliminating 9/9 noise hits on `NpgsqlConnector.ReadMessageLong` while keeping all 13 true hot-path allocations).
+
 ---
 
 ## Upstream Bugs Found & Contributed

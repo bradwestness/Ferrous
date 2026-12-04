@@ -104,7 +104,8 @@ public sealed class InterproceduralContractAnalyzer : DiagnosticAnalyzer
         Location? directThrowLocation = null;
         Location? directAllocLocation = null;
         string? directAllocReason = null;
-        var callees = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
+        var throwCallees = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
+        var allocCallees = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
 
         if (NoAllocOperationDetector.TryDescribeAsyncMethodAllocation(owner, out string asyncAllocReason))
         {
@@ -132,15 +133,23 @@ public sealed class InterproceduralContractAnalyzer : DiagnosticAnalyzer
                     IMethodSymbol target = inv.TargetMethod.OriginalDefinition;
                     if (target.DeclaringSyntaxReferences.Length > 0 && IsSameCompilationNonVirtual(target))
                     {
-                        callees.Add(target);
-                        if (checkThrow || checkAlloc)
+                        bool isSelfCall = SymbolEqualityComparer.Default.Equals(target, owner.OriginalDefinition);
+                        bool isColdAllocCallee = NoAllocOperationDetector.IsExemptColdCallee(target);
+
+                        throwCallees.Add(target);
+                        if (!isColdAllocCallee)
+                        {
+                            allocCallees.Add(target);
+                        }
+
+                        if (!isSelfCall && (checkThrow || (checkAlloc && !isColdAllocCallee)))
                         {
                             callSites.Add(new CheckedCallSite(
                                 owner.Name,
                                 target,
                                 inv.Syntax.GetLocation(),
                                 checkThrow,
-                                checkAlloc));
+                                checkAlloc && !isColdAllocCallee));
                         }
                     }
                 }
@@ -151,7 +160,8 @@ public sealed class InterproceduralContractAnalyzer : DiagnosticAnalyzer
             directThrowLocation,
             directAllocLocation,
             directAllocReason,
-            [.. callees]);
+            [.. throwCallees],
+            [.. allocCallees]);
     }
 
     private static bool IsSameCompilationNonVirtual(IMethodSymbol method)
@@ -258,7 +268,8 @@ public sealed class InterproceduralContractAnalyzer : DiagnosticAnalyzer
                 continue;
             }
 
-            foreach (IMethodSymbol callee in summary.Callees)
+            ImmutableArray<IMethodSymbol> nextCallees = isAlloc ? summary.AllocCallees : summary.ThrowCallees;
+            foreach (IMethodSymbol callee in nextCallees)
             {
                 if (visited.Add(callee))
                 {
@@ -289,12 +300,14 @@ public sealed class InterproceduralContractAnalyzer : DiagnosticAnalyzer
             Location? directThrowLocation,
             Location? directAllocLocation,
             string? directAllocReason,
-            ImmutableArray<IMethodSymbol> callees)
+            ImmutableArray<IMethodSymbol> throwCallees,
+            ImmutableArray<IMethodSymbol> allocCallees)
         {
             DirectThrowLocation = directThrowLocation;
             DirectAllocLocation = directAllocLocation;
             DirectAllocReason = directAllocReason;
-            Callees = callees;
+            ThrowCallees = throwCallees;
+            AllocCallees = allocCallees;
         }
 
         public Location? DirectThrowLocation { get; }
@@ -303,7 +316,9 @@ public sealed class InterproceduralContractAnalyzer : DiagnosticAnalyzer
 
         public string? DirectAllocReason { get; }
 
-        public ImmutableArray<IMethodSymbol> Callees { get; }
+        public ImmutableArray<IMethodSymbol> ThrowCallees { get; }
+
+        public ImmutableArray<IMethodSymbol> AllocCallees { get; }
     }
 
     private readonly struct CheckedCallSite

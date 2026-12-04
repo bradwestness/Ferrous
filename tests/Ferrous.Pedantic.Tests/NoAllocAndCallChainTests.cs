@@ -315,4 +315,81 @@ public sealed class NoAllocAndCallChainTests
         Assert.Contains("SafeEntry() -> MidThrow() -> ThrowLeaf()", throwDiag.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
         Assert.Single(throwDiag.AdditionalLocations);
     }
+
+    [Fact]
+    public void NoAlloc_ExemptsColdThrowPathsConditionalDebugAndDoesNotReturnHelpers_AndDeduplicatesSelfRecursion()
+    {
+        const string code = """
+            using System;
+            using System.Diagnostics;
+            using System.Diagnostics.CodeAnalysis;
+            using Ferrous;
+
+            public static class OssPatterns
+            {
+                [DoesNotReturn]
+                private static void ThrowBounds(int index) =>
+                    throw new ArgumentOutOfRangeException(nameof(index), $"index {index} out of bounds");
+
+                private static int ReadInt32(ReadOnlySpan<int> buf, int index)
+                {
+                    if ((uint)index >= (uint)buf.Length)
+                    {
+                        ThrowBounds(index);
+                    }
+
+                    return buf[index];
+                }
+
+                [NoAlloc]
+                public static int CleanHotRead(ReadOnlySpan<int> buf, int index)
+                {
+                    Debug.Assert(index >= 0, "negative index: " + index);
+                    if (buf.IsEmpty)
+                    {
+                        throw new InvalidOperationException($"empty buffer at {index}");
+                    }
+
+                    return ReadInt32(buf, index);
+                }
+
+                [NoAlloc]
+                public static int RecursiveAlloc(int n)
+                {
+                    _ = new object(); // direct FE0413 only; must NOT also emit redundant FE0422 self-chain
+                    return n <= 0 ? 0 : RecursiveAlloc(n - 1);
+                }
+
+                [NoAlloc]
+                public static Exception NonThrownExceptionAlloc()
+                {
+                    return new InvalidOperationException("returned not thrown"); // FE0413 still fires!
+                }
+
+                [NoThrow]
+                public static int StillCaughtByNoThrow(ReadOnlySpan<int> buf, int index)
+                {
+                    return ReadInt32(buf, index); // FE0421 must STILL catch transitive throw via [DoesNotReturn]
+                }
+            }
+            """;
+
+        CompileResult result = CompileAssert.Fails(
+            code,
+            FerrousDiagnostics.AllocationInNoAlloc,
+            FerrousDiagnostics.InterproceduralThrowInNoThrow);
+
+        Diagnostic[] fe0413 = result.Diagnostics
+            .Where(static d => d.Id == FerrousDiagnostics.AllocationInNoAlloc)
+            .ToArray();
+        Assert.Equal(2, fe0413.Length);
+        Assert.DoesNotContain(fe0413, static d => d.GetMessage(CultureInfo.InvariantCulture).Contains("CleanHotRead", StringComparison.Ordinal));
+
+        // Zero FE0422 false positives (neither CleanHotRead -> ReadInt32 -> ThrowBounds nor RecursiveAlloc -> RecursiveAlloc)
+        Assert.DoesNotContain(result.Diagnostics, static d => d.Id == FerrousDiagnostics.InterproceduralAllocInNoAlloc);
+
+        // FE0421 still catches StillCaughtByNoThrow -> ReadInt32 -> ThrowBounds
+        Diagnostic fe0421 = Assert.Single(result.Diagnostics, static d => d.Id == FerrousDiagnostics.InterproceduralThrowInNoThrow);
+        Assert.Contains("StillCaughtByNoThrow() -> ReadInt32() -> ThrowBounds()", fe0421.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+    }
 }

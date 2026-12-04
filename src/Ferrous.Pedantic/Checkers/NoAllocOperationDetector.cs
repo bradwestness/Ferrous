@@ -27,6 +27,12 @@ internal static class NoAllocOperationDetector
 
     public static bool TryDescribeAllocation(IOperation operation, out string description)
     {
+        if (IsInsideExemptColdContext(operation))
+        {
+            description = string.Empty;
+            return false;
+        }
+
         switch (operation)
         {
             case IObjectCreationOperation creation:
@@ -322,6 +328,47 @@ internal static class NoAllocOperationDetector
         }
 
         return method.Name is "ToDictionary" or "ToHashSet" || method.Parameters.Length == 0;
+    }
+
+    public static bool IsExemptColdCallee(IMethodSymbol method)
+    {
+        return HasAttributeByMetadataName(method, "System.Diagnostics.ConditionalAttribute")
+            || HasAttributeByMetadataName(method, "System.Diagnostics.CodeAnalysis.DoesNotReturnAttribute");
+    }
+
+    private static bool IsInsideExemptColdContext(IOperation operation)
+    {
+        IOperation? current = operation.Parent;
+        while (current is not null)
+        {
+            if (current is IThrowOperation)
+            {
+                return true;
+            }
+
+            if (current is IInvocationOperation inv && IsExemptColdCallee(inv.TargetMethod))
+            {
+                return true;
+            }
+
+            current = current.Parent;
+        }
+
+        return false;
+    }
+
+    private static bool HasAttributeByMetadataName(IMethodSymbol method, string metadataName)
+    {
+        foreach (AttributeData attr in method.GetAttributes())
+        {
+            if (attr.AttributeClass is { } attrClass
+                && PedanticSymbolHelpers.GetFullMetadataName(attrClass) == metadataName)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool HasPoolingValueTaskBuilder(IMethodSymbol method)
