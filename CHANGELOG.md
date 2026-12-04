@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`Ferrous.Guard` (`FixedLruCache<TKey, TValue>`, `SlotMap<T>`, `SlotKey`, `NativeSlabCache<TKey>`, `SlabCachePin`):**
+  - Added `[ThreadConfined]` `FixedLruCache<TKey, TValue>` (flat-array exact O(1) LRU cache with 0 steady-state allocations and by-value eviction return).
+  - Added `[ThreadConfined]` `SlotMap<T>` + generational `SlotKey` (`MapId`, `Index`, `Generation`) inspired by Rust's `slotmap` (O(1) insert/lookup/ref/remove, ABA-proof cross-map & stale-key rejection, zero-alloc `struct` enumerator).
+  - Added thread-safe off-heap `NativeSlabCache<TKey>` + `[MustUse]`/`FE0205`-protected ref-counted `SlabCachePin` (single `NativeMemory.AlignedAlloc` slab, zero GC payload objects, zero-copy `ReadOnlySpan<byte>` reads, copy-on-write snapshot isolation on pinned updates, per-epoch bitmask + overflow token stale-copy defense hardened via 50× Faultline fuzzing `Seed=365`, and deferred native free on `Dispose()`).
+- **`Ferrous.Concurrency` (`ConcurrentClockCache<TKey, TValue>`, `SpscRingBuffer<T>`, `WatchChannel`):**
+  - Added `ConcurrentClockCache<TKey, TValue>` (bounded, zero-allocation sharded CLOCK cache with lock-free seqlock-validated tear-free reads and tombstone-free backward-shift deletion).
+  - Added `SpscRingBuffer<T>` (`SpscProducer<T>`, `SpscConsumer<T>`) wait-free bounded power-of-two ring buffer with 128-byte cache-line-padded cursors, cached peer indices, and zero-alloc single + batch `Span<T>` wraparound transfers.
+  - Added `WatchChannel` (`WatchSender<T>`, `WatchReceiver<T>`) single-writer, multi-reader latest-value broadcast channel inspired by `tokio::sync::watch`, built on `PooledValueTaskSource<bool>` with O(1) cancellation unlink and 0 steady-state allocations on uncanceled waits.
+- **Faultline `1.6.1` DST Suites:** Added `CachesSimTests`, `SlotMapSimTests`, `SpscRingBufferSimTests`, `WatchChannelSimTests`, and `NativeSlabCacheSimTests` exercising `Explore`, `ExploreSchedules`, `SweepCancellation`, `AssertProgressAsync`, and `AssertDeterministic` across `net10.0` and `net11.0` (`runtime-async=on`).
+
 ## [3.6.1] - 2026-12-04
 
 ### Fixed

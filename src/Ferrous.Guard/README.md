@@ -46,6 +46,16 @@ arena.Reset(); // O(1) free + generation bump invalidating stale handles
 
 using var slabPool = new NativeSlabPool(blockSize: 4096, blockCount: 16);
 using SlabLease lease = slabPool.Rent(clearBlock: true);
+
+// Off-heap ref-counted CLOCK block cache (zero GC payload objects, zero-copy pinned reads)
+using var slabCache = new NativeSlabCache<long>(blockSize: 4096, blockCount: 64);
+slabCache.Set(1L, payloadBytes);
+if (slabCache.TryGet(1L, out SlabCachePin pin)) { using (pin) { Consume(pin.Span); } }
+
+// Generational SlotMap<T> & exact O(1) FixedLruCache<TKey, TValue> (0 steady-state allocs)
+var slots = new SlotMap<string>(initialCapacity: 64);
+SlotKey key = slots.Insert("session-1");
+var lru = new FixedLruCache<int, string>(capacity: 64);
 ```
 
 See the [Scope Guards Guide](https://github.com/bradwestness/Ferrous/wiki/Scope-Guards) and [ferrous.westness.cc](https://ferrous.westness.cc/) for full documentation.

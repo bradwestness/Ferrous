@@ -165,3 +165,44 @@ int result = await vt;
 ```
 
 An internal four-state handoff guarantees `ManualResetValueTaskSourceCore<T>.Reset()` never races with an in-flight `SetResult`/`SetException`, and stale double-awaits throw `InvalidOperationException` without double-returning the source to the pool.
+
+---
+
+## Lock-Free-Read Cache, Wait-Free SPSC Ring & Latest-Value Watch Channel
+
+### `ConcurrentClockCache<TKey, TValue>`
+Bounded, zero-allocation sharded CLOCK (second-chance) cache with **lock-free, seqlock-validated reads** (tear-free even for multi-word value structs, lazy referenced-bit writes) and backward-shift deletion (zero tombstones). Returns evicted entries by value via `Set(key, value, out evictedKey, out evictedValue)`.
+
+### `SpscRingBuffer<T>` (`SpscProducer<T>` / `SpscConsumer<T>`)
+Wait-free, bounded power-of-two single-producer / single-consumer ring buffer with 128-byte cache-line-padded cursors, cached peer indices, and zero-alloc single + batch `Span<T>` wraparound transfers:
+
+```csharp
+using Ferrous.Concurrency;
+
+var (producer, consumer) = SpscRingBuffer.Create<long>(capacity: 1024);
+producer.TryWrite(42L);
+if (consumer.TryRead(out long item)) { /* ... */ }
+```
+
+### `WatchChannel` (`WatchSender<T>` / `WatchReceiver<T>`)
+Rust `tokio::sync::watch`-style single-writer, multi-reader latest-value broadcast channel built on `PooledValueTaskSource<bool>` (0 bytes allocated on both fast-path and uncanceled async waits, O(1) cancellation unlink):
+
+```csharp
+using Ferrous.Concurrency;
+
+var (tx, rx) = WatchChannel.Create(initialConfig);
+tx.Send(updatedConfig); // coalesces intermediate updates; wakes all waiting receivers
+
+while (await rx.WaitForChangeAsync(ct))
+{
+    Apply(rx.Borrow());
+}
+```
+
+### Choosing the Right Channel / Queue
+
+| Primitive | Topology | Semantics | Best For |
+| :--- | :--- | :--- | :--- |
+| **`SpscRingBuffer<T>`** | 1 producer, 1 consumer | Wait-free FIFO, non-blocking + batch `Span<T>` | Ultra-low-latency handoff between dedicated threads (audio, telemetry, I/O loops) |
+| **`TypedChannel`** | MPSC / MPMC | Async FIFO queue (`SendAsync` / `ReceiveAllAsync`) | General async work queues and producer/consumer pipelines |
+| **`WatchChannel`** | 1 producer, N consumers | Latest-value snapshot broadcast (coalesces updates) | Config reloads, health/leader state, shutdown signals |

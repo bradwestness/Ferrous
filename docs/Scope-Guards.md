@@ -133,3 +133,42 @@ using SlabLease lease = pool.Rent(clearBlock: true);
 Span<ulong> words = lease.AsSpan<ulong>();
 words[0] = 0xDEADBEEF;
 ```
+
+### `NativeSlabCache<TKey>` (`SlabCachePin`)
+
+A thread-safe, bounded off-heap fixed-block CLOCK cache backed by a single `NativeMemory.AlignedAlloc` slab (zero GC objects for cached byte payloads) with ref-counted, zero-copy `[MustUse]`/`FE0205`-protected `SlabCachePin` read handles. Pinned blocks cannot be overwritten by concurrent CLOCK eviction or updates (pinned updates perform copy-on-write and detach the old block until its last reader unpins), and `Dispose()` defers `NativeMemory.AlignedFree` until all active pins finish:
+
+```csharp
+using Ferrous.Guard;
+
+using var cache = new NativeSlabCache<long>(blockSize: 4096, blockCount: 256);
+cache.Set(pageId, pageBytes);
+
+if (cache.TryGet(pageId, out SlabCachePin pin))
+{
+    using (pin)
+    {
+        // Zero-copy, lock-free read of off-heap bytes—cannot be overwritten while pinned!
+        ProcessPage(pin.Span);
+    }
+}
+```
+
+---
+
+## Generational Handle Table (`SlotMap<T>`) & Exact Zero-Alloc LRU (`FixedLruCache<TKey, TValue>`)
+
+- **`SlotMap<T>` (`SlotKey`)**: `[ThreadConfined]` flat-array generational handle table inspired by Rust's `slotmap`. O(1) `Insert`, `TryGet`, `GetRef`, `TryRemove`, and zero-alloc `foreach` enumeration. Every `SlotKey` carries `(MapId, Index, Generation)` so removed/cleared slots or keys from another `SlotMap<T>` fail safely instead of aliasing newly inserted entries.
+- **`FixedLruCache<TKey, TValue>`**: `[ThreadConfined]` flat-array exact O(1) LRU cache with zero allocations after construction. `Set(key, value, out evictedKey, out evictedValue)` returns evicted entries by value with zero closure allocations.
+
+### When to Use Which Zero-Alloc Primitive
+
+| Primitive | Thread Safety | Memory | Best For |
+| :--- | :--- | :--- | :--- |
+| **`NativeArena`** | `[ThreadConfined]` | Off-heap (`NativeMemory`) | Variable-sized `unmanaged` / byte scratch data freed **all at once** (`Reset()`)—parsers, protocol buffers, per-request graphs |
+| **`NativeSlabPool`** | Thread-safe | Off-heap (`NativeMemory`) | Fixed-size raw byte blocks rented and returned **independently** under a hard memory cap |
+| **`NativeSlabCache<TKey>`** | Thread-safe | Off-heap (`NativeMemory`) | Fixed-size cached **byte payloads** (pages, frames, serialized buffers) needing zero GC tracking & zero-copy pinned reads |
+| **`SlotMap<T>`** | `[ThreadConfined]` | Flat managed array | O(1) insert/lookup/delete of **typed values** with ABA-proof generational `SlotKey` handles (connection/session/entity tables) |
+| **`FixedLruCache<K, V>`** | `[ThreadConfined]` | Flat managed array | **Exact O(1) LRU** eviction with 0 steady-state allocations (single writer or wrapped in `Mutex<T>`) |
+| **`ConcurrentClockCache<K, V>`** (`Ferrous.Concurrency`) | Thread-safe (lock-free reads) | Sharded flat arrays | High-throughput **concurrent** key/value caching with lock-free tear-free reads & CLOCK eviction |
+| **`FusionCache` / `HybridCache`** | Thread-safe | Managed heap | TTL/sliding expiration, stampede protection, fail-safe, distributed L2 caching |

@@ -74,6 +74,11 @@ Enabling blanket Faultline `1.6.1` preemption injection on `Ferrous.Guard` along
 - **`PooledValueTaskSource` / `PooledValueTaskSource<T>`:** Zero ABA corruption, zero lost wakeups, and zero pool leaks under concurrent producer/consumer storms (`SimRunner.Explore`), bounded-preemption races (`ExploreSchedules`, `MaxPreemptions = 2`), per-await `SweepCancellation` / `SweepException`, and 50× fuzzing across both `net10.0` and `net11.0` (`runtime-async=on`).
 - **`NativeSlabPool` & `NativeArena`:** Zero cross-worker byte corruption, stale-copy disposal safety, and deferred native free when `pool.Dispose()` races active `SlabLease` holders under `ExploreSchedules` (which also caught `ObjectDisposedException.ThrowIf` passing `nameof(SlabLease)` instead of `typeof(SlabLease)`).
 
+### 10. Caches, `SlotMap`, `SpscRingBuffer`, `WatchChannel` & 50× Fuzz Discovery (`Seed=365`)
+Adding dedicated Faultline `1.6.1` suites (`CachesSimTests`, `SlotMapSimTests`, `SpscRingBufferSimTests`, `WatchChannelSimTests`, `NativeSlabCacheSimTests`) and running **50× fuzzing** (1,500+ seeds, 3,200 schedules across both `net10.0` and `net11.0` `runtime-async=on`) verified tear-free seqlock reads, wait-free SPSC wraparound FIFO ordering, `WatchChannel` cancel-vs-send races, and uncovered one subtle ABA edge case:
+
+- **`NativeSlabCache<TKey>` pin-bit reuse ABA (`Seed=365`):** Under 50× fuzzing, when a resident slot stayed resident after `PinCount` drained to 0 (or while sibling readers overlapped), reusing pin bit 0 within the same generation allowed a stale copy of an earlier `SlabCachePin` to unpin a newer reader. Fixed with monotonic per-epoch `IssuedPinMask`, generation bump whenever `PinCount` drains to 0, and per-token `OverflowTokens` past 64 continuous overlapping pins—passing all 1,500 seeds cleanly.
+
 ---
 
 ## Running & Replaying the Simulation Suite
