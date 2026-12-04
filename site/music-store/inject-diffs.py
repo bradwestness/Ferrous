@@ -63,14 +63,26 @@ def render_diff_block(repo_dir: str, prev_tag: str, curr_tag: str) -> str:
         files.append((cur_file, cur_lines))
 
     compare_url = f"https://github.com/bradwestness/FerrousMusicStore/compare/{prev_tag}...{curr_tag}"
+    chevron_svg = (
+        '<svg class="diff-chevron" xmlns="http://www.w3.org/2000/svg" width="16" height="16" '
+        'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
+        'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+        '<path d="m9 18 6-6-6-6"/></svg>'
+    )
+    arrow_svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" '
+        'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
+        'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+        '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>'
+    )
     out = [
         '<details class="diff-details">',
         "  <summary>",
-        f"    <span>Full Chapter Diff ({len(files)} file{'s' if len(files) != 1 else ''} changed)</span>",
+        f'    <span class="diff-summary-title">{chevron_svg}<span>Full Chapter Diff ({len(files)} file{"s" if len(files) != 1 else ""} changed)</span></span>',
         '    <span class="diff-meta">',
         f'      <span class="diff-stat-add">+{adds}</span>',
         f'      <span class="diff-stat-del">-{dels}</span>',
-        f'      <a class="diff-compare-link" href="{compare_url}" onclick="event.stopPropagation()">Compare on GitHub &rarr;</a>',
+        f'      <a class="diff-compare-link" href="{compare_url}" onclick="event.stopPropagation()"><span>Compare on GitHub</span>{arrow_svg}</a>',
         "    </span>",
         "  </summary>",
         '  <div class="diff-body">',

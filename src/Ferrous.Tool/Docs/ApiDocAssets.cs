@@ -132,10 +132,10 @@ internal static class ApiDocAssets
         .sidebar-backdrop { display: none; }
         .sidebar-heading { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0.25rem 0 0.5rem 0.4rem; }
         .sidebar details { margin-bottom: 0.45rem; }
-        .sidebar summary { cursor: pointer; font-weight: 600; padding: 0.25rem 0.4rem; border-radius: 5px; color: var(--fg); list-style: none; }
+        .sidebar summary { display: flex; align-items: center; gap: 0.35rem; cursor: pointer; font-weight: 600; padding: 0.25rem 0.4rem; border-radius: 5px; color: var(--fg); list-style: none; }
         .sidebar summary::-webkit-details-marker { display: none; }
-        .sidebar summary::before { content: "▸ "; color: var(--muted); font-size: 0.8em; }
-        .sidebar details[open] > summary::before { content: "▾ "; }
+        .sidebar .sidebar-chevron { color: var(--muted); flex-shrink: 0; transition: transform 0.15s ease; }
+        .sidebar details[open] > summary .sidebar-chevron { transform: rotate(90deg); }
         .sidebar ul { list-style: none; margin: 0.15rem 0 0.4rem 0; padding: 0 0 0 0.65rem; }
         .sidebar li a { display: block; padding: 0.25rem 0.5rem; border-radius: 5px; color: var(--muted); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .sidebar li a:hover { color: var(--fg); background: var(--bg); text-decoration: none; }

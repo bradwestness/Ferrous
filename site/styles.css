@@ -129,12 +129,13 @@ a:hover {
 }
 
 .theme-toggle:hover { border-color: var(--muted); }
+.theme-toggle .icon-sun { display: block; }
 .theme-toggle .icon-moon { display: none; }
 [data-theme="light"] .theme-toggle .icon-sun { display: none; }
-[data-theme="light"] .theme-toggle .icon-moon { display: inline; }
+[data-theme="light"] .theme-toggle .icon-moon { display: block; }
 @media (prefers-color-scheme: light) {
   :root:not([data-theme]) .theme-toggle .icon-sun { display: none; }
-  :root:not([data-theme]) .theme-toggle .icon-moon { display: inline; }
+  :root:not([data-theme]) .theme-toggle .icon-moon { display: block; }
 }
 
 .hero {
@@ -194,7 +195,10 @@ code {
 }
 
 .btn {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   padding: 10px 20px;
   border-radius: 8px;
   font-weight: 600;
@@ -248,6 +252,12 @@ code {
 .card h3, .link-card h3 {
   margin: 0 0 8px;
   font-size: 1.05rem;
+}
+
+.link-card h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .card p, .link-card p {

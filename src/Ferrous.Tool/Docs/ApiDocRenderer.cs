@@ -311,7 +311,8 @@ internal static partial class ApiDocRenderer
         foreach (IGrouping<string, ApiTypeDoc> group in model.Types.GroupBy(static t => t.Namespace))
         {
             string nsTitle = string.IsNullOrEmpty(group.Key) ? "(global)" : group.Key;
-            sb.Append("  <details open><summary>").Append(Enc(nsTitle)).AppendLine("</summary><ul>");
+            sb.Append("  <details open><summary><svg class=\"sidebar-chevron\" xmlns=\"http://www.w3.org/2000/svg\" width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m9 18 6-6-6-6\"/></svg><span>")
+                .Append(Enc(nsTitle)).AppendLine("</span></summary><ul>");
             foreach (ApiTypeDoc type in group)
             {
                 bool isActive = string.Equals(type.FileName, activeFileName, StringComparison.Ordinal);
