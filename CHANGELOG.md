@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`Ferrous.Pedantic` (`FE0413`, `FE0421`, `FE0422`):**
+  - Expanded `[NoAlloc]` (`FE0413` & `FE0422`) via a shared `NoAllocOperationDetector` to flag non-constant string interpolation (exempting `[InterpolatedStringHandler]` targets such as `Span<char>.TryWrite`), non-constant string `+`/`+=` concatenation, LINQ (`Enumerable.*` / `Queryable.*`), interface and reference-enumerator `foreach` loops (exempting arrays, spans, strings, and struct enumerators like `List<T>.Enumerator`), `yield` iterator state machines, non-empty heap collection expressions (exempting `ReadOnlySpan<T>` and `[]`), instance method group delegates (exempting cached static lambdas/method groups), high-confidence allocating BCL methods (`ToArray`, `ToList`, `ToDictionary`, `ToHashSet`, non-`string` `ToString()`, `Task.FromResult`/`Run`/`WhenAll`/`WhenAny`/`Delay`, and allocating `string.*` helpers), and `async Task`/`Task<T>`/`void` or unpooled `async ValueTask`/`ValueTask<T>` methods (permitting `[AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder))]`).
+  - Upgraded `InterproceduralContractAnalyzer` (`FE0421` & `FE0422`) to compute shortest transitive call chains via BFS (e.g., `Commit() -> AppendEntry() -> FormatKey() (string interpolation)`) and attach the leaf throw/allocation `Location` in `Diagnostic.AdditionalLocations`.
+- **`Ferrous.Testing` (`AllocAssert`):**
+  - Added async, per-operation budget, and GC-free assertions: `ZeroAsync`, `AtMostAsync`, `PerOperation`, `PerOperationAsync`, `NoGc`, and `NoGcAsync` (using `GC.GetTotalAllocatedBytes(precise: true)` across `await` boundaries, `[OverloadResolutionPriority(1)]` on `Func<ValueTask>` overloads for unambiguous `async () =>` lambdas, and `GC.CollectionCount(0..2)` checks).
+- **`Ferrous.Concurrency` (`PooledValueTaskSource`, `PooledValueTaskSource<T>`, `ValueTaskSourcePool`, `ValueTaskSourcePool<T>`):**
+  - Added bounded, zero-allocation steady-state reusable `IValueTaskSource` / `IValueTaskSource<T>` primitives backed by `ManualResetValueTaskSourceCore<T>` with mandatory lease-token validation on `TrySetResult`/`TrySetException`/`TrySetCanceled` (blocking stale-producer ABA corruption) and a four-state completion/consumption handoff preventing `Reset()` races against in-flight `SetResult`/`SetException` calls.
+- **`Ferrous.Guard` (`NativeArena`, `ArenaRef<T>`, `ArenaSlice`, `NativeSlabPool`, `SlabLease`):**
+  - Added `[ThreadConfined]` `NativeArena` (fixed-capacity off-heap bump allocator over `NativeMemory.AlignedAlloc` with O(1) generational `Reset()` / `Dispose()` invalidating stale `ArenaRef<T>` and `ArenaSlice` handles, zero GC scan).
+  - Added thread-safe bounded `NativeSlabPool` (cache-line-aligned fixed-size native blocks, O(1) freelist, `[MustUse]`/`FE0205`-protected `SlabLease` with per-slot generation tokens immune to stale copied disposal, and deferred native free when `Dispose()` is called while leases remain active).
+- **Faultline `1.6.1` DST Suite (`PooledValueTaskSourceAndAllocatorsSimTests`):**
+  - Enabled blanket preemption rewriting on `Ferrous.Guard` alongside `Ferrous.Concurrency` and added `SimRunner.Explore`, `ExploreSchedules` (`MaxPreemptions = 2`), `SweepCancellation`, `SweepException`, `AssertProgressAsync`, and `AssertDeterministic` torture tests covering `PooledValueTaskSource`, `PooledValueTaskSource<T>`, `NativeSlabPool`, and `NativeArena`.
+
+### Fixed
+- **`Ferrous.Testing` (`FerrousAnalyzerRegistry`):** Registered `GuardStructCopyAnalyzer` (`FE0205`) in `CompileAssert`'s built-in analyzer registry so compile-fail tests targeting `FE0205` work out of the box.
+- **`Ferrous.Guard` (`SlabLease` / `NativeSlabPool`):** Passed `typeof(SlabLease)` to `ObjectDisposedException.ThrowIf` so disposed-lease exceptions report `Ferrous.Guard.SlabLease` rather than `System.String` (caught by Faultline simulation testing).
+
 ## [3.5.0] - 2026-12-03
 
 ### Added

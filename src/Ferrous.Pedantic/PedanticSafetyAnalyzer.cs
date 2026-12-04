@@ -160,7 +160,7 @@ public sealed class PedanticSafetyAnalyzer : DiagnosticAnalyzer
             INamedTypeSymbol? resultType = compilation.GetTypeByMetadataName("Ferrous.Results.Result`2");
 
             compilationContext.RegisterOperationAction(
-                opContext => AnalyzeInvocation(opContext, noThrowAttr, resultType),
+                opContext => AnalyzeInvocation(opContext, noThrowAttr, noAllocAttr, resultType),
                 OperationKind.Invocation);
 
             compilationContext.RegisterOperationAction(
@@ -176,24 +176,39 @@ public sealed class PedanticSafetyAnalyzer : DiagnosticAnalyzer
                 OperationKind.ObjectCreation);
 
             compilationContext.RegisterOperationAction(
-                opContext => AllocationAndCopyChecker.CheckArrayAllocation(opContext, noAllocAttr, AllocationInNoAllocRule),
-                OperationKind.ArrayCreation);
+                opContext => AllocationAndCopyChecker.CheckNoAllocOperation(opContext, noAllocAttr, AllocationInNoAllocRule),
+                OperationKind.ArrayCreation,
+                OperationKind.CollectionExpression,
+                OperationKind.AnonymousFunction,
+                OperationKind.DelegateCreation,
+                OperationKind.InterpolatedString,
+                OperationKind.Loop,
+                OperationKind.YieldReturn,
+                OperationKind.YieldBreak);
 
             compilationContext.RegisterOperationAction(
                 opContext => AnalyzeConversion(opContext, noAllocAttr),
                 OperationKind.Conversion);
 
             compilationContext.RegisterOperationAction(
-                opContext => AllocationAndCopyChecker.CheckCapturingClosure(opContext, noAllocAttr, AllocationInNoAllocRule),
-                OperationKind.AnonymousFunction);
-
-            compilationContext.RegisterOperationAction(
-                opContext => NumericAndUnsafeChecker.AnalyzeBinary(opContext, checkedAttr, FloatEqualityOrHashKeyRule, UncheckedArithmeticRule),
+                opContext =>
+                {
+                    AllocationAndCopyChecker.CheckNoAllocOperation(opContext, noAllocAttr, AllocationInNoAllocRule);
+                    NumericAndUnsafeChecker.AnalyzeBinary(opContext, checkedAttr, FloatEqualityOrHashKeyRule, UncheckedArithmeticRule);
+                },
                 OperationKind.Binary);
 
             compilationContext.RegisterOperationAction(
-                opContext => NumericAndUnsafeChecker.AnalyzeCompoundAssignment(opContext, checkedAttr, UncheckedArithmeticRule),
+                opContext =>
+                {
+                    AllocationAndCopyChecker.CheckNoAllocOperation(opContext, noAllocAttr, AllocationInNoAllocRule);
+                    NumericAndUnsafeChecker.AnalyzeCompoundAssignment(opContext, checkedAttr, UncheckedArithmeticRule);
+                },
                 OperationKind.CompoundAssignment);
+
+            compilationContext.RegisterSymbolAction(
+                symbolContext => AllocationAndCopyChecker.CheckNoAllocAsyncMethod(symbolContext, noAllocAttr, AllocationInNoAllocRule),
+                SymbolKind.Method);
 
             compilationContext.RegisterSyntaxNodeAction(
                 syntaxContext => NumericAndUnsafeChecker.AnalyzeUnsafeSyntax(syntaxContext, UndocumentedUnsafeRule),
@@ -208,6 +223,7 @@ public sealed class PedanticSafetyAnalyzer : DiagnosticAnalyzer
     private static void AnalyzeInvocation(
         OperationAnalysisContext context,
         INamedTypeSymbol? noThrowAttr,
+        INamedTypeSymbol? noAllocAttr,
         INamedTypeSymbol? resultType)
     {
         var invocation = (IInvocationOperation)context.Operation;
@@ -218,6 +234,7 @@ public sealed class PedanticSafetyAnalyzer : DiagnosticAnalyzer
             CheckThrowingBclInvocation(context, invocation, method);
         }
 
+        AllocationAndCopyChecker.CheckNoAllocOperation(context, noAllocAttr, AllocationInNoAllocRule);
         AllocationAndCopyChecker.CheckDefensiveCopyInvocation(context, invocation, DefensiveStructCopyRule);
         NumericAndUnsafeChecker.CheckUnsafeInteropInvocation(context, invocation, UndocumentedUnsafeRule);
     }
@@ -324,7 +341,7 @@ public sealed class PedanticSafetyAnalyzer : DiagnosticAnalyzer
     private static void AnalyzeObjectCreation(OperationAnalysisContext context, INamedTypeSymbol? noAllocAttr)
     {
         var creation = (IObjectCreationOperation)context.Operation;
-        AllocationAndCopyChecker.CheckObjectAllocation(context, creation, noAllocAttr, AllocationInNoAllocRule);
+        AllocationAndCopyChecker.CheckNoAllocOperation(context, noAllocAttr, AllocationInNoAllocRule);
         NumericAndUnsafeChecker.CheckFloatHashKeyCreation(context, creation, FloatEqualityOrHashKeyRule);
     }
 
@@ -338,7 +355,7 @@ public sealed class PedanticSafetyAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        AllocationAndCopyChecker.CheckBoxingConversion(context, conv, source, target, noAllocAttr, AllocationInNoAllocRule);
+        AllocationAndCopyChecker.CheckNoAllocOperation(context, noAllocAttr, AllocationInNoAllocRule);
         NumericAndUnsafeChecker.CheckLossyConversion(context, conv, source, target, LossyNumericCastRule);
     }
 }

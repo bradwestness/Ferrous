@@ -4,7 +4,7 @@ Rust-grade testing utilities for .NET:
 
 - **`CompileAssert`** (`trybuild`-style in-memory compile-pass & compile-fail assertions for `[Typestate]`, `[Consuming]`, `[BorrowMut]`, `[NoDefault]`, `[Closed]`, and all `FE*` diagnostics)
 - **`ResultAssertions`** (framework-agnostic `AssertOk()`, `AssertErr()`, `AssertSome()`, `AssertNone()` extensions compatible with xUnit, NUnit, MSTest, and TUnit)
-- **`AllocAssert`** (`AllocAssert.Zero(...)` and `AllocAssert.AtMost(...)` backed by `GC.GetAllocatedBytesForCurrentThread()`)
+- **`AllocAssert`** (`Zero`, `AtMost`, `PerOperation`, `NoGc`, plus async `ZeroAsync`, `AtMostAsync`, `PerOperationAsync`, and `NoGcAsync` backed by `GC.GetAllocatedBytesForCurrentThread()`, `GC.GetTotalAllocatedBytes(precise: true)`, and `GC.CollectionCount`)
 
 ```csharp
 using Ferrous.Results;

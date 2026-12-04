@@ -54,13 +54,26 @@ string name = FindUser(1).AssertSome();
 FindUser(999).AssertNone();
 ```
 
-### Zero-Allocation Assertions (`AllocAssert`)
+### Zero-Allocation, Per-Op Budget & GC-Free Assertions (`AllocAssert`)
 
-Unit-test companion to `[NoAlloc]`:
+Unit-test companion to `[NoAlloc]` supporting synchronous, asynchronous (`Task` & `ValueTask`), per-operation average budgets, and Gen0/1/2 GC regression guards:
 
 ```csharp
 int sum = AllocAssert.Zero(static () => Result.Ok<int, string>(41).Map(static x => x + 1).UnwrapOr(0));
+
+// Per-operation average budget across 10,000 iterations after warmup
+AllocAssert.PerOperation(RunHotPath, iterations: 10_000, maxBytesPerOp: 0.0, warmupIterations: 4);
+
+// Async allocation budgets (measured process-wide via GC.GetTotalAllocatedBytes(precise: true))
+await AllocAssert.ZeroAsync(PooledCommitAsync, warmupIterations: 4);
+await AllocAssert.PerOperationAsync(PooledCommitAsync, iterations: 1_000, maxBytesPerOp: 0.0);
+
+// Assert zero Gen0 / Gen1 / Gen2 garbage collections occurred during the block
+AllocAssert.NoGc(RunHotPath);
+await AllocAssert.NoGcAsync(PooledCommitAsync);
 ```
+
+> **Tip:** Run async `AllocAssert` tests in a non-parallel test collection (e.g., `[CollectionDefinition(..., DisableParallelization = true)]`) so concurrent tests do not contribute process-wide allocations during measurement.
 
 ## Executable Doc-Tests (`dotnet fe doctest` & `dotnet fe test`)
 

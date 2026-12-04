@@ -29,11 +29,29 @@ internal static class FerrousAnalyzerRegistry
     {
         return
         [
+            .. CreateCoreAnalyzers(),
+            .. CreatePedanticAnalyzers(),
+            .. CreateConcurrencyAnalyzers(),
+        ];
+    }
+
+    private static DiagnosticAnalyzer[] CreateCoreAnalyzers()
+    {
+        return
+        [
             new MustUseAnalyzer(),
             new OwnershipAnalyzer(),
             new BorrowAnalyzer(),
             new CollectionMutationAnalyzer(),
+            new GuardStructCopyAnalyzer(),
             new TypestateAnalyzer(),
+        ];
+    }
+
+    private static DiagnosticAnalyzer[] CreatePedanticAnalyzers()
+    {
+        return
+        [
             new PedanticAnalyzer(),
             new PedanticSafetyAnalyzer(),
             new ImmutabilityAnalyzer(),
@@ -58,6 +76,13 @@ internal static class FerrousAnalyzerRegistry
             new CultureInvarianceAnalyzer(),
             new TimeDisciplineAnalyzer(),
             new AotJsonSerializationAnalyzer(),
+        ];
+    }
+
+    private static DiagnosticAnalyzer[] CreateConcurrencyAnalyzers()
+    {
+        return
+        [
             new ConcurrencyAnalyzer(),
             new LockAcrossAwaitAnalyzer(),
             new DetachedTaskAnalyzer(),

@@ -139,3 +139,29 @@ await TaskScope.RunAsync(async scope =>
     // Both tasks are guaranteed complete; if either faulted, the sibling was cancelled & drained.
 });
 ```
+
+---
+
+## Pooled Reusable `IValueTaskSource` (`PooledValueTaskSource` & `ValueTaskSourcePool`)
+
+For allocation-free async producer/consumer handoffs (channels, WAL batch flushers, custom async locks), `Ferrous.Concurrency` provides bounded, version-token-checked `PooledValueTaskSource` and `PooledValueTaskSource<T>` backed by `ManualResetValueTaskSourceCore<T>`:
+
+```csharp
+using Ferrous.Concurrency;
+
+// Use an isolated bounded pool (ideal for subsystems and deterministic simulation tests),
+// or call PooledValueTaskSource.Rent<int>() for the default shared bounded pool.
+var pool = new ValueTaskSourcePool<int>(maxCapacity: 64);
+
+PooledValueTaskSource<int> source = pool.Rent();
+short token = source.Token;
+ValueTask<int> vt = source.AsValueTask(token);
+
+// Producer must pass the rental token; stale tokens cannot corrupt a re-rented instance:
+source.TrySetResult(token, 42);
+
+// Awaiting consumes the result and automatically resets & returns the source to the pool (0 bytes/op):
+int result = await vt;
+```
+
+An internal four-state handoff guarantees `ManualResetValueTaskSourceCore<T>.Reset()` never races with an in-flight `SetResult`/`SetException`, and stale double-awaits throw `InvalidOperationException` without double-returning the source to the pool.

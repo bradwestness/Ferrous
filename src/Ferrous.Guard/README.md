@@ -38,6 +38,14 @@ IDisposable? owned = Mem.Take(ref _handle);
 // Fixed-capacity stack list and FIFO ring buffer
 var fixedList = new FixedList<int>(stackalloc int[8]);
 var ring = new FixedRingBuffer<int>(stackalloc int[8]);
+
+// Generational off-heap bump arena & bounded native slab pool (zero GC scan)
+using var arena = new NativeArena(capacity: 64 * 1024);
+ArenaRef<long> entry = arena.Allocate(42L);
+arena.Reset(); // O(1) free + generation bump invalidating stale handles
+
+using var slabPool = new NativeSlabPool(blockSize: 4096, blockCount: 16);
+using SlabLease lease = slabPool.Rent(clearBlock: true);
 ```
 
 See the [Scope Guards Guide](https://github.com/bradwestness/Ferrous/wiki/Scope-Guards) and [ferrous.westness.cc](https://ferrous.westness.cc/) for full documentation.

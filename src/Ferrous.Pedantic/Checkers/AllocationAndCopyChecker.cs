@@ -41,25 +41,7 @@ internal static class AllocationAndCopyChecker
         }
     }
 
-    public static void CheckObjectAllocation(
-        OperationAnalysisContext context,
-        IObjectCreationOperation creation,
-        INamedTypeSymbol? noAllocAttr,
-        DiagnosticDescriptor allocationRule)
-    {
-        if (creation.Parent is not IAttributeOperation
-            && creation.Type is { IsReferenceType: true }
-            && PedanticSymbolHelpers.IsInAttributeScope(context.ContainingSymbol, noAllocAttr, checkContainingType: false))
-        {
-            context.ReportDiagnostic(Diagnostic.Create(
-                allocationRule,
-                creation.Syntax.GetLocation(),
-                $"allocating '{creation.Type.Name}'",
-                context.ContainingSymbol.Name));
-        }
-    }
-
-    public static void CheckArrayAllocation(
+    public static void CheckNoAllocOperation(
         OperationAnalysisContext context,
         INamedTypeSymbol? noAllocAttr,
         DiagnosticDescriptor allocationRule)
@@ -69,57 +51,35 @@ internal static class AllocationAndCopyChecker
             return;
         }
 
-        string kind = context.Operation.IsImplicit ? "implicit 'params' array creation" : "array allocation";
-        context.ReportDiagnostic(Diagnostic.Create(
-            allocationRule,
-            context.Operation.Syntax.GetLocation(),
-            kind,
-            context.ContainingSymbol.Name));
-    }
-
-    public static void CheckBoxingConversion(
-        OperationAnalysisContext context,
-        IConversionOperation conv,
-        ITypeSymbol source,
-        ITypeSymbol target,
-        INamedTypeSymbol? noAllocAttr,
-        DiagnosticDescriptor allocationRule)
-    {
-        if (conv.GetConversion().IsBoxing
-            && PedanticSymbolHelpers.IsInAttributeScope(context.ContainingSymbol, noAllocAttr, checkContainingType: false))
+        if (NoAllocOperationDetector.TryDescribeAllocation(context.Operation, out string description))
         {
             context.ReportDiagnostic(Diagnostic.Create(
                 allocationRule,
-                conv.Syntax.GetLocation(),
-                $"boxing value type '{source.Name}' to '{target.Name}'",
+                context.Operation.Syntax.GetLocation(),
+                description,
                 context.ContainingSymbol.Name));
         }
     }
 
-    public static void CheckCapturingClosure(
-        OperationAnalysisContext context,
+    public static void CheckNoAllocAsyncMethod(
+        SymbolAnalysisContext context,
         INamedTypeSymbol? noAllocAttr,
         DiagnosticDescriptor allocationRule)
     {
-        if (!PedanticSymbolHelpers.IsInAttributeScope(context.ContainingSymbol, noAllocAttr, checkContainingType: false))
+        if (context.Symbol is not IMethodSymbol method
+            || !PedanticSymbolHelpers.IsInAttributeScope(method, noAllocAttr, checkContainingType: false))
         {
             return;
         }
 
-        var lambda = (IAnonymousFunctionOperation)context.Operation;
-        if (lambda.SemanticModel is null)
-        {
-            return;
-        }
-
-        DataFlowAnalysis? flow = lambda.SemanticModel.AnalyzeDataFlow(lambda.Syntax);
-        if (flow is { Succeeded: true } && flow.CapturedInside.Length > 0)
+        if (NoAllocOperationDetector.TryDescribeAsyncMethodAllocation(method, out string description)
+            && method.Locations.Length > 0)
         {
             context.ReportDiagnostic(Diagnostic.Create(
                 allocationRule,
-                lambda.Syntax.GetLocation(),
-                "capturing closure",
-                context.ContainingSymbol.Name));
+                method.Locations[0],
+                description,
+                method.Name));
         }
     }
 

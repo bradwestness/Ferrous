@@ -97,3 +97,39 @@ Consume(scratch.WrittenReadOnlySpan);
 - **`ScopedValue.Set(ref field, tempValue)`**: uses C# `ref` fields to restore `field` on scope exit with zero delegate/closure overhead (supports `Dismiss()`).
 - **`Mem.Take(ref field)` / `Mem.Replace(ref field, next)` / `Mem.Swap(ref a, ref b)`**: zero-allocation Rust `std::mem` ownership-transfer helpers.
 - **`FixedList<T>` & `FixedRingBuffer<T>`**: `Span<T>`-backed fixed-capacity list (`TryPush`, `TryPushRange`, `TryPop`) and FIFO ring buffer (`TryEnqueue`, `EnqueueOverwrite`, `TryDequeue`, `CopyTo`).
+
+---
+
+## Generational Off-Heap Allocators (`NativeArena` & `NativeSlabPool`)
+
+For hot paths that need bounded, GC-invisible memory (memtables, write-ahead log buffers, block caches) without sacrificing safety:
+
+### `NativeArena` (`ArenaRef<T>` & `ArenaSlice`)
+
+A `[ThreadConfined]` fixed-capacity bump allocator backed by a single `NativeMemory.AlignedAlloc` block. Every allocation returns a generational handle (`ArenaRef<T>` for `where T : unmanaged`, or `ArenaSlice` for byte ranges); `Reset()` frees the entire block in O(1) and bumps `Generation` so stale handles fail fast instead of reading recycled memory:
+
+```csharp
+using Ferrous.Guard;
+
+using var arena = new NativeArena(capacity: 64 * 1024, alignment: 64);
+ArenaRef<long> counter = arena.Allocate(42L);
+ArenaSlice payload = arena.AllocateBytes(128, alignment: 16, zeroMemory: true);
+
+arena.GetRef(counter) += 1;
+arena.GetSpan(payload).Fill(0xAB);
+
+arena.Reset(); // O(1) free + bumps Generation; counter & payload are now stale and rejected!
+```
+
+### `NativeSlabPool` (`SlabLease`)
+
+A thread-safe, bounded pool of cache-line-aligned fixed-size native blocks with O(1) freelist rentals. `SlabLease` is a `[MustUse]` `IDisposable` struct protected at compile time by `FE0205` (no by-value copies) and at runtime by per-slot generation tokens (stale copies are safe no-ops on `Dispose()` and throw `ObjectDisposedException` on `Span` access). Calling `pool.Dispose()` while leases are checked out rejects new rentals immediately and defers `NativeMemory.AlignedFree` until the final active lease is disposed—eliminating native use-after-free:
+
+```csharp
+using Ferrous.Guard;
+
+using var pool = new NativeSlabPool(blockSize: 4096, blockCount: 64);
+using SlabLease lease = pool.Rent(clearBlock: true);
+Span<ulong> words = lease.AsSpan<ulong>();
+words[0] = 0xDEADBEEF;
+```

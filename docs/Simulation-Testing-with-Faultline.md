@@ -68,6 +68,12 @@ Upgrading to **Faultline `1.6.1`** and adding `AdversarialFaultlineTests` (whole
 - **`TaskScope.DisposeAsync()` post-`WaitAllAsync` hang:** `SimWorld.AssertProgressAsync` caught `DisposeAsync()` skipping `Cancel()` and hanging if a new child was spawned after an earlier `WaitAllAsync()` call. Fixed by resetting `_awaited` under `_gate` on every `Spawn`.
 - **`TypedChannel.ReceiveAllAsync` mid-buffer cancellation:** Fixed `ReceiveAllAsync(ct)` to check `ct.ThrowIfCancellationRequested()` before each buffered `TryRead` so canceled consumers stop immediately without stealing items from sibling consumers.
 
+### 9. `PooledValueTaskSource`, `NativeSlabPool` & `NativeArena` Preemption & Schedule Exploration
+Enabling blanket Faultline `1.6.1` preemption injection on `Ferrous.Guard` alongside `Ferrous.Concurrency` (`PooledValueTaskSourceAndAllocatorsSimTests`) verified:
+
+- **`PooledValueTaskSource` / `PooledValueTaskSource<T>`:** Zero ABA corruption, zero lost wakeups, and zero pool leaks under concurrent producer/consumer storms (`SimRunner.Explore`), bounded-preemption races (`ExploreSchedules`, `MaxPreemptions = 2`), per-await `SweepCancellation` / `SweepException`, and 50× fuzzing across both `net10.0` and `net11.0` (`runtime-async=on`).
+- **`NativeSlabPool` & `NativeArena`:** Zero cross-worker byte corruption, stale-copy disposal safety, and deferred native free when `pool.Dispose()` races active `SlabLease` holders under `ExploreSchedules` (which also caught `ObjectDisposedException.ThrowIf` passing `nameof(SlabLease)` instead of `typeof(SlabLease)`).
+
 ---
 
 ## Running & Replaying the Simulation Suite

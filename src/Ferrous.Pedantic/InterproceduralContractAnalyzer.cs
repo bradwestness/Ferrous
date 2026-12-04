@@ -28,7 +28,7 @@ public sealed class InterproceduralContractAnalyzer : DiagnosticAnalyzer
     private static readonly DiagnosticDescriptor ThrowingHelperCallRule = new(
         id: ThrowingHelperCallDiagnosticId,
         title: "Calling throwing helper inside [NoThrow] or Result-returning method",
-        messageFormat: "calling helper '{0}()' inside '{1}()' may throw transitively; help: return 'Result<T, TError>' from '{0}()' or handle the failure without throwing",
+        messageFormat: "calling helper '{0}()' inside '{1}()' may throw transitively via '{2}'; help: return 'Result<T, TError>' along the chain or handle the failure without throwing",
         category: "Usage",
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
@@ -38,7 +38,7 @@ public sealed class InterproceduralContractAnalyzer : DiagnosticAnalyzer
     private static readonly DiagnosticDescriptor AllocatingHelperCallRule = new(
         id: AllocatingHelperCallDiagnosticId,
         title: "Calling allocating helper inside [NoAlloc] method",
-        messageFormat: "calling helper '{0}()' inside [NoAlloc] member '{1}()' allocates on the heap transitively; help: make '{0}()' allocation-free or mark it [NoAlloc]",
+        messageFormat: "calling helper '{0}()' inside [NoAlloc] member '{1}()' allocates on the heap transitively via '{2}' ({3}); help: make the call chain allocation-free or mark helpers [NoAlloc]",
         category: "Performance",
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
@@ -101,55 +101,57 @@ public sealed class InterproceduralContractAnalyzer : DiagnosticAnalyzer
         bool suppressesDirectThrow,
         ConcurrentBag<CheckedCallSite> callSites)
     {
-        bool throwsDirectly = false;
-        bool allocatesDirectly = false;
+        Location? directThrowLocation = null;
+        Location? directAllocLocation = null;
+        string? directAllocReason = null;
         var callees = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
+
+        if (NoAllocOperationDetector.TryDescribeAsyncMethodAllocation(owner, out string asyncAllocReason))
+        {
+            directAllocReason = asyncAllocReason;
+            directAllocLocation = owner.Locations.Length > 0 ? owner.Locations[0] : Location.None;
+        }
 
         foreach (IOperation block in blocks)
         {
             foreach (IOperation op in block.DescendantsAndSelf())
             {
-                switch (op)
+                if (directThrowLocation is null && !suppressesDirectThrow && op is IThrowOperation)
                 {
-                    case IThrowOperation when !suppressesDirectThrow:
-                        throwsDirectly = true;
-                        break;
+                    directThrowLocation = op.Syntax.GetLocation();
+                }
 
-                    case IArrayCreationOperation:
-                        allocatesDirectly = true;
-                        break;
+                if (directAllocReason is null && NoAllocOperationDetector.TryDescribeAllocation(op, out string allocReason))
+                {
+                    directAllocReason = allocReason;
+                    directAllocLocation = op.Syntax.GetLocation();
+                }
 
-                    case IObjectCreationOperation creation
-                        when creation.Parent is not IAttributeOperation && creation.Type is { IsReferenceType: true }:
-                        allocatesDirectly = true;
-                        break;
-
-                    case IConversionOperation conv when conv.GetConversion().IsBoxing:
-                        allocatesDirectly = true;
-                        break;
-
-                    case IInvocationOperation inv:
-                        IMethodSymbol target = inv.TargetMethod.OriginalDefinition;
-                        if (target.DeclaringSyntaxReferences.Length > 0 && IsSameCompilationNonVirtual(target))
+                if (op is IInvocationOperation inv)
+                {
+                    IMethodSymbol target = inv.TargetMethod.OriginalDefinition;
+                    if (target.DeclaringSyntaxReferences.Length > 0 && IsSameCompilationNonVirtual(target))
+                    {
+                        callees.Add(target);
+                        if (checkThrow || checkAlloc)
                         {
-                            callees.Add(target);
-                            if (checkThrow || checkAlloc)
-                            {
-                                callSites.Add(new CheckedCallSite(
-                                    owner.Name,
-                                    target,
-                                    inv.Syntax.GetLocation(),
-                                    checkThrow,
-                                    checkAlloc));
-                            }
+                            callSites.Add(new CheckedCallSite(
+                                owner.Name,
+                                target,
+                                inv.Syntax.GetLocation(),
+                                checkThrow,
+                                checkAlloc));
                         }
-
-                        break;
+                    }
                 }
             }
         }
 
-        return new MethodSummary(throwsDirectly, allocatesDirectly, [.. callees]);
+        return new MethodSummary(
+            directThrowLocation,
+            directAllocLocation,
+            directAllocReason,
+            [.. callees]);
     }
 
     private static bool IsSameCompilationNonVirtual(IMethodSymbol method)
@@ -191,72 +193,115 @@ public sealed class InterproceduralContractAnalyzer : DiagnosticAnalyzer
         foreach (CheckedCallSite site in callSites)
         {
             if (site.CheckThrow
-                && HasEffectTransitively(site.Callee, summaries, static s => s.ThrowsDirectly, new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default), 0))
+                && TryFindEffectChain(site.CallerName, site.Callee, summaries, isAlloc: false, out EffectChain throwChain))
             {
+                Location[] extra = throwChain.LeafLocation != Location.None ? [throwChain.LeafLocation] : [];
                 context.ReportDiagnostic(Diagnostic.Create(
                     ThrowingHelperCallRule,
                     site.Location,
+                    extra,
                     site.Callee.Name,
-                    site.CallerName));
+                    site.CallerName,
+                    throwChain.ChainDisplay));
             }
 
             if (site.CheckAlloc
-                && HasEffectTransitively(site.Callee, summaries, static s => s.AllocatesDirectly, new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default), 0))
+                && TryFindEffectChain(site.CallerName, site.Callee, summaries, isAlloc: true, out EffectChain allocChain))
             {
+                Location[] extra = allocChain.LeafLocation != Location.None ? [allocChain.LeafLocation] : [];
                 context.ReportDiagnostic(Diagnostic.Create(
                     AllocatingHelperCallRule,
                     site.Location,
+                    extra,
                     site.Callee.Name,
-                    site.CallerName));
+                    site.CallerName,
+                    allocChain.ChainDisplay,
+                    allocChain.Reason));
             }
         }
     }
 
-    private static bool HasEffectTransitively(
-        IMethodSymbol method,
+    private static bool TryFindEffectChain(
+        string callerName,
+        IMethodSymbol startCallee,
         ConcurrentDictionary<IMethodSymbol, MethodSummary> summaries,
-        Func<MethodSummary, bool> predicate,
-        HashSet<IMethodSymbol> visited,
-        int depth)
+        bool isAlloc,
+        out EffectChain result)
     {
-        if (depth > MaxCallDepth || !visited.Add(method))
-        {
-            return false;
-        }
+        var visited = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default) { startCallee };
+        var queue = new Queue<(IMethodSymbol Method, List<string> Path, int Depth)>();
+        queue.Enqueue((startCallee, [$"{callerName}()", $"{startCallee.Name}()"], 0));
 
-        if (!summaries.TryGetValue(method, out MethodSummary? summary))
+        while (queue.Count > 0)
         {
-            return false;
-        }
-
-        if (predicate(summary))
-        {
-            return true;
-        }
-
-        foreach (IMethodSymbol callee in summary.Callees)
-        {
-            if (HasEffectTransitively(callee, summaries, predicate, visited, depth + 1))
+            (IMethodSymbol current, List<string> path, int depth) = queue.Dequeue();
+            if (!summaries.TryGetValue(current, out MethodSummary? summary))
             {
+                continue;
+            }
+
+            if (!isAlloc && summary.DirectThrowLocation is { } throwLoc)
+            {
+                result = new EffectChain(string.Join(" -> ", path), throwLoc, "throw");
                 return true;
+            }
+
+            if (isAlloc && summary.DirectAllocReason is { } allocReason)
+            {
+                Location allocLoc = summary.DirectAllocLocation ?? Location.None;
+                result = new EffectChain(string.Join(" -> ", path), allocLoc, allocReason);
+                return true;
+            }
+
+            if (depth >= MaxCallDepth)
+            {
+                continue;
+            }
+
+            foreach (IMethodSymbol callee in summary.Callees)
+            {
+                if (visited.Add(callee))
+                {
+                    var nextPath = new List<string>(path.Count + 1);
+                    nextPath.AddRange(path);
+                    nextPath.Add($"{callee.Name}()");
+                    queue.Enqueue((callee, nextPath, depth + 1));
+                }
             }
         }
 
+        result = default;
         return false;
+    }
+
+    private readonly struct EffectChain(string chainDisplay, Location leafLocation, string reason)
+    {
+        public string ChainDisplay { get; } = chainDisplay;
+
+        public Location LeafLocation { get; } = leafLocation;
+
+        public string Reason { get; } = reason;
     }
 
     private sealed class MethodSummary
     {
-        public MethodSummary(bool throwsDirectly, bool allocatesDirectly, ImmutableArray<IMethodSymbol> callees)
+        public MethodSummary(
+            Location? directThrowLocation,
+            Location? directAllocLocation,
+            string? directAllocReason,
+            ImmutableArray<IMethodSymbol> callees)
         {
-            ThrowsDirectly = throwsDirectly;
-            AllocatesDirectly = allocatesDirectly;
+            DirectThrowLocation = directThrowLocation;
+            DirectAllocLocation = directAllocLocation;
+            DirectAllocReason = directAllocReason;
             Callees = callees;
         }
 
-        public bool ThrowsDirectly { get; }
+        public Location? DirectThrowLocation { get; }
 
-        public bool AllocatesDirectly { get; }
+        public Location? DirectAllocLocation { get; }
+
+        public string? DirectAllocReason { get; }
 
         public ImmutableArray<IMethodSymbol> Callees { get; }
     }
