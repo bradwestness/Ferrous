@@ -442,4 +442,143 @@ public sealed class FalsePositiveHardeningTests
         };
         CompileAssert.VerifySpans(queryableBang, FerrousDiagnostics.NullForgivingOperator, queryableOpts);
     }
+
+    [Fact]
+    public void CoverageHardening_NoopDisposeChecker_LossyCastHelper_And_DominatingGuards()
+    {
+        // NoopDisposeChecker: DbDataReader stub, explicit IAsyncDisposable, DIM IDisposable, external base subclass
+        const string disposeCases = """
+            using System;
+            using System.Collections;
+            using System.Data.Common;
+            using System.IO;
+            using System.Threading.Tasks;
+
+            public sealed class NoopReader : DbDataReader
+            {
+                public override object this[int ordinal] => 0;
+                public override object this[string name] => 0;
+                public override int Depth => 0;
+                public override int FieldCount => 0;
+                public override bool HasRows => false;
+                public override bool IsClosed => true;
+                public override int RecordsAffected => 0;
+                public override bool GetBoolean(int ordinal) => false;
+                public override byte GetByte(int ordinal) => 0;
+                public override long GetBytes(int ordinal, long dataOffset, byte[]? buffer, int bufferOffset, int length) => 0;
+                public override char GetChar(int ordinal) => '\0';
+                public override long GetChars(int ordinal, long dataOffset, char[]? buffer, int bufferOffset, int length) => 0;
+                public override string GetDataTypeName(int ordinal) => "";
+                public override DateTime GetDateTime(int ordinal) => default;
+                public override decimal GetDecimal(int ordinal) => 0;
+                public override double GetDouble(int ordinal) => 0;
+                public override IEnumerator GetEnumerator() => Array.Empty<object>().GetEnumerator();
+                public override Type GetFieldType(int ordinal) => typeof(object);
+                public override float GetFloat(int ordinal) => 0;
+                public override Guid GetGuid(int ordinal) => default;
+                public override short GetInt16(int ordinal) => 0;
+                public override int GetInt32(int ordinal) => 0;
+                public override long GetInt64(int ordinal) => 0;
+                public override string GetName(int ordinal) => "";
+                public override int GetOrdinal(string name) => 0;
+                public override string GetString(int ordinal) => "";
+                public override object GetValue(int ordinal) => 0;
+                public override int GetValues(object[] values) => 0;
+                public override bool IsDBNull(int ordinal) => true;
+                public override bool NextResult() => false;
+                public override bool Read() => false;
+            }
+
+            public sealed class ClosingReader : DbDataReader
+            {
+                private int _closed;
+                public override void Close() { _closed = 1; }
+                public override object this[int ordinal] => _closed;
+                public override object this[string name] => 0;
+                public override int Depth => 0;
+                public override int FieldCount => 0;
+                public override bool HasRows => false;
+                public override bool IsClosed => true;
+                public override int RecordsAffected => 0;
+                public override bool GetBoolean(int ordinal) => false;
+                public override byte GetByte(int ordinal) => 0;
+                public override long GetBytes(int ordinal, long dataOffset, byte[]? buffer, int bufferOffset, int length) => 0;
+                public override char GetChar(int ordinal) => '\0';
+                public override long GetChars(int ordinal, long dataOffset, char[]? buffer, int bufferOffset, int length) => 0;
+                public override string GetDataTypeName(int ordinal) => "";
+                public override DateTime GetDateTime(int ordinal) => default;
+                public override decimal GetDecimal(int ordinal) => 0;
+                public override double GetDouble(int ordinal) => 0;
+                public override IEnumerator GetEnumerator() => Array.Empty<object>().GetEnumerator();
+                public override Type GetFieldType(int ordinal) => typeof(object);
+                public override float GetFloat(int ordinal) => 0;
+                public override Guid GetGuid(int ordinal) => default;
+                public override short GetInt16(int ordinal) => 0;
+                public override int GetInt32(int ordinal) => 0;
+                public override long GetInt64(int ordinal) => 0;
+                public override string GetName(int ordinal) => "";
+                public override int GetOrdinal(string name) => 0;
+                public override string GetString(int ordinal) => "";
+                public override object GetValue(int ordinal) => 0;
+                public override int GetValues(object[] values) => 0;
+                public override bool IsDBNull(int ordinal) => true;
+                public override bool NextResult() => false;
+                public override bool Read() => false;
+            }
+
+            public sealed class ExplicitAsyncNoop : IAsyncDisposable
+            {
+                ValueTask IAsyncDisposable.DisposeAsync() => ValueTask.CompletedTask;
+            }
+
+            public sealed class BlockAsyncNoop : IAsyncDisposable
+            {
+                public ValueTask DisposeAsync()
+                {
+                    return default;
+                }
+            }
+
+            public interface IDimDisposable : IDisposable
+            {
+                void IDisposable.Dispose() { _ = GetHashCode(); }
+            }
+
+            public sealed class DimImpl : IDimDisposable { }
+            public sealed class DerivedStream : MemoryStream { }
+
+            public static class Demo
+            {
+                public static int UseAll()
+                {
+                    var r1 = new NoopReader();
+                    var [|r2 = new ClosingReader()|];
+                    var a1 = new ExplicitAsyncNoop();
+                    var a2 = new BlockAsyncNoop();
+                    var [|d1 = new DimImpl()|];
+                    var [|s1 = new DerivedStream()|];
+                    return r1.Depth + r2.Depth + a1.GetHashCode() + a2.GetHashCode() + d1.GetHashCode() + (int)s1.Length;
+                }
+            }
+            """;
+        CompileAssert.VerifySpans(disposeCases, FerrousDiagnostics.ResourceLeak);
+
+        // LossyCastHelper: constant bounds checks, LHS mask, sbyte/short/ushort/ulong, checked context, bounded sub
+        const string castCases = """
+            using System;
+            public static class Demo
+            {
+                public static bool ConstBound(int i) => (uint)i < 16u;
+                public static sbyte LhsMaskSByte(long v) => (sbyte)(0x7F & v);
+                public static short LhsMaskShort(long v) => (short)(0x7F & v);
+                public static ushort LhsMaskUShort(long v) => (ushort)(0x7F & v);
+                public static ulong LhsMaskULong(long v) => (ulong)(0x7F & v);
+                public static int BoundedSub(long v) => (int)((v % 10) - (v % 5));
+                public static int OverflowAdd(long a, long b) => [|(int)(a + b)|];
+                public static int CheckedStmt(long v) { checked { return (int)v; } }
+                public static byte GenericClamp(int v) => (byte)int.Clamp(v, 0, 100);
+            }
+            """;
+        CompileAssert.VerifySpans(castCases, FerrousDiagnostics.LossyNumericCast);
+    }
 }

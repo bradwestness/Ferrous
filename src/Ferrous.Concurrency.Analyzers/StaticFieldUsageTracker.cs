@@ -267,7 +267,7 @@ internal sealed class StaticFieldUsageTracker
             parent = parent.Parent;
         }
 
-        if (parent is IArgumentOperation { Parameter.RefKind: RefKind.Ref } arg
+        if (parent is IArgumentOperation { Parameter.RefKind: RefKind.Ref or RefKind.In or RefKind.RefReadOnlyParameter } arg
             && arg.Parent is IInvocationOperation inv)
         {
             string? containingType = inv.TargetMethod.ContainingType?.ToDisplayString();
@@ -407,7 +407,8 @@ internal sealed class StaticFieldUsageTracker
             return method.Name is "AsSpan" or "AsMemory" && IsReadOnlyTargetType(method.ReturnType);
         }
 
-        if (containingType == "System.String" && method.Name is "Join" or "Concat")
+        if (method.ContainingType?.SpecialType == SpecialType.System_String
+            && method.Name is "Join" or "Concat")
         {
             return true;
         }

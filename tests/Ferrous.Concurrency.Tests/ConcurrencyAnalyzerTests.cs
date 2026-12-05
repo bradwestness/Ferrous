@@ -268,6 +268,86 @@ public sealed class ConcurrencyAnalyzerTests
     }
 
     [Fact]
+    public async Task CoverageHardening_ReadOnlyStaticHelpers_VolatileRef_StructMemberWrite_AndOuterBlockMutation()
+    {
+        const string code = """
+            using System;
+            using System.Collections.Generic;
+            using System.Linq;
+            using System.Threading;
+            using System.Threading.Tasks;
+            using Ferrous;
+
+            public struct MutableCounter { public int Value; }
+
+            [ThreadConfined]
+            public sealed class ConfinedDep { }
+
+            public sealed class SyncedWithConfinedField
+            {
+                private readonly Lock _gate = new();
+                private readonly ConfinedDep _dep = new();
+                public int Read() { lock (_gate) { return _dep.GetHashCode(); } }
+            }
+
+            public static class CoverageCases
+            {
+                private sealed class PrivateNested
+                {
+                    public static readonly string[] Table = ["a", "b"];
+                }
+
+                private static int _volatileOnly;
+                private static int _interlockedTarget;
+                private static int _plainReadSource;
+
+                public static int UseReadOnlyTable()
+                {
+                    int total = 0;
+                    foreach (string s in PrivateNested.Table)
+                    {
+                        total += s.Length;
+                    }
+
+                    ReadOnlySpan<string> roSpan = PrivateNested.Table;
+                    _ = PrivateNested.Table is not null;
+                    _ = string.Join(",", PrivateNested.Table);
+                    _ = Array.IndexOf(PrivateNested.Table, "a");
+                    _ = PrivateNested.Table.Count();
+                    _ = MemoryExtensions.SequenceEqual(roSpan, PrivateNested.Table);
+                    _ = Volatile.Read(ref _volatileOnly);
+                    _ = Interlocked.Exchange(ref _interlockedTarget, _plainReadSource); // FE0501 on _plainReadSource
+                    return total;
+                }
+
+                public static void TriggerMoreFE0500(bool cond, SyncedWithConfinedField svc)
+                {
+                    var counter = new MutableCounter();
+                    _ = Task.Run(() => counter.Value = 1); // FE0500: struct field write
+
+                    var list = new List<int>();
+                    if (cond)
+                    {
+                        _ = Task.Run(() => _ = list.Count); // FE0500: mutated in outer block after if
+                    }
+
+                    list.Add(42);
+                    _ = Task.Run(() => _ = svc.Read()); // FE0500: has [ThreadConfined] field despite Lock
+                }
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(code);
+
+        Diagnostic[] fe0501 = diagnostics.Where(d => d.Id == FerrousDiagnostics.MutableStaticState).ToArray();
+        Assert.Single(fe0501);
+        Assert.Contains("_plainReadSource", fe0501[0].GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+
+        Diagnostic[] fe0500 = diagnostics.Where(d => d.Id == FerrousDiagnostics.ThreadConfinedCapture).ToArray();
+        Assert.Equal(3, fe0500.Length);
+    }
+
+    [Fact]
     public async Task MutableStaticFields_ReportFE0501_WhileSafeStaticsPass()
     {
         const string code = """
