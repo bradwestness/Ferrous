@@ -210,4 +210,35 @@ public sealed class FerrousTestingTests
             "using System; public static class D { public static DateTime Now() => [|DateTime.Now|]; }",
             FerrousDiagnostics.AmbientClockAccess);
     }
+
+    [Fact]
+    public void CompileAssert_GlobalAnalyzerConfigOptions_ForwardsBuildPropertiesAndEditorConfigOptions()
+    {
+        const string code = """
+            using System.Text.Json;
+            public static class JsonDemo
+            {
+                public static string Serialize(int x) => [|JsonSerializer.Serialize(x)|];
+            }
+            """;
+
+        var opts = new CompileAssertOptions
+        {
+            GlobalAnalyzerConfigOptions = System.Collections.Immutable.ImmutableDictionary<string, string>.Empty
+                .Add("build_property.IsAotCompatible", "true"),
+        };
+
+        CompileAssert.VerifySpans(code, FerrousDiagnostics.ReflectionJsonSerialization, opts);
+
+        // Verify VerifySpans throws cleanly on count mismatch and span mismatch
+        Assert.Throws<FerrousAssertionException>(() =>
+            CompileAssert.VerifySpans(
+                "public static class Clean { public static int X() => [|1|]; }",
+                FerrousDiagnostics.AmbientClockAccess));
+
+        Assert.Throws<FerrousAssertionException>(() =>
+            CompileAssert.VerifySpans(
+                "using System; public static class D { public static DateTime [|Now() => DateTime.Now|]; }",
+                FerrousDiagnostics.AmbientClockAccess));
+    }
 }

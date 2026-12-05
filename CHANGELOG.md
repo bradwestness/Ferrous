@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.7.2] - 2026-12-05
+
+### Fixed
+- **`Ferrous.Concurrency.Analyzers` (`FE0501`):** Recognized `Volatile.Read(ref ...)` (`RefKind.In` / `RefKind.RefReadOnlyParameter`) as a synchronized access on non-public static primitives, and fixed `string.Join`/`string.Concat` matching (`SpecialType.System_String`) for read-only non-public `static readonly` arrays.
+
 ## [3.7.1] - 2026-12-05
 
 ### Fixed
