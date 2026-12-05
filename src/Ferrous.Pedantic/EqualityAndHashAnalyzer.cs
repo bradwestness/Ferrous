@@ -144,9 +144,25 @@ public sealed class EqualityAndHashAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        ITypeSymbol keyType = colType.TypeArguments[0];
+        ITypeSymbol keyType = UnwrapNullable(colType.TypeArguments[0]);
         if (keyType is not INamedTypeSymbol { TypeKind: TypeKind.Struct, SpecialType: SpecialType.None } structKey)
         {
+            return;
+        }
+
+        if (structKey.IsTupleType)
+        {
+            INamedTypeSymbol? nonEquatableElement = FindNonEquatableTupleElement(structKey, iEquatable);
+            if (nonEquatableElement is null)
+            {
+                return;
+            }
+
+            context.ReportDiagnostic(Diagnostic.Create(
+                StructHashBoxingRule,
+                creation.Syntax.GetLocation(),
+                nonEquatableElement.Name,
+                colType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)));
             return;
         }
 
@@ -162,13 +178,51 @@ public sealed class EqualityAndHashAnalyzer : DiagnosticAnalyzer
             colType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)));
     }
 
+    private static ITypeSymbol UnwrapNullable(ITypeSymbol type)
+    {
+        if (type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T, TypeArguments.Length: 1 } nullable)
+        {
+            return nullable.TypeArguments[0];
+        }
+
+        return type;
+    }
+
+    private static INamedTypeSymbol? FindNonEquatableTupleElement(INamedTypeSymbol tupleType, INamedTypeSymbol iEquatable)
+    {
+        foreach (IFieldSymbol element in tupleType.TupleElements)
+        {
+            ITypeSymbol unwrapped = UnwrapNullable(element.Type);
+            if (unwrapped is not INamedTypeSymbol { TypeKind: TypeKind.Struct, SpecialType: SpecialType.None } structElem)
+            {
+                continue;
+            }
+
+            if (structElem.IsTupleType)
+            {
+                INamedTypeSymbol? nested = FindNonEquatableTupleElement(structElem, iEquatable);
+                if (nested is not null)
+                {
+                    return nested;
+                }
+            }
+            else if (!ImplementsEquatable(structElem, iEquatable))
+            {
+                return structElem;
+            }
+        }
+
+        return null;
+    }
+
     private static bool ImplementsEquatable(INamedTypeSymbol structType, INamedTypeSymbol iEquatable)
     {
-        foreach (INamedTypeSymbol iface in structType.AllInterfaces)
+        INamedTypeSymbol effectiveType = structType.TupleUnderlyingType ?? structType;
+        foreach (INamedTypeSymbol iface in effectiveType.AllInterfaces)
         {
             if (SymbolEqualityComparer.Default.Equals(iface.OriginalDefinition, iEquatable)
                 && iface.TypeArguments.Length == 1
-                && SymbolEqualityComparer.Default.Equals(iface.TypeArguments[0], structType))
+                && SymbolEqualityComparer.Default.Equals(iface.TypeArguments[0], effectiveType))
             {
                 return true;
             }

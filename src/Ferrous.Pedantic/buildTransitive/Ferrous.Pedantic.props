@@ -1,4 +1,12 @@
 <Project>
+  <ItemGroup>
+    <CompilerVisibleProperty Include="IsAotCompatible" />
+    <CompilerVisibleProperty Include="PublishAot" />
+    <CompilerVisibleProperty Include="IsTrimmable" />
+    <CompilerVisibleProperty Include="EnableTrimAnalyzer" />
+    <CompilerVisibleProperty Include="EnableAotAnalyzer" />
+    <CompilerVisibleProperty Include="FerrousPedantic" />
+  </ItemGroup>
   <ItemGroup Condition="'$(FerrousPedantic)' == 'true'">
     <GlobalAnalyzerConfigFiles Include="$(MSBuildThisFileDirectory)Ferrous.Pedantic.globalconfig" />
   </ItemGroup>

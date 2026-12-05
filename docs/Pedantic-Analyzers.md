@@ -1,6 +1,6 @@
 # Pedantic Analyzers (`Ferrous.Pedantic`)
 
-`Ferrous.Pedantic` brings Rust `clippy::pedantic` discipline to .NET (`FE0400`–`FE0446`) plus a one-line `<FerrousPedantic>true</FerrousPedantic>` MSBuild preset that elevates all `FE*` warnings (`FE0001`, `FE0200`–`FE0204`, `FE0300`–`FE0303`, `FE0400`–`FE0446`, `FE0500`–`FE0508`) to build errors. Test projects (`<IsTestProject>true</IsTestProject>`) automatically relax `FE0401`, `FE0406`, `FE0424`, and `FE0426` (opt out with `<FerrousRelaxInTests>false</FerrousRelaxInTests>`).
+`Ferrous.Pedantic` brings Rust `clippy::pedantic` discipline to .NET (`FE0400`–`FE0446`) plus a one-line `<FerrousPedantic>true</FerrousPedantic>` MSBuild preset that elevates all `FE*` warnings (`FE0001`, `FE0200`–`FE0204`, `FE0300`–`FE0303`, `FE0400`–`FE0446`, `FE0500`–`FE0508`) to build errors. Test projects (`<IsTestProject>true</IsTestProject>`) automatically relax `FE0401`, `FE0406`, `FE0424`, `FE0426`, and `FE0445` (opt out with `<FerrousRelaxInTests>false</FerrousRelaxInTests>`).
 
 ---
 
@@ -33,16 +33,16 @@ In C#, every `struct` implicitly has a zero-initialized `default` value—even w
 | **`FE0403`** | Warning | Zero-alloc closure lint | Capturing lambda passed to `ScopeGuard.Defer(Action)` (suggests `ScopeGuard.Defer(state, static s => ...)`). |
 | **`FE0404`** | Error | Uninitialized struct guard | `default`, parameterless `new()`, or uninitialized `new T[n]` on `Result<T, TError>`, `[DiscriminatedUnion]`, or `[NoDefault]` structs. |
 | **`FE0405`** | Warning | Safe lock target lint | `lock (this)`, `lock (typeof(...))`, or `lock ("literal")` instead of `Lock` / `Mutex<T>`. |
-| **`FE0406`** | Warning | No `.unwrap()` null bypass | Null-forgiving operator (`!`, `null!`, `default!`) bypassing `#nullable enable`. |
+| **`FE0406`** | Warning | No `.unwrap()` null bypass | Null-forgiving operator (`!`, `null!`, `default!`) bypassing `#nullable enable` (exempts `Expression<T>` / `IQueryable<T>` trees where `?.` is illegal; suggests `[MaybeNullWhen(false)]` for `Try*` `out` sentinels). |
 | **`FE0407`** | Warning | No detached panic tasks | `async void` methods and lambdas. |
 | **`FE0408`** | Warning | `unused_must_use` for Futures | Unawaited `Task` / `ValueTask` expression statements in sync or async code. |
 | **`FE0409`** | Warning | Async blocking guard | Sync-over-async blocking (`.Result`, `.Wait()`, `.GetAwaiter().GetResult()`, `Thread.Sleep`) inside `async` methods. |
 | **`FE0410`** | Warning | Panic-free BCL guard | Calls to throwing BCL APIs (`int.Parse`, `First()`, `Single()`, `Dictionary[key]`, `Nullable<T>.Value`, `Convert.To*`) inside `[NoThrow]` or `Result`-returning methods. |
-| **`FE0411`** | Warning | Explicit error handling | Empty `catch { }` / `catch (Exception) { }` blocks that swallow exceptions. |
+| **`FE0411`** | Warning | Explicit error handling | Empty `catch { }` / `catch (Exception) { }` blocks that swallow exceptions (exempts filtered `OperationCanceledException` catches and fallthrough-to-`throw`; supports opt-in `dotnet_diagnostic.FE0411.allow_commented = true`). |
 | **`FE0412`** | Warning | `&T` vs `&mut T` copy guard | Hidden defensive struct copy when calling non-`readonly` members on `readonly` struct fields, `in` parameters, or `ref readonly` locals. |
 | **`FE0413`** | Warning | Zero-alloc discipline | Heap `new`, array/collection-expression allocations, implicit `params` arrays (exempting `params ReadOnlySpan<T>`), struct boxing, capturing closures, instance method-group delegates, non-handler string interpolation, string concatenation, LINQ, interface/reference-enumerator `foreach`, `yield` iterators, allocating BCL methods (`ToArray`, `ToList`, `ToString`, `Task.FromResult`, `string.Split`/`Format`/`Join`), and `async Task`/unpooled `async ValueTask` (exempting `[AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder))]`) inside `[NoAlloc]` methods. |
 | **`FE0414`** | Warning | Checked arithmetic | Unchecked integer `+`, `-`, `*` inside `[Checked]` scopes (suggests `checked(...)` or `CheckedMath.Checked*/Saturating*`). |
-| **`FE0415`** | Warning | `clippy::cast_possible_truncation` | Unchecked lossy or sign-changing explicit numeric casts (`(int)longVal`, `(uint)intVal`, `(int)doubleVal`). |
+| **`FE0415`** | Warning | `clippy::cast_possible_truncation` | Unchecked lossy or sign-changing explicit numeric casts (`(int)longVal`, `(uint)intVal`, `(int)doubleVal`); recognizes `unchecked(...)`, `(uint)i < (uint)len` bounds checks, `BitOperations.*`, and provably in-range `Math.Min`/`Max`/`Clamp`/`%`/`&` expressions. |
 | **`FE0416`** | Warning | `clippy::float_cmp` | Direct `==`/`!=` on `float`/`double` and floating-point `Dictionary` / `HashSet` keys. |
 | **`FE0417`** | Warning | `clippy::undocumented_unsafe_blocks` | `unsafe` blocks or `Unsafe.*` / `MemoryMarshal.*` / `Marshal.*` calls missing a `// SAFETY:` comment, or overbroad `unsafe` modifiers on types/methods. |
 | **`FE0418`** | Warning | `&T` deep immutability | Property/field/indexer setters or mutating collection calls on `[Immutable]` parameters, fields, or properties (and nested members). |
@@ -55,7 +55,7 @@ In C#, every `struct` implicitly has a zero-initialized `default` value—even w
 | **`FE0425`** | Warning | `clippy::needless_collect` | Needless `.ToList()`/`.ToArray()` before `.Count`/`.Length`/`.Any()`, or `.Count() > 0` instead of `.Any()`. |
 | **`FE0426`** | Warning | `clippy::print_stdout` | Stray `Console.Write*` calls inside class libraries (`OutputType == Library`; auto-relaxed in test projects). |
 | **`FE0427`** | Warning | `clippy::unnecessary_unwrap` | Calling `.Unwrap()` / `.UnwrapErr()` inside an `if (x.IsOk)` / `IsSome` / `IsErr` guard instead of `TryGetOk` / `TryGetValue` / `TryGetErr`. |
-| **`FE0428`** | Warning | Immutable DTO guard | Exposing mutable collection properties (`List<T>`, `Dictionary<K, V>`, `HashSet<T>`, `T[]`, etc.) on `record` or `[Immutable]` types (suggests `ImmutableArray<T>` / `IReadOnlyList<T>`). |
+| **`FE0428`** | Warning | Immutable DTO guard | Exposing mutable collection properties (`List<T>`, `Dictionary<K, V>`, `HashSet<T>`, `T[]`, etc.) on externally visible `record` or `[Immutable]` types (`byte[]`/`char[]` opt-in via `dotnet_diagnostic.FE0428.include_byte_arrays = true`). |
 | **`FE0429`** | Warning | Rust `TryFrom` for enums | Unchecked non-constant integer-to-`enum` casts on non-`[Flags]` enums without an `Enum.IsDefined` guard. |
 | **`FE0430`** | Warning | Rust `E0597` / stack safety | Pinned `fixed` pointer escaping its block or `stackalloc` inside a loop. |
 | **`FE0431`** | Warning | Rust `transmute` safety | Unsafe `Unsafe.As<TFrom, TTo>` or `MemoryMarshal.Cast` mixing reference/value types, managed structs, or unspecified struct layout. |
@@ -73,7 +73,7 @@ In C#, every `struct` implicitly has a zero-initialized `default` value—even w
 | **`FE0443`** | Warning | Rust `format!` arity | Compile-time placeholder/argument arity, skipped-hole, and brace checks on `string.Format` and `ILogger.Log*` templates. |
 | **`FE0444`** | Warning | Deterministic formatting | Culture-dependent `Parse`, `TryParse`, and `ToString` on numeric and date/time types without an explicit `IFormatProvider` (`CultureInfo.InvariantCulture`). |
 | **`FE0445`** | Warning | Rust `chrono`/`jiff` clock | Ambient wall-clock reads (`DateTime.Now`, `DateTime.Today`, `DateTime.UtcNow`, `DateTimeOffset.Now`, `DateTimeOffset.UtcNow`) instead of injected `TimeProvider`. |
-| **`FE0446`** | Warning | Rust `serde` AOT | Reflection-based `JsonSerializer.Serialize*`/`Deserialize*` calls omitting a source-generated `JsonTypeInfo<T>` or `JsonSerializerContext`. |
+| **`FE0446`** | Warning | Rust `serde` AOT | Reflection-based `JsonSerializer.Serialize*`/`Deserialize*` calls omitting a source-generated `JsonTypeInfo<T>` or `JsonSerializerContext` (active when AOT/trim properties or `<FerrousPedantic>true</FerrousPedantic>` are enabled). |
 
 ### IDE Quick-Fixes (`Ferrous.CodeFixes`)
 

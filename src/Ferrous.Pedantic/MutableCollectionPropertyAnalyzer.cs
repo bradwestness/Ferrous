@@ -18,7 +18,7 @@ public sealed class MutableCollectionPropertyAnalyzer : DiagnosticAnalyzer
     private static readonly DiagnosticDescriptor Rule = new(
         id: DiagnosticId,
         title: "Avoid mutable collection properties on record or [Immutable] types",
-        messageFormat: "property '{0}' on '{1}' exposes mutable collection type '{2}'; help: use 'ImmutableArray<T>', 'ImmutableDictionary<K, V>', or 'IReadOnlyList<T>' to preserve value immutability",
+        messageFormat: "property '{0}' on '{1}' exposes mutable collection type '{2}'; help: use 'ImmutableArray<T>', 'ImmutableDictionary<K, V>', or 'IReadOnlyList<T>' (note: interface enumeration may box on hot paths) to preserve value immutability",
         category: "Usage",
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
@@ -72,7 +72,13 @@ public sealed class MutableCollectionPropertyAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        if (!IsMutableCollectionType(prop.Type))
+        if (!IsTypeChainAccessible(containingType))
+        {
+            return;
+        }
+
+        bool includeByteArrays = ShouldIncludeByteArrays(context, prop);
+        if (!IsMutableCollectionType(prop.Type, includeByteArrays))
         {
             return;
         }
@@ -84,6 +90,37 @@ public sealed class MutableCollectionPropertyAnalyzer : DiagnosticAnalyzer
             prop.Name,
             containingType.Name,
             prop.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)));
+    }
+
+    private static bool IsTypeChainAccessible(INamedTypeSymbol type)
+    {
+        for (INamedTypeSymbol? cur = type; cur is not null; cur = cur.ContainingType)
+        {
+            if (cur.IsFileLocal || cur.DeclaredAccessibility is Accessibility.Private or Accessibility.NotApplicable)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool ShouldIncludeByteArrays(SymbolAnalysisContext context, IPropertySymbol prop)
+    {
+        SyntaxTree? tree = prop.Locations.FirstOrDefault()?.SourceTree;
+        if (tree is not null)
+        {
+            AnalyzerConfigOptions treeOptions = context.Options.AnalyzerConfigOptionsProvider.GetOptions(tree);
+            if (treeOptions.TryGetValue("dotnet_diagnostic.FE0428.include_byte_arrays", out string? value))
+            {
+                return string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        return context.Options.AnalyzerConfigOptionsProvider.GlobalOptions.TryGetValue(
+                "dotnet_diagnostic.FE0428.include_byte_arrays",
+                out string? globalValue)
+            && string.Equals(globalValue, "true", StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool HasImmutableAttribute(INamedTypeSymbol type)
@@ -100,10 +137,16 @@ public sealed class MutableCollectionPropertyAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
-    private static bool IsMutableCollectionType(ITypeSymbol type)
+    private static bool IsMutableCollectionType(ITypeSymbol type, bool includeByteArrays)
     {
-        if (type is IArrayTypeSymbol)
+        if (type is IArrayTypeSymbol arrayType)
         {
+            if (!includeByteArrays
+                && arrayType.ElementType.SpecialType is SpecialType.System_Byte or SpecialType.System_Char)
+            {
+                return false;
+            }
+
             return true;
         }
 

@@ -1,8 +1,9 @@
 is_global = true
 global_level = 10
 
-# Relax .Unwrap(), '!', NotImplementedException stubs, and Console.Write in test projects
+# Relax .Unwrap(), '!', NotImplementedException stubs, Console.Write, and ambient clock reads in test projects
 dotnet_diagnostic.FE0401.severity = none
 dotnet_diagnostic.FE0406.severity = none
 dotnet_diagnostic.FE0424.severity = none
 dotnet_diagnostic.FE0426.severity = none
+dotnet_diagnostic.FE0445.severity = none

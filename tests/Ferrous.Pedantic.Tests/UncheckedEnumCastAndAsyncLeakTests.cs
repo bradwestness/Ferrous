@@ -16,7 +16,8 @@ public sealed class UncheckedEnumCastAndAsyncLeakTests
 
             public sealed class AsyncHandle : IAsyncDisposable
             {
-                public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+                private readonly System.IO.MemoryStream _stream = new();
+                public ValueTask DisposeAsync() => _stream.DisposeAsync();
             }
 
             public static class Demo

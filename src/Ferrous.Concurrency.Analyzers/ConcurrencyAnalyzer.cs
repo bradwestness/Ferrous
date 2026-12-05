@@ -33,11 +33,12 @@ public sealed class ConcurrencyAnalyzer : DiagnosticAnalyzer
     public static readonly DiagnosticDescriptor MutableStaticFieldRule = new(
         id: FerrousDiagnostics.MutableStaticState,
         title: "Mutable static field or property is not thread-safe",
-        messageFormat: "mutable static field '{0}' of type '{1}' is not thread-safe; help: make it 'readonly' with an immutable type, wrap it in 'Mutex<T>' / 'Concurrent*', or mark it '[ThreadStatic]'",
+        messageFormat: "mutable static field '{0}' of type '{1}' is not thread-safe; help: make it 'readonly' with an immutable type ('FrozenDictionary'/'FrozenSet'/'ImmutableArray'), wrap it in 'Mutex<T>' / 'Concurrent*', use 'Interlocked', or mark it '[ThreadStatic]'",
         category: "Concurrency",
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        helpLinkUri: HelpUri);
+        helpLinkUri: HelpUri,
+        customTags: [WellKnownDiagnosticTags.CompilationEnd]);
 
     /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
@@ -52,6 +53,7 @@ public sealed class ConcurrencyAnalyzer : DiagnosticAnalyzer
         context.RegisterCompilationStartAction(static compilationContext =>
         {
             var cache = new ConcurrentDictionary<ITypeSymbol, bool>(SymbolEqualityComparer.Default);
+            var staticFieldTracker = new StaticFieldUsageTracker();
 
             compilationContext.RegisterOperationAction(
                 opContext => AnalyzeInvocation(opContext, cache),
@@ -59,8 +61,15 @@ public sealed class ConcurrencyAnalyzer : DiagnosticAnalyzer
             compilationContext.RegisterOperationAction(
                 opContext => AnalyzeObjectCreation(opContext, cache),
                 OperationKind.ObjectCreation);
-            compilationContext.RegisterSymbolAction(AnalyzeField, SymbolKind.Field);
+            compilationContext.RegisterOperationAction(
+                opContext => staticFieldTracker.RecordReference((IFieldReferenceOperation)opContext.Operation),
+                OperationKind.FieldReference);
+            compilationContext.RegisterSymbolAction(
+                symContext => AnalyzeField(symContext, staticFieldTracker),
+                SymbolKind.Field);
             compilationContext.RegisterSymbolAction(AnalyzeProperty, SymbolKind.Property);
+            compilationContext.RegisterCompilationEndAction(
+                endContext => staticFieldTracker.ReportDiagnostics(field => ReportMutableStaticField(endContext, field)));
         });
     }
 
@@ -126,7 +135,7 @@ public sealed class ConcurrencyAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    private static void AnalyzeField(SymbolAnalysisContext context)
+    private static void AnalyzeField(SymbolAnalysisContext context, StaticFieldUsageTracker tracker)
     {
         var field = (IFieldSymbol)context.Symbol;
         if (!field.IsStatic || field.IsConst || field.IsImplicitlyDeclared)
@@ -145,6 +154,22 @@ public sealed class ConcurrencyAnalyzer : DiagnosticAnalyzer
             return;
         }
 
+        if (StaticFieldUsageTracker.IsNonPublicField(field))
+        {
+            tracker.RegisterCandidate(field);
+            return;
+        }
+
+        var location = field.Locations.Length > 0 ? field.Locations[0] : Location.None;
+        context.ReportDiagnostic(Diagnostic.Create(
+            MutableStaticFieldRule,
+            location,
+            field.Name,
+            field.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)));
+    }
+
+    private static void ReportMutableStaticField(CompilationAnalysisContext context, IFieldSymbol field)
+    {
         var location = field.Locations.Length > 0 ? field.Locations[0] : Location.None;
         context.ReportDiagnostic(Diagnostic.Create(
             MutableStaticFieldRule,
@@ -214,7 +239,24 @@ public sealed class ConcurrencyAnalyzer : DiagnosticAnalyzer
                 continue;
             }
 
-            bool isConfined = ConcurrencyTypeInspector.IsThreadConfined(capturedType, cache);
+            bool isThisCapture = captured is IParameterSymbol { IsThis: true };
+            bool isConfined;
+            if (isThisCapture)
+            {
+                isConfined = ConcurrencyTypeInspector.IsExplicitlyThreadConfined(capturedType);
+            }
+            else if (ConcurrencyTypeInspector.IsKnownThreadUnsafeCollection(capturedType)
+                && !ConcurrencyTypeInspector.IsExplicitlyThreadConfined(capturedType))
+            {
+                isConfined = writtenInside.Contains(captured)
+                    || StaticFieldUsageTracker.IsCollectionMutatedOrEscapedInLambda(lambda.Body, captured)
+                    || StaticFieldUsageTracker.IsCollectionMutatedAfterBoundary(context.Operation, captured);
+            }
+            else
+            {
+                isConfined = ConcurrencyTypeInspector.IsThreadConfined(capturedType, cache);
+            }
+
             bool isUnsynchronizedMutation = !isConfined
                 && writtenInside.Contains(captured)
                 && HasUnsynchronizedWrite(lambda.Body, captured);
@@ -258,13 +300,41 @@ public sealed class ConcurrencyAnalyzer : DiagnosticAnalyzer
 
     private static bool ReferencesSymbol(IOperation operation, ISymbol target)
     {
-        return operation switch
+        IOperation? current = operation;
+        while (current is not null)
         {
-            ILocalReferenceOperation local => SymbolEqualityComparer.Default.Equals(local.Local, target),
-            IParameterReferenceOperation param => SymbolEqualityComparer.Default.Equals(param.Parameter, target),
-            IFieldReferenceOperation field => SymbolEqualityComparer.Default.Equals(field.Field, target),
-            _ => false,
-        };
+            switch (current)
+            {
+                case ILocalReferenceOperation local:
+                    return SymbolEqualityComparer.Default.Equals(local.Local, target);
+                case IParameterReferenceOperation param:
+                    return SymbolEqualityComparer.Default.Equals(param.Parameter, target);
+                case IFieldReferenceOperation field:
+                    if (SymbolEqualityComparer.Default.Equals(field.Field.OriginalDefinition, target.OriginalDefinition))
+                    {
+                        return true;
+                    }
+
+                    current = field.Instance;
+                    break;
+                case IPropertyReferenceOperation prop:
+                    current = prop.Instance;
+                    break;
+                case IArrayElementReferenceOperation elem:
+                    current = elem.ArrayReference;
+                    break;
+                case IConversionOperation conv:
+                    current = conv.Operand;
+                    break;
+                case IParenthesizedOperation paren:
+                    current = paren.Operand;
+                    break;
+                default:
+                    return false;
+            }
+        }
+
+        return false;
     }
 
     private static void CheckStateArgument(

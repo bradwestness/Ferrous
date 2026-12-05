@@ -57,6 +57,11 @@ public sealed class AotJsonSerializationAnalyzer : DiagnosticAnalyzer
 
         context.RegisterCompilationStartAction(static compilationContext =>
         {
+            if (!IsAotOrTrimIntentEnabled(compilationContext.Options.AnalyzerConfigOptionsProvider.GlobalOptions))
+            {
+                return;
+            }
+
             INamedTypeSymbol? jsonSerializer = compilationContext.Compilation.GetTypeByMetadataName("System.Text.Json.JsonSerializer");
             if (jsonSerializer is null)
             {
@@ -71,6 +76,22 @@ public sealed class AotJsonSerializationAnalyzer : DiagnosticAnalyzer
                 opContext => AnalyzeInvocation(opContext, jsonSerializer, jsonTypeInfo, jsonTypeInfoT, jsonContext),
                 OperationKind.Invocation);
         });
+    }
+
+    private static bool IsAotOrTrimIntentEnabled(AnalyzerConfigOptions globalOptions)
+    {
+        return IsBuildPropertyTrue(globalOptions, "build_property.IsAotCompatible")
+            || IsBuildPropertyTrue(globalOptions, "build_property.PublishAot")
+            || IsBuildPropertyTrue(globalOptions, "build_property.IsTrimmable")
+            || IsBuildPropertyTrue(globalOptions, "build_property.EnableTrimAnalyzer")
+            || IsBuildPropertyTrue(globalOptions, "build_property.EnableAotAnalyzer")
+            || IsBuildPropertyTrue(globalOptions, "build_property.FerrousPedantic");
+    }
+
+    private static bool IsBuildPropertyTrue(AnalyzerConfigOptions options, string key)
+    {
+        return options.TryGetValue(key, out string? value)
+            && string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
     }
 
     private static void AnalyzeInvocation(
@@ -88,7 +109,7 @@ public sealed class AotJsonSerializationAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        foreach (IParameterSymbol param in method.Parameters)
+        foreach (IParameterSymbol param in method.OriginalDefinition.Parameters)
         {
             if (IsSourceGeneratedMetadata(param.Type, jsonTypeInfo, jsonTypeInfoT, jsonContext))
             {

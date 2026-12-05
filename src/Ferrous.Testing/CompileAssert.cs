@@ -246,7 +246,11 @@ public static class CompileAssert
             return compilation.GetDiagnostics();
         }
 
-        CompilationWithAnalyzers withAnalyzers = compilation.WithAnalyzers(analyzers);
+        CompilationWithAnalyzers withAnalyzers = options.GlobalAnalyzerConfigOptions.Count > 0
+            ? compilation.WithAnalyzers(
+                analyzers,
+                new AnalyzerOptions([], new DictionaryAnalyzerConfigOptionsProvider(options.GlobalAnalyzerConfigOptions)))
+            : compilation.WithAnalyzers(analyzers);
         return withAnalyzers.GetAllDiagnosticsAsync().GetAwaiter().GetResult();
     }
 

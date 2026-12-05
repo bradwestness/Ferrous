@@ -54,6 +54,7 @@ internal static class SwitchExhaustivenessChecker
             return;
         }
 
+        DominatingEnumGuardCollector.CollectEliminatedValues(switchExpr, switchExpr.Value, covered);
         ReportMissingEnumMembers(context, rule, targetType, covered, switchExpr.Syntax.GetLocation());
     }
 
@@ -117,6 +118,7 @@ internal static class SwitchExhaustivenessChecker
             return;
         }
 
+        DominatingEnumGuardCollector.CollectEliminatedValues(switchStmt, switchStmt.Value, covered);
         ReportMissingEnumMembers(context, rule, targetType, covered, switchStmt.Syntax.GetLocation());
     }
 

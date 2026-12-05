@@ -94,8 +94,8 @@ public async Task ProcessOrdersAsync(AppDbContext db, List<Order> results)
 
 `Ferrous.Concurrency.Analyzers` brings Rust's `Send` boundary and `static mut` discipline to C#:
 
-- **`FE0500`** flags captures of `[ThreadConfined]` types and well-known thread-unsafe BCL/EF types (`List<T>`, `Dictionary<K, V>`, `HashSet<T>`, `Queue<T>`, `Stack<T>`, `StringBuilder`, `DbContext`) across `Task.Run`, `Parallel.*`, `ThreadPool.QueueUserWorkItem`, and `new Thread(...)`.
-- **`FE0501`** flags non-`readonly` `static` fields and `static readonly` mutable collections/arrays (unless marked `[ThreadStatic]` or wrapped in `Mutex<T>` / `Concurrent*` / `Immutable*` / `Frozen*`).
+- **`FE0500`** flags captures of `[ThreadConfined]` types, `DbContext`/`StringBuilder`/`Memory<T>`, and mutated or escaped captures of thread-unsafe collections (`List<T>`, `Dictionary<K, V>`, `HashSet<T>`, etc.) across `Task.Run`, `Parallel.*`, `ThreadPool.QueueUserWorkItem`, `ChannelWriter`, and `new Thread(...)` (while allowing read-only collection captures and `this` captures of synchronized services).
+- **`FE0501`** flags unsynchronized mutable `static` fields/properties and public `static readonly` mutable collections/arrays (exempting `[ThreadStatic]`, `Mutex<T>` / `Concurrent*` / `Immutable*` / `Frozen*`, non-public `Interlocked`/`Volatile`-only primitives, and non-public read-only lookup tables that are never mutated or escaped).
 
 ```csharp
 [ThreadConfined]

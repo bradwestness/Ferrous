@@ -63,7 +63,8 @@ internal static class NumericAndUnsafeChecker
         DiagnosticDescriptor lossyNumericCastRule)
     {
         if (!conv.IsImplicit && !conv.IsChecked && !conv.Operand.ConstantValue.HasValue
-            && IsLossyOrSignChangingCast(source.SpecialType, target.SpecialType))
+            && IsLossyOrSignChangingCast(source.SpecialType, target.SpecialType)
+            && !LossyCastHelper.IsSafeOrIntentionalCast(conv, source.SpecialType, target.SpecialType))
         {
             context.ReportDiagnostic(Diagnostic.Create(
                 lossyNumericCastRule,

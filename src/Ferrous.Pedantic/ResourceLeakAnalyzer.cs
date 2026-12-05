@@ -259,7 +259,7 @@ public sealed class ResourceLeakAnalyzer : DiagnosticAnalyzer
 
                 if (assign.Target is ILocalReferenceOperation targetLocal
                     && !usingLocals.Contains(targetLocal.Local)
-                    && IsTrackedCreation(assign.Value, targetLocal.Local.Type, iDisposable, iAsyncDisposable, scopeGuard, scopeGuardT))
+                    && IsTrackedCreation(assign.Value, targetLocal.Local.Type, iDisposable, iAsyncDisposable, scopeGuard, scopeGuardT, context))
                 {
                     live.Add(targetLocal.Local);
                     declLocations[targetLocal.Local] = targetLocal.Syntax.GetLocation();
@@ -350,7 +350,8 @@ public sealed class ResourceLeakAnalyzer : DiagnosticAnalyzer
         INamedTypeSymbol? iDisposable,
         INamedTypeSymbol? iAsyncDisposable,
         INamedTypeSymbol? scopeGuard,
-        INamedTypeSymbol? scopeGuardT)
+        INamedTypeSymbol? scopeGuardT,
+        OperationBlockAnalysisContext context)
     {
         IOperation unwrapped = Unwrap(value);
 
@@ -380,6 +381,16 @@ public sealed class ResourceLeakAnalyzer : DiagnosticAnalyzer
                 or "System.Threading.Tasks.Task<TResult>"
                 or "System.Threading.Tasks.ValueTask"
                 or "System.Threading.Tasks.ValueTask<TResult>")
+            {
+                return false;
+            }
+
+            if (NoopDisposeChecker.IsNoopDisposableType(
+                unwrapped.Type ?? localType,
+                iDisposable,
+                iAsyncDisposable,
+                context.Compilation,
+                context.CancellationToken))
             {
                 return false;
             }

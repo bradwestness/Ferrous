@@ -105,6 +105,169 @@ public sealed class ConcurrencyAnalyzerTests
     }
 
     [Fact]
+    public async Task SynchronizedThisCapture_AndReadOnlyParallelDictionary_DoNotReportFE0500()
+    {
+        const string code = """
+            using System.Collections.Generic;
+            using System.Linq;
+            using System.Threading;
+            using System.Threading.Tasks;
+            using Ferrous;
+
+            public sealed class SynchronizedService
+            {
+                private readonly Dictionary<string, Task> _running = new();
+                private readonly Lock _gate = new();
+
+                public void Start()
+                {
+                    lock (_gate)
+                    {
+                        _running["a"] = Task.Run(() => this.Work());
+                    }
+                }
+
+                private void Work()
+                {
+                    lock (_gate)
+                    {
+                        _running.Clear();
+                    }
+                }
+            }
+
+            [ThreadConfined]
+            public sealed class ConfinedService
+            {
+                public void Start() => _ = Task.Run(() => this.Work());
+                private void Work() { }
+            }
+
+            public static class ParallelReader
+            {
+                public static void ReadOnlyParallel(string[] keys)
+                {
+                    var expected = keys.ToDictionary(k => k, k => k.Length);
+                    Parallel.For(0, 100, i => { _ = expected[keys[i % keys.Length]]; });
+                }
+
+                public static void MutatingAfterCapture(string[] keys)
+                {
+                    var map = keys.ToDictionary(k => k, k => k.Length);
+                    _ = Task.Run(() => _ = map["a"]);
+                    map["b"] = 2;
+                }
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(code);
+
+        Diagnostic[] fe0500 = diagnostics.Where(d => d.Id == FerrousDiagnostics.ThreadConfinedCapture).ToArray();
+        Assert.Equal(2, fe0500.Length);
+        Assert.Contains(fe0500, d => d.GetMessage(CultureInfo.InvariantCulture).Contains("ConfinedService", StringComparison.Ordinal));
+        Assert.Contains(fe0500, d => d.GetMessage(CultureInfo.InvariantCulture).Contains("map", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task InterlockedPrivateStatic_AndReadOnlyPrivateLookupTables_DoNotReportFE0501()
+    {
+        const string code = """
+            using System;
+            using System.Collections.Generic;
+            using System.Threading;
+
+            public static class StaticPatterns
+            {
+                private static long _version;
+                private static readonly string[] Names = ["a", "b"];
+                private static readonly HashSet<string> Words = new(StringComparer.Ordinal) { "x" };
+                [ThreadStatic] private static int _tlsCounter;
+
+                // Still unsafe: mutated or escaped or public
+                private static readonly List<string> MutatedList = new();
+                private static readonly string[] EscapedArray = ["c"];
+                private static int _unguardedCounter;
+                public static readonly string[] PublicTable = ["d"];
+
+                public static long NextVersion() => Interlocked.Increment(ref _version);
+                public static string GetName(int i) => Names[i % Names.Length];
+                public static bool HasWord(string w) => Words.Contains(w);
+                public static int BumpTls() => ++_tlsCounter;
+
+                public static void Mutate() => MutatedList.Add("bad");
+                public static string[] Escape() => EscapedArray;
+                public static int BumpUnguarded() => ++_unguardedCounter;
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(code);
+
+        Diagnostic[] fe0501 = diagnostics.Where(d => d.Id == FerrousDiagnostics.MutableStaticState).ToArray();
+        Assert.Equal(4, fe0501.Length);
+        Assert.Contains(fe0501, d => d.GetMessage(CultureInfo.InvariantCulture).Contains("MutatedList", StringComparison.Ordinal));
+        Assert.Contains(fe0501, d => d.GetMessage(CultureInfo.InvariantCulture).Contains("EscapedArray", StringComparison.Ordinal));
+        Assert.Contains(fe0501, d => d.GetMessage(CultureInfo.InvariantCulture).Contains("_unguardedCounter", StringComparison.Ordinal));
+        Assert.Contains(fe0501, d => d.GetMessage(CultureInfo.InvariantCulture).Contains("PublicTable", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task AuditRegressions_AsSpanMutation_ConditionalAccess_GenericStatic_RefElement_LoopMutation()
+    {
+        const string code = """
+            using System;
+            using System.Collections.Generic;
+            using System.Threading;
+            using System.Threading.Tasks;
+
+            internal static class GenericCache<T>
+            {
+                internal static int Counter;
+            }
+
+            public static class AuditCases
+            {
+                private static readonly int[] _spanMutated = new int[4];
+                private static readonly List<int>? _condMutated = new();
+                private static readonly int[] _refAliased = new int[4];
+
+                public static void TriggerStatics()
+                {
+                    Interlocked.Increment(ref GenericCache<int>.Counter); // clean!
+                    _spanMutated.AsSpan()[0] = 42;                        // FE0501
+                    _condMutated?.Add(1);                                 // FE0501
+                    ref int slot = ref _refAliased[0];                    // FE0501
+                    slot = 99;
+                }
+
+                public static void TriggerLambdaRaces()
+                {
+                    var list = new List<int>();
+                    for (int i = 0; i < 3; i++)
+                    {
+                        list.Add(i);
+                        _ = Task.Run(() => _ = list.Count);               // FE0500 (loop-carried mutation)
+                    }
+
+                    List<int>? maybeList = new();
+                    _ = Task.Run(() => maybeList?.Add(1));                // FE0500 (conditional access mutation)
+                }
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(code);
+
+        Diagnostic[] fe0501 = diagnostics.Where(d => d.Id == FerrousDiagnostics.MutableStaticState).ToArray();
+        Assert.Equal(3, fe0501.Length);
+        Assert.Contains(fe0501, d => d.GetMessage(CultureInfo.InvariantCulture).Contains("_spanMutated", StringComparison.Ordinal));
+        Assert.Contains(fe0501, d => d.GetMessage(CultureInfo.InvariantCulture).Contains("_condMutated", StringComparison.Ordinal));
+        Assert.Contains(fe0501, d => d.GetMessage(CultureInfo.InvariantCulture).Contains("_refAliased", StringComparison.Ordinal));
+        Assert.DoesNotContain(fe0501, d => d.GetMessage(CultureInfo.InvariantCulture).Contains("Counter", StringComparison.Ordinal));
+
+        Diagnostic[] fe0500 = diagnostics.Where(d => d.Id == FerrousDiagnostics.ThreadConfinedCapture).ToArray();
+        Assert.Equal(2, fe0500.Length);
+    }
+
+    [Fact]
     public async Task MutableStaticFields_ReportFE0501_WhileSafeStaticsPass()
     {
         const string code = """

@@ -47,6 +47,13 @@ public sealed class CompileAssertOptions
     /// Gets or sets additional Roslyn incremental source generators to run during compilation.
     /// </summary>
     public ImmutableArray<IIncrementalGenerator> AdditionalGenerators { get; init; } = [];
+
+    /// <summary>
+    /// Gets or sets global analyzer config options (e.g., <c>build_property.IsAotCompatible</c>
+    /// or <c>dotnet_diagnostic.FE0411.allow_commented</c>) supplied to analyzers during compilation.
+    /// </summary>
+    public ImmutableDictionary<string, string> GlobalAnalyzerConfigOptions { get; init; } =
+        ImmutableDictionary<string, string>.Empty;
 }
 
 /// <summary>
@@ -71,4 +78,25 @@ public sealed class CompileResult
     /// Gets the generated source texts emitted by any source generators.
     /// </summary>
     public ImmutableArray<string> GeneratedSources { get; }
+}
+
+internal sealed class DictionaryAnalyzerConfigOptionsProvider(ImmutableDictionary<string, string> options)
+    : AnalyzerConfigOptionsProvider
+{
+    private readonly DictionaryAnalyzerConfigOptions _options = new(options);
+
+    public override AnalyzerConfigOptions GlobalOptions => _options;
+
+    public override AnalyzerConfigOptions GetOptions(SyntaxTree tree) => _options;
+
+    public override AnalyzerConfigOptions GetOptions(AdditionalText textFile) => _options;
+
+    private sealed class DictionaryAnalyzerConfigOptions(ImmutableDictionary<string, string> options)
+        : AnalyzerConfigOptions
+    {
+        public override bool TryGetValue(string key, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? value)
+        {
+            return options.TryGetValue(key, out value);
+        }
+    }
 }

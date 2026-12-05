@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.7.1] - 2026-12-05
+
+### Fixed
+- **`Ferrous.Pedantic` Precision & False-Positive Hardening:**
+  - **`FE0437`:** Unwrapped named/nested `ValueTuple<...>` and `Nullable<T>` hash keys so equatable tuple/nullable keys no longer trigger false positives, while still flagging non-equatable struct elements inside tuples.
+  - **`FE0415`:** Recognized explicit `unchecked(...)` expressions and `unchecked { }` blocks (stopping at local functions/lambdas), unsigned bounds-check idioms (`(uint)i < (uint)len`), `BitOperations.*` arguments, and provably in-range integral expressions (`Math.Min`/`Max`/`Clamp`, `%`, `&`, and bounded `+`/`-`) via exact `decimal` interval analysis.
+  - **`FE0446`:** Gated reflection-based `JsonSerializer` warnings on explicit AOT/trimming intent (`IsAotCompatible`, `PublishAot`, `IsTrimmable`, `EnableTrimAnalyzer`, `EnableAotAnalyzer`, or `FerrousPedantic`, exposed via `CompilerVisibleProperty`), and checked `method.OriginalDefinition.Parameters` to prevent generic type-argument false negatives.
+  - **`FE0428`:** Checked the full containing type accessibility chain (skipping `private` and `file` records/types), exempted `byte[]`/`char[]` blobs by default (opt-in via `dotnet_diagnostic.FE0428.include_byte_arrays = true`), and noted interface enumeration boxing in the help text.
+  - **`FE0406`:** Exempted `!` inside `Expression<TDelegate>` lambdas and `IQueryable<T>` query clauses (where `?.` is illegal, `CS8072`), and tailored the help text for `Try*` `out` `null!`/`default!`/`out x!` sentinels to suggest `[MaybeNullWhen(false)]`.
+  - **`FE0411`:** Exempted filtered `OperationCanceledException` catches referencing a `CancellationToken`, empty catches falling straight through to an unconditional `throw`, and optional commented catches (`dotnet_diagnostic.FE0411.allow_commented = true`).
+  - **`FE0419`:** Skipped in-compilation `IDisposable`/`IAsyncDisposable` types with no disposable fields and exclusively no-op `Dispose`/`DisposeAsync` implementations (including stateless `DbDataReader` stubs without a non-noop `Close()` override or interface DIM).
+  - **`FE0400`:** Subtracted enum members eliminated by dominating early-exit `if` guards immediately preceding a `switch` (clearing eliminated members on reassignment/mutation).
+  - **`FE0445`:** Tailored help text for `DateTime.UtcNow` / `DateTimeOffset.UtcNow` polling deadlines to recommend `Stopwatch.GetTimestamp()` / `TimeProvider.GetTimestamp()`, and relaxed `FE0445` in test projects (`Ferrous.Pedantic.TestRelaxation.globalconfig`).
+- **`Ferrous.Concurrency.Analyzers` Precision & False-Positive Hardening:**
+  - **`FE0500`:** Exempted `this` captures of classes that are not explicitly `[ThreadConfined]` (and stopped treating private collection fields as making a type `!Send` when the type declares a synchronization primitive such as `Lock`, `SemaphoreSlim`, `ReaderWriterLockSlim`, `Mutex`, `SpinLock`, or Ferrous locks), exempted read-only captures of BCL collections (`Dictionary`/`List`/`HashSet`) that are neither mutated/escaped in the lambda nor mutated after the thread boundary (including loop-carried and conditional-access mutations), and unwrapped struct member/array writes in `HasUnsynchronizedWrite`.
+  - **`FE0501`:** Added compilation-wide usage tracking (`StaticFieldUsageTracker`, normalized on `OriginalDefinition`) so non-public `static` primitives accessed exclusively via `Interlocked.*`/`Volatile.*` (`ref` parameter) and non-public `static readonly` lookup tables/arrays that are never mutated (including via `AsSpan()`/`AsMemory()`, `?.`, or `ref` element aliasing) or escaped no longer trigger false positives.
+- **`Ferrous.Testing` (`CompileAssertOptions`):** Added `GlobalAnalyzerConfigOptions` support so in-memory `CompileAssert` tests can supply `.editorconfig` and `build_property.*` options to analyzers.
+
 ## [3.7.0] - 2026-12-04
 
 ### Added

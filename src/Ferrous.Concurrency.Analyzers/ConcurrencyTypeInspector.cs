@@ -14,7 +14,7 @@ internal static class ConcurrencyTypeInspector
     private const string ThreadConfinedAttributeFullName = "Ferrous.ThreadConfinedAttribute";
     private const int MaxFieldRecursionDepth = 4;
 
-    private static readonly ImmutableHashSet<string> ThreadUnsafeTypes = ImmutableHashSet.Create(
+    private static readonly ImmutableHashSet<string> ThreadUnsafeCollectionTypes = ImmutableHashSet.Create(
         "System.Collections.Generic.List`1",
         "System.Collections.Generic.Dictionary`2",
         "System.Collections.Generic.HashSet`1",
@@ -22,10 +22,22 @@ internal static class ConcurrencyTypeInspector
         "System.Collections.Generic.Stack`1",
         "System.Collections.Generic.LinkedList`1",
         "System.Collections.Generic.SortedDictionary`2",
-        "System.Collections.Generic.SortedSet`1",
+        "System.Collections.Generic.SortedSet`1");
+
+    private static readonly ImmutableHashSet<string> StrictThreadUnsafeTypes = ImmutableHashSet.Create(
         "System.Text.StringBuilder",
         "System.Memory`1",
         "Microsoft.EntityFrameworkCore.DbContext");
+
+    private static readonly ImmutableHashSet<string> SynchronizationFieldTypes = ImmutableHashSet.Create(
+        "System.Threading.Lock",
+        "System.Threading.SemaphoreSlim",
+        "System.Threading.ReaderWriterLockSlim",
+        "System.Threading.Mutex",
+        "System.Threading.SpinLock",
+        "Ferrous.Concurrency.Mutex`1",
+        "Ferrous.Concurrency.AsyncMutex`1",
+        "Ferrous.Concurrency.RwLock`1");
 
     private static readonly ImmutableHashSet<string> ThreadSafeWrapperTypes = ImmutableHashSet.Create(
         "Ferrous.Concurrency.Mutex`1",
@@ -46,6 +58,38 @@ internal static class ConcurrencyTypeInspector
         bool result = IsThreadConfinedCore(type, visited, depth: 0);
         cache[type] = result;
         return result;
+    }
+
+    public static bool IsExplicitlyThreadConfined(ITypeSymbol type)
+    {
+        for (var current = type; current is not null; current = current.BaseType)
+        {
+            if (HasAttribute(current, ThreadConfinedAttributeFullName) || IsStrictThreadUnsafeType(current))
+            {
+                return true;
+            }
+        }
+
+        foreach (var iface in type.AllInterfaces)
+        {
+            if (HasAttribute(iface, ThreadConfinedAttributeFullName))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public static bool IsKnownThreadUnsafeCollection(ITypeSymbol type)
+    {
+        if (type is not INamedTypeSymbol named)
+        {
+            return false;
+        }
+
+        string metadataName = GetFullMetadataName(named.OriginalDefinition);
+        return ThreadUnsafeCollectionTypes.Contains(metadataName);
     }
 
     public static bool IsMutableCollectionOrArray(ITypeSymbol type)
@@ -110,12 +154,42 @@ internal static class ConcurrencyTypeInspector
             return false;
         }
 
+        bool hasSyncField = HasSynchronizationField(type);
         foreach (ISymbol member in type.GetMembers())
         {
-            if (member is IFieldSymbol { IsStatic: false, IsConst: false } field
-                && IsThreadConfinedCore(field.Type, visited, depth + 1))
+            if (member is IFieldSymbol { IsStatic: false, IsConst: false } field)
             {
-                return true;
+                if (hasSyncField)
+                {
+                    if (IsExplicitlyThreadConfined(field.Type))
+                    {
+                        return true;
+                    }
+                }
+                else if (IsThreadConfinedCore(field.Type, visited, depth + 1))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static bool HasSynchronizationField(ITypeSymbol type)
+    {
+        for (var cur = type; cur is not null; cur = cur.BaseType)
+        {
+            foreach (ISymbol member in cur.GetMembers())
+            {
+                if (member is IFieldSymbol { IsStatic: false, IsConst: false } field)
+                {
+                    if (field.Type is INamedTypeSymbol named
+                        && SynchronizationFieldTypes.Contains(GetFullMetadataName(named.OriginalDefinition)))
+                    {
+                        return true;
+                    }
+                }
             }
         }
 
@@ -159,6 +233,17 @@ internal static class ConcurrencyTypeInspector
         return ThreadSafeWrapperTypes.Contains(metadataName);
     }
 
+    private static bool IsStrictThreadUnsafeType(ITypeSymbol type)
+    {
+        if (type is not INamedTypeSymbol named)
+        {
+            return false;
+        }
+
+        string metadataName = GetFullMetadataName(named.OriginalDefinition);
+        return StrictThreadUnsafeTypes.Contains(metadataName);
+    }
+
     private static bool IsKnownThreadUnsafeType(ITypeSymbol type)
     {
         if (type is not INamedTypeSymbol named)
@@ -167,6 +252,7 @@ internal static class ConcurrencyTypeInspector
         }
 
         string metadataName = GetFullMetadataName(named.OriginalDefinition);
-        return ThreadUnsafeTypes.Contains(metadataName);
+        return ThreadUnsafeCollectionTypes.Contains(metadataName)
+            || StrictThreadUnsafeTypes.Contains(metadataName);
     }
 }

@@ -334,12 +334,133 @@ public sealed class PedanticSafetyAnalyzer : DiagnosticAnalyzer
     private static void AnalyzeCatchClause(OperationAnalysisContext context)
     {
         var catchClause = (ICatchClauseOperation)context.Operation;
-        if (catchClause.Handler.Operations.Length == 0)
+        if (catchClause.Handler.Operations.Length != 0)
         {
-            context.ReportDiagnostic(Diagnostic.Create(
-                SwallowedExceptionRule,
-                catchClause.Syntax.GetLocation()));
+            return;
         }
+
+        if (IsFilteredCancellationCatch(catchClause)
+            || FallsThroughToUnconditionalThrow(catchClause)
+            || IsAllowedCommentedCatch(context, catchClause))
+        {
+            return;
+        }
+
+        context.ReportDiagnostic(Diagnostic.Create(
+            SwallowedExceptionRule,
+            catchClause.Syntax.GetLocation()));
+    }
+
+    private static bool IsFilteredCancellationCatch(ICatchClauseOperation catchClause)
+    {
+        if (catchClause.Filter is null || catchClause.ExceptionType is null)
+        {
+            return false;
+        }
+
+        bool isCancellationException = false;
+        for (ITypeSymbol? cur = catchClause.ExceptionType; cur is not null; cur = cur.BaseType)
+        {
+            if (cur.ToDisplayString() == "System.OperationCanceledException")
+            {
+                isCancellationException = true;
+                break;
+            }
+        }
+
+        if (!isCancellationException)
+        {
+            return false;
+        }
+
+        foreach (IOperation op in catchClause.Filter.DescendantsAndSelf())
+        {
+            if (op.Type?.ToDisplayString() == "System.Threading.CancellationToken")
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool FallsThroughToUnconditionalThrow(ICatchClauseOperation catchClause)
+    {
+        if (catchClause.Parent is not ITryOperation tryOp)
+        {
+            return false;
+        }
+
+        IOperation current = tryOp;
+        while (current.Parent is not null)
+        {
+            if (current.Parent is IBlockOperation block)
+            {
+                ImmutableArray<IOperation> statements = block.Operations;
+                int index = -1;
+                for (int i = 0; i < statements.Length; i++)
+                {
+                    if (statements[i] == current)
+                    {
+                        index = i;
+                        break;
+                    }
+                }
+
+                if (index < 0)
+                {
+                    return false;
+                }
+
+                if (index < statements.Length - 1)
+                {
+                    return statements[index + 1] is IThrowOperation;
+                }
+
+                current = block;
+            }
+            else if (current.Parent is IConditionalOperation cond
+                && (cond.WhenTrue == current || cond.WhenFalse == current))
+            {
+                current = cond;
+            }
+            else
+            {
+                return false;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsAllowedCommentedCatch(OperationAnalysisContext context, ICatchClauseOperation catchClause)
+    {
+        AnalyzerConfigOptions treeOptions = context.Options.AnalyzerConfigOptionsProvider.GetOptions(catchClause.Syntax.SyntaxTree);
+        bool allowed;
+        if (treeOptions.TryGetValue("dotnet_diagnostic.FE0411.allow_commented", out string? val))
+        {
+            allowed = string.Equals(val, "true", StringComparison.OrdinalIgnoreCase);
+        }
+        else
+        {
+            allowed = context.Options.AnalyzerConfigOptionsProvider.GlobalOptions.TryGetValue("dotnet_diagnostic.FE0411.allow_commented", out string? globalVal)
+                && string.Equals(globalVal, "true", StringComparison.OrdinalIgnoreCase);
+        }
+
+        if (!allowed)
+        {
+            return false;
+        }
+
+        foreach (SyntaxTrivia trivia in catchClause.Handler.Syntax.DescendantTrivia())
+        {
+            if (trivia.IsKind(SyntaxKind.SingleLineCommentTrivia) || trivia.IsKind(SyntaxKind.MultiLineCommentTrivia))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static void AnalyzeObjectCreation(OperationAnalysisContext context, INamedTypeSymbol? noAllocAttr)

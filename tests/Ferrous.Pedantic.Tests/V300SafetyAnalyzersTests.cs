@@ -110,7 +110,13 @@ public sealed class V300SafetyAnalyzersTests
             }
             """;
 
-        CompileAssert.VerifySpans(code, FerrousDiagnostics.ReflectionJsonSerialization);
+        var aotOptions = new CompileAssertOptions
+        {
+            GlobalAnalyzerConfigOptions = System.Collections.Immutable.ImmutableDictionary<string, string>.Empty
+                .Add("build_property.IsAotCompatible", "true"),
+        };
+
+        CompileAssert.VerifySpans(code, FerrousDiagnostics.ReflectionJsonSerialization, aotOptions);
     }
 
     [Fact]

@@ -1,0 +1,445 @@
+using System.Collections.Immutable;
+using System.Globalization;
+using Ferrous.Testing;
+using Microsoft.CodeAnalysis;
+using Xunit;
+
+namespace Ferrous.Pedantic.Tests;
+
+public sealed class FalsePositiveHardeningTests
+{
+    [Fact]
+    public void FE0437_NamedAndNestedValueTuplesAreClean_TupleWithNonEquatableStructFlagsElement()
+    {
+        const string code = """
+            using System;
+            using System.Collections.Concurrent;
+            using System.Collections.Generic;
+
+            public struct NonEquatableKey { public int X; }
+
+            public static class Demo
+            {
+                public static readonly ConcurrentDictionary<(Type Type, string Members), int> Named = new();
+                public static readonly Dictionary<(int, int), string> Unnamed = new();
+                public static readonly HashSet<((Type Type, string Name) Outer, int Kind)> Nested = new();
+                public static readonly Dictionary<(int Id, NonEquatableKey Key), string> BadTuple = [|new()|];
+            }
+            """;
+
+        CompileResult result = CompileAssert.VerifySpans(code, FerrousDiagnostics.NonEquatableStructHashKey);
+        Diagnostic diag = Assert.Single(result.Diagnostics, static d => d.Id == FerrousDiagnostics.NonEquatableStructHashKey);
+        Assert.Contains("NonEquatableKey", diag.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void FE0415_SafeAndIntentionalNumericCastsAreClean_UnsafeCastsStillReport()
+    {
+        const string code = """
+            using System;
+            using System.Numerics;
+
+            public static class Demo
+            {
+                public static long UncheckedExpr(ulong hash) => unchecked((long)hash);
+                public static long UncheckedStmt(ulong hash) { unchecked { return (long)hash; } }
+                public static string Bounds(string[] names, int index)
+                    => (uint)index < (uint)names.Length ? names[index] : "x";
+                public static int Pop(int mask) => BitOperations.PopCount((uint)mask);
+                public static long MinCap(ulong primary, ulong replay)
+                    => primary > replay ? (long)Math.Min(primary - replay, long.MaxValue) : 0;
+                public static int ModBounded(long version) => (int)(((version % 4) + 4) % 4) + 1;
+                public static int ByteMasked(long v) => (int)(v & 0xFF);
+                public static byte Clamped(int v) => (byte)Math.Clamp(v, 0, 200);
+                public static uint NonNegative(int v) => (uint)Math.Max(v, 0);
+
+                // Still genuinely lossy / sign-changing:
+                public static int UnsafeTruncate(long v) => [|(int)v|];
+                public static uint UnsafeSign(int v) => [|(uint)v|];
+                public static long UnsafeDiff(ulong a, ulong b) => [|(long)(a - b)|];
+            }
+            """;
+
+        CompileAssert.VerifySpans(code, FerrousDiagnostics.LossyNumericCast);
+    }
+
+    [Fact]
+    public void FE0446_SilentWithoutAotProperties_FiresWhenPublishAotOrFerrousPedanticEnabled()
+    {
+        const string cleanWithoutAot = """
+            using System.Text.Json;
+            public static class Demo
+            {
+                public static JsonElement Prim(string s) => JsonSerializer.SerializeToElement(s);
+                public static JsonElement Prim2(int i) => JsonSerializer.SerializeToElement(i);
+            }
+            """;
+
+        CompileAssert.VerifySpans(cleanWithoutAot, FerrousDiagnostics.ReflectionJsonSerialization);
+
+        const string flaggedWithAot = """
+            using System.Text.Json;
+            public static class Demo
+            {
+                public static JsonElement Prim(string s) => [|JsonSerializer.SerializeToElement(s)|];
+            }
+            """;
+
+        var publishAot = new CompileAssertOptions
+        {
+            GlobalAnalyzerConfigOptions = ImmutableDictionary<string, string>.Empty
+                .Add("build_property.PublishAot", "true"),
+        };
+        CompileAssert.VerifySpans(flaggedWithAot, FerrousDiagnostics.ReflectionJsonSerialization, publishAot);
+
+        var pedantic = new CompileAssertOptions
+        {
+            GlobalAnalyzerConfigOptions = ImmutableDictionary<string, string>.Empty
+                .Add("build_property.FerrousPedantic", "true"),
+        };
+        CompileAssert.VerifySpans(flaggedWithAot, FerrousDiagnostics.ReflectionJsonSerialization, pedantic);
+    }
+
+    [Fact]
+    public void FE0428_SkipsPrivateAndFileRecordsAndByteArraysByDefault_OptInFlagsByteArrays()
+    {
+        const string code = """
+            using System.Collections.Generic;
+
+            public sealed record PublicDto(List<string> [|Items|], byte[] Data, char[] Chars);
+
+            public static class Host
+            {
+                private sealed record PrivateModel(List<string> Items, Dictionary<string, int> Map);
+
+                private sealed class PrivateContainer
+                {
+                    public sealed record NestedInPrivate(List<int> Values);
+                }
+            }
+
+            file sealed record FileModel(List<string> Items);
+            """;
+
+        CompileAssert.VerifySpans(code, FerrousDiagnostics.MutableCollectionProperty);
+
+        const string byteArrayCode = """
+            public sealed record BlobDto(byte[] [|Data|]);
+            """;
+
+        var includeBytes = new CompileAssertOptions
+        {
+            GlobalAnalyzerConfigOptions = ImmutableDictionary<string, string>.Empty
+                .Add("dotnet_diagnostic.FE0428.include_byte_arrays", "true"),
+        };
+        CompileAssert.VerifySpans(byteArrayCode, FerrousDiagnostics.MutableCollectionProperty, includeBytes);
+    }
+
+    [Fact]
+    public void FE0406_ExemptsExpressionTrees_AndSuggestsMaybeNullWhenForTryOutSentinels()
+    {
+        const string code = """
+            using System;
+            using System.Collections.Generic;
+            using System.Linq.Expressions;
+
+            public sealed class Doc { public Inner? Origin { get; set; } }
+            public sealed class Inner { public string[] Codes { get; set; } = []; }
+
+            public static class Demo
+            {
+                public static void Select<T, TV>(Expression<Func<T, TV>> selector) { }
+                public static void UseExpr() => Select<Doc, string[]>(d => d.Origin!.Codes);
+
+                public static bool TryStep(Dictionary<string, object> levels, string? key, out object next)
+                {
+                    if (key is null) { next = [|null!|]; return false; }
+                    return levels.TryGetValue(key, out [|next!|]);
+                }
+
+                public static string NormalBang(string? s) => [|s!|];
+            }
+            """;
+
+        CompileResult result = CompileAssert.VerifySpans(code, FerrousDiagnostics.NullForgivingOperator);
+        Diagnostic[] fe0406 = result.Diagnostics
+            .Where(static d => d.Id == FerrousDiagnostics.NullForgivingOperator)
+            .OrderBy(static d => d.Location.SourceSpan.Start)
+            .ToArray();
+
+        Assert.Equal(3, fe0406.Length);
+        Assert.Contains("MaybeNullWhen(false)", fe0406[0].GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+        Assert.Contains("MaybeNullWhen(false)", fe0406[1].GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+        Assert.Contains("Option<T>", fe0406[2].GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void FE0411_ExemptsFilteredCancellationAndFallthroughThrow_AndSupportsAllowCommented()
+    {
+        const string code = """
+            using System;
+            using System.Threading;
+            using System.Threading.Tasks;
+
+            public static class Demo
+            {
+                public static async Task Cancel(Func<Task> work, CancellationToken ct)
+                {
+                    try { await work(); }
+                    catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                    {
+                        // normal shutdown
+                    }
+                }
+
+                public static int FallThrough(string text)
+                {
+                    try { return int.Parse(text, System.Globalization.CultureInfo.InvariantCulture); }
+                    catch (FormatException)
+                    {
+                        // fall through to shared error
+                    }
+                    throw new ArgumentException("bad " + text);
+                }
+
+                public static int NestedIfFallThrough(string text, bool isIso)
+                {
+                    if (isIso)
+                    {
+                        try { return int.Parse(text, System.Globalization.CultureInfo.InvariantCulture); }
+                        catch (FormatException)
+                        {
+                            // fall through out of if to shared error
+                        }
+                    }
+
+                    throw new ArgumentException("bad " + text);
+                }
+
+                public static void RealSwallow(Action work)
+                {
+                    try { work(); }
+                    [|catch (InvalidOperationException)
+                    {
+                        // swallowed
+                    }|]
+                }
+            }
+            """;
+
+        CompileAssert.VerifySpans(code, FerrousDiagnostics.EmptyCatchBlock);
+
+        const string commentedClean = """
+            using System;
+            public static class Demo
+            {
+                public static void Commented(Action work)
+                {
+                    try { work(); }
+                    catch (InvalidOperationException)
+                    {
+                        // intentionally ignored
+                    }
+                }
+            }
+            """;
+
+        var allowCommented = new CompileAssertOptions
+        {
+            GlobalAnalyzerConfigOptions = ImmutableDictionary<string, string>.Empty
+                .Add("dotnet_diagnostic.FE0411.allow_commented", "true"),
+        };
+        CompileAssert.VerifySpans(commentedClean, FerrousDiagnostics.EmptyCatchBlock, allowCommented);
+    }
+
+    [Fact]
+    public void FE0419_SkipsInCompilationNoopDisposeTypes_StillFlagsRealResourceOwners()
+    {
+        const string code = """
+            using System;
+            using System.Threading;
+
+            public sealed class NoopProvider : IDisposable
+            {
+                public void Dispose() { /* nothing to release */ }
+            }
+
+            public sealed class RealOwner : IDisposable
+            {
+                private readonly CancellationTokenSource _cts = new();
+                public void Dispose() => _cts.Dispose();
+            }
+
+            public static class Demo
+            {
+                public static int UseNoop()
+                {
+                    var p = new NoopProvider();
+                    return p.GetHashCode();
+                }
+
+                public static int LeakReal()
+                {
+                    var [|r = new RealOwner()|];
+                    return r.GetHashCode();
+                }
+            }
+            """;
+
+        CompileAssert.VerifySpans(code, FerrousDiagnostics.ResourceLeak);
+    }
+
+    [Fact]
+    public void FE0400_SubtractsDominatingEarlyExitEnumGuards()
+    {
+        const string partialCode = """
+            public enum Reason { Resolved, NotDeclared, Malformed, BadKey, Mismatch }
+
+            public static class Demo
+            {
+                public static string? Check(Reason r)
+                {
+                    if (r == Reason.NotDeclared || r == Reason.Malformed)
+                    {
+                        return null;
+                    }
+
+                    [|switch (r)
+                    {
+                        case Reason.BadKey: return "bad";
+                        case Reason.Mismatch: return "mismatch";
+                    }|]
+
+                    return "ok";
+                }
+
+                public static string? CompleteAfterGuard(Reason r)
+                {
+                    if (r is Reason.NotDeclared or Reason.Malformed)
+                    {
+                        return null;
+                    }
+
+                    switch (r)
+                    {
+                        case Reason.BadKey: return "bad";
+                        case Reason.Mismatch: return "mismatch";
+                        case Reason.Resolved: return "ok";
+                    }
+
+                    return null;
+                }
+            }
+            """;
+
+        CompileResult result = CompileAssert.VerifySpans(partialCode, FerrousDiagnostics.NonExhaustiveSwitch);
+        Diagnostic diag = Assert.Single(result.Diagnostics, static d => d.Id == FerrousDiagnostics.NonExhaustiveSwitch);
+        string msg = diag.GetMessage(CultureInfo.InvariantCulture);
+        Assert.Contains("'Resolved'", msg, StringComparison.Ordinal);
+        Assert.DoesNotContain("'NotDeclared'", msg, StringComparison.Ordinal);
+        Assert.DoesNotContain("'Malformed'", msg, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void FE0445_PollingDeadlineSuggestsTimestamp()
+    {
+        const string code = """
+            using System;
+            public static class Demo
+            {
+                public static bool CheckDeadline()
+                {
+                    DateTime deadline = [|DateTime.UtcNow|].AddSeconds(30);
+                    return [|DateTime.UtcNow|] < deadline;
+                }
+            }
+            """;
+
+        CompileResult result = CompileAssert.VerifySpans(code, FerrousDiagnostics.AmbientClockAccess);
+        foreach (Diagnostic diag in result.Diagnostics.Where(static d => d.Id == FerrousDiagnostics.AmbientClockAccess))
+        {
+            Assert.Contains("GetTimestamp()", diag.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void AuditRegressions_FE0437NullableKey_FE0415FloatClamp_FE0400ReassignmentAndAliasing_FE0406QuerySyntax()
+    {
+        // #7: Nullable<T> hash keys should not false-positive FE0437
+        const string nullableKey = """
+            using System.Collections.Generic;
+            public static class Demo
+            {
+                public static readonly Dictionary<int?, string> A = new();
+                public static readonly Dictionary<(int?, string), int> B = new();
+            }
+            """;
+        CompileAssert.VerifySpans(nullableKey, FerrousDiagnostics.NonEquatableStructHashKey);
+
+        // #3 & #13: (byte)Math.Clamp(doubleVal, 0, 255) and local function inside unchecked must still report FE0415
+        const string floatClampAndLocalFn = """
+            using System;
+            public static class Demo
+            {
+                public static byte BadFloatClamp(double d) => [|(byte)Math.Clamp(d, 0, 255)|];
+                public static byte BadLocalFn(int x)
+                {
+                    unchecked
+                    {
+                        byte Local(int v) => [|(byte)v|];
+                        return Local(x);
+                    }
+                }
+            }
+            """;
+        CompileAssert.VerifySpans(floatClampAndLocalFn, FerrousDiagnostics.LossyNumericCast);
+
+        // #4: Reassignment after guard and non-keyable receiver aliasing must still report FE0400
+        const string guardReassignAndAlias = """
+            public enum Color { Red, Green, Blue }
+            public sealed class Box { public Color Status { get; set; } }
+            public static class Demo
+            {
+                public static Color Next() => Color.Red;
+                public static Box GetBox(int id) => new();
+
+                public static int Reassigned(Color c)
+                {
+                    if (c == Color.Red) return 0;
+                    c = Next();
+                    return [|c switch { Color.Green => 1, Color.Blue => 2 }|];
+                }
+
+                public static int Aliased()
+                {
+                    if (GetBox(1).Status == Color.Red) return 0;
+                    [|switch (GetBox(2).Status)
+                    {
+                        case Color.Green: return 1;
+                        case Color.Blue: return 2;
+                    }|]
+                    return 3;
+                }
+            }
+            """;
+        CompileAssert.VerifySpans(guardReassignAndAlias, FerrousDiagnostics.NonExhaustiveSwitch);
+
+        // #12: LINQ query syntax over IQueryable<T> should not report FE0406
+        const string queryableBang = """
+            using System.Linq;
+            public sealed class User { public string? Name { get; set; } }
+            public static class Demo
+            {
+                public static IQueryable<User> Filter(IQueryable<User> users) =>
+                    from u in users
+                    where u.Name!.StartsWith("A")
+                    select u;
+            }
+            """;
+        var queryableOpts = new CompileAssertOptions
+        {
+            AdditionalReferences = [MetadataReference.CreateFromFile(typeof(Queryable).Assembly.Location)],
+        };
+        CompileAssert.VerifySpans(queryableBang, FerrousDiagnostics.NullForgivingOperator, queryableOpts);
+    }
+}
