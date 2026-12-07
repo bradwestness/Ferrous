@@ -7,10 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [3.7.2] - 2026-12-05
+## [3.7.2] - 2026-12-07
 
 ### Fixed
 - **`Ferrous.Concurrency.Analyzers` (`FE0501`):** Recognized `Volatile.Read(ref ...)` (`RefKind.In` / `RefKind.RefReadOnlyParameter`) as a synchronized access on non-public static primitives, and fixed `string.Join`/`string.Concat` matching (`SpecialType.System_String`) for read-only non-public `static readonly` arrays.
+- **`Ferrous.Testing` (`AllocAssert`):** Primed `ManualResetValueTaskSourceCoreShared.s_sentinel` inside `ValueTaskAllocRunner`'s static constructor so `AllocAssert.ZeroAsync(..., warmupIterations: 0)` with a suspending `ManualResetValueTaskSourceCore<T>` no longer charges the one-time 56-byte BCL sentinel delegate allocation on first use.
 
 ## [3.7.1] - 2026-12-05
 

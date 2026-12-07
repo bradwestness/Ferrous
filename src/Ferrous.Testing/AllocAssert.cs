@@ -493,11 +493,11 @@ public static class AllocAssert
     {
         static ValueTaskAllocRunner()
         {
-            // Prime BCL ValueTask / ValueTaskAwaiter static fields (e.g., s_canceledTask and
-            // s_invokeActionDelegate) once before any measurement.
+            // Prime BCL ValueTask / ValueTaskAwaiter and ManualResetValueTaskSourceCoreShared static fields
+            // (e.g., s_canceledTask, s_invokeActionDelegate, and s_sentinel) once before any measurement.
             var primer = new PrimingValueTaskSource();
             ConfiguredValueTaskAwaitable.ConfiguredValueTaskAwaiter awaiter =
-                new ValueTask(primer, 0).ConfigureAwait(false).GetAwaiter();
+                new ValueTask(primer, primer.Version).ConfigureAwait(false).GetAwaiter();
             _ = awaiter.IsCompleted;
             awaiter.UnsafeOnCompleted(static () => { });
             awaiter.GetResult();
@@ -627,15 +627,18 @@ public static class AllocAssert
 
     private sealed class PrimingValueTaskSource : IValueTaskSource
     {
-        public void GetResult(short token)
-        {
-        }
+        private ManualResetValueTaskSourceCore<bool> _core;
 
-        public ValueTaskSourceStatus GetStatus(short token) => ValueTaskSourceStatus.Pending;
+        public short Version => _core.Version;
+
+        public void GetResult(short token) => _ = _core.GetResult(token);
+
+        public ValueTaskSourceStatus GetStatus(short token) => _core.GetStatus(token);
 
         public void OnCompleted(Action<object?> continuation, object? state, short token, ValueTaskSourceOnCompletedFlags flags)
         {
-            continuation(state);
+            _core.OnCompleted(continuation, state, token, flags);
+            _core.SetResult(true);
         }
     }
 
