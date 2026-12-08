@@ -28,6 +28,10 @@ jobs:
           cache: true
           cache-dependency-path: Directory.Packages.props
 
+      - name: File-Size Gate
+        shell: bash
+        run: ./scripts/check-file-sizes.sh
+
       - name: Restore
         run: dotnet restore
 

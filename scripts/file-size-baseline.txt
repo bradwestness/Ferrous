@@ -1,0 +1,20 @@
+# Legacy production files exceeding the 500-line ceiling.
+# Recorded caps prevent growth and should be ratcheted down as modules are decomposed.
+802 src/Ferrous.Ownership/OwnershipAnalyzer.cs
+780 src/Ferrous.Guard/NativeSlabCache.cs
+659 src/Ferrous.Testing/AllocAssert.cs
+627 src/Ferrous.Concurrency.Analyzers/LockAcrossAwaitAnalyzer.cs
+621 src/Ferrous.Concurrency/WatchChannel.cs
+614 src/Ferrous.Ownership/CollectionMutationAnalyzer.cs
+613 src/Ferrous.Unions/StructUnionEmitter.cs
+609 src/Ferrous.Guard/NativeSlabPool.cs
+606 src/Ferrous.Pedantic/ArrayPoolSafetyAnalyzer.cs
+566 src/Ferrous.Concurrency.Analyzers/ValueTaskSafetyAnalyzer.cs
+564 src/Ferrous.Concurrency/AsyncRwLock.cs
+562 src/Ferrous.Pedantic/Checkers/NoAllocOperationDetector.cs
+550 src/Ferrous.Guard/NativeArena.cs
+526 src/Ferrous.Pedantic/PedanticAnalyzer.cs
+521 src/Ferrous.Pedantic/UnmanagedMemorySafetyAnalyzer.cs
+516 src/Ferrous.Pedantic/UncheckedEnumCastAnalyzer.cs
+515 src/Ferrous.States/TypestateAnalyzer.cs
+503 src/Ferrous.Testing/Gen.cs

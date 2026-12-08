@@ -40,8 +40,8 @@ The overall goal of **Ferrous** is to bring **full Rust-like compile-time safety
 2. **Strict build settings:** `TreatWarningsAsErrors=true`, `AnalysisLevel=latest-recommended`, `EnforceCodeStyleInBuild=true`, `GenerateDocumentationFile=true`, NativeAOT/trimming analyzers (`IsAotCompatible`, `IsTrimmable` on non-`netstandard2.0` TFMs), and Central Package Management (`Directory.Packages.props`).
 3. **Formatting & Modularity:**
    - Enforced in CI via `dotnet format --verify-no-changes --no-restore` and `.editorconfig` (`IDE0055`, `IDE2000`–`IDE2006`).
-   - Roslyn maintainability rules (`CA1502` cyclomatic complexity, `CA1505` maintainability index, `CA1506` class coupling) are enabled on `src/**/*.cs` and treated as errors.
-   - Keep classes cohesive and single-responsibility (target ≤ 400 lines per file/class). Never use `partial` classes purely to split a god class across files—instead decompose into focused collaborating classes (e.g., dedicated `*Command`, `*Emitter`, or `*Checker` types).
+   - Roslyn maintainability rules (`CA1502` cyclomatic complexity, `CA1505` maintainability index, `CA1506` class coupling) are enabled on `src/**/*.cs` via `src/CodeMetricsConfig.txt` and treated as errors.
+   - Keep classes cohesive and single-responsibility (`./scripts/check-file-sizes.sh` enforces a 500-line ceiling for new `src/**/*.cs` files and ratchets legacy files in `scripts/file-size-baseline.txt`). Never use `partial` classes purely to split a god class across files—instead decompose into focused collaborating classes (e.g., dedicated `*Command`, `*Emitter`, or `*Checker` types).
 4. **Coverage floor:** CI enforces >= 90.0% line coverage per package.
 5. **Dogfooding policy:**
    - Production libraries (`Ferrous.Guard`, `Ferrous.Results`) and `Ferrous.Tool` dogfood `Ferrous.Annotations`, `Ferrous.Ownership`, `Ferrous.States`, and `Ferrous.Pedantic` as compile-time analyzers (`OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all"`).
@@ -62,8 +62,8 @@ The overall goal of **Ferrous** is to bring **full Rust-like compile-time safety
 
 Before committing or releasing any new primitive, concurrency/lock-free structure, off-heap/unsafe native allocator or slab type, `Memory<T>`/`IMemoryOwner<T>` interop, or non-trivial Roslyn analyzer/generator change:
 
-1. **Run an Independent Adversarial Review Team:**
-   - Launch focused, independent read-only reviewer subagents (`research`) split by attack surface so the implementing agent does not grade its own work:
+1. **Run Convergent Adversarial Review (`review-loop`):**
+   - Run the repository's `review-loop` skill (`.agents/skills/review-loop/SKILL.md` via `run_workflow` using `.agents/skills/review-loop/scripts/review_loop.py`) scoped to the newly added or modified files (typically 2–18 files, `min_severity="high"`, `max_rounds=4`), launching focused, independent read-only reviewer subagents (`research`) split by attack surface so the implementing agent does not grade its own work:
      - **Memory, Native & Lifetime Auditor:** UAF, double-free, native leaks, pointer/stride overflow, `AlignOf<T>()`/`LayoutKind.Auto` alignment, ABA on recycled slots/pins/`MemoryHandle`, `ArrayPool` self-aliasing/clearing, finalizers.
      - **Lock-Free, Seqlock & Memory-Ordering Auditor:** ARM64/x86_64 acquire/release fences, seqlock sequence wraparound, cache-line false sharing (64 B & 128 B), probe-table exhaustion/infinite loops, unreachable shards.
      - **Async, Cancellation & Re-entrancy Auditor:** `IValueTaskSource` state-machine wedging & double-await, throwing continuations, `CancellationTokenRegistration.Dispose()` AB-BA deadlocks (prefer `UnsafeRegister` + `Unregister()`), `lock` re-entrancy, task/CTS draining on cancel/exception.
@@ -91,12 +91,23 @@ After every notable feature, API change, milestone, or bug fix, run a bookkeepin
 4. **`README.md` & Package READMEs** — Keep the root `README.md` (adoption paths, examples, package table) and per-package `src/Ferrous.*/README.md` files accurate, using pure Markdown and absolute `https://github.com/bradwestness/Ferrous/...` URLs for NuGet.org compatibility.
 5. **`site/` (`https://ferrous.westness.cc`)** — Update `site/index.html` and `site/music-store/index.html` whenever headline capabilities, install flows, or CLI workflows change.
 
+## Branch & Pull Request Workflow
+
+All changes MUST land on `main` via short-lived, semantically named Pull Requests—never commit or push directly to `main`:
+
+1. **Always create a semantically named branch off up-to-date `main`:** Use conventional prefixes (`feat/<slug>`, `fix/<slug>`, `refactor/<slug>`, `perf/<slug>`, `chore/<slug>`, or `docs/<slug>`).
+2. **Run `review-loop` (for non-trivial changes) and all local verification gates on the branch** before opening or updating the PR.
+3. **Open a Pull Request against `main`** (`gh pr create`) with a concise summary and verification notes.
+4. **Wait for required CI checks** (`build-and-unit-tests`) to pass, then **squash-merge** into `main` (`gh pr merge --squash`). GitHub automatically deletes the merged remote branch. Immediately switch back to `main`, run `git pull --ff-only && git fetch --prune`, and delete the merged local branch (`git branch -D <branch>`).
+
 ## Standard Verification Commands
 
 ```bash
-dotnet format --verify-no-changes
-dotnet build -c Release
-dotnet test -c Release
+./scripts/check-file-sizes.sh
+dotnet restore
+dotnet format --verify-no-changes --no-restore
+dotnet build -c Release --no-restore
+dotnet test -c Release --no-build
 dotnet pack -c Release -o ./artifacts
 ```
 
