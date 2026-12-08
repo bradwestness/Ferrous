@@ -1,0 +1,5 @@
+# Code metrics thresholds for src/ libraries (enforced via Roslyn CA1502 / CA1505 / CA1506).
+# Tightened from Roslyn defaults (25 / 20 / 95); ratchet down as analyzers are further decomposed.
+CA1502: 25
+CA1505: 20
+CA1506: 80
