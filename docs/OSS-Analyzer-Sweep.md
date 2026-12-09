@@ -89,7 +89,7 @@ All 16 repositories below were swept with **0 `AD0001` crashes** in any Ferrous 
 | --- | --- | --- | ---: | ---: | --- |
 | **Polly** (`App-vNext/Polly`) | `Polly.Core` | `net10.0` | 50 | 0 | Hardened `FE0436` (early-return base case) & `FE0507` (`.Preserve()`) |
 | **Markdig** (`xoofx/markdig`) | `Markdig` | `net10.0` | 288 | 0 | Confirmed `FE0436` early-return base case pattern |
-| **Microsoft Garnet** (`microsoft/garnet`) | `Garnet.server` | `net10.0` | 2,041 | 0 | **Real bug found (`FE0502`) & approved upstream**: PR [#2456](https://github.com/microsoft/garnet/pull/2456) (**Approved**); hardened `FE0439` range slicing |
+| **Microsoft Garnet** (`microsoft/garnet`) | `Garnet.server` | `net10.0` | 2,041 | 0 | **Real bug found (`FE0502`) & merged upstream**: PR [#2456](https://github.com/microsoft/garnet/pull/2456) (**merged**); hardened `FE0439` range slicing |
 | **Npgsql** (`npgsql/npgsql`) | `Npgsql` | `net10.0` | 769 | 0 | **Real bugs found (`FE0443`)**: PR [#6784](https://github.com/npgsql/npgsql/pull/6784) (8 dropped `ConnectorId` log args) |
 | **Microsoft Orleans** (`dotnet/orleans`) | `Orleans.Runtime` | `net11.0` | 399 | 0 | Hardened `FE0436` (`nameof(Property)` / `INameOfOperation`) & `FE0204` (`Dictionary.Remove`) |
 | **Quartz.NET** (`quartznet/quartznet`) | `Quartz` | `net11.0` | 725 | 0 | Hardened `FE0507` (`if (!vt.IsCompletedSuccessfully) return;`) |
@@ -114,8 +114,8 @@ Re-swept `Polly.Core`, `Markdig`, `Npgsql`, `Garnet.server`, `FusionCache`, `Lit
 
 ## Upstream Bugs Found & Contributed
 
-1. **Microsoft Garnet — SemaphoreSlim Leak & Deadlock (`FE0502`) — Approved**
-   * **Issue / PR:** [microsoft/garnet#2455](https://github.com/microsoft/garnet/issues/2455) · [microsoft/garnet#2456](https://github.com/microsoft/garnet/pull/2456) (**Approved** upstream)
+1. **Microsoft Garnet — SemaphoreSlim Leak & Deadlock (`FE0502`) — Merged**
+   * **Issue / PR:** [microsoft/garnet#2455](https://github.com/microsoft/garnet/issues/2455) · [microsoft/garnet#2456](https://github.com/microsoft/garnet/pull/2456) (**Merged** upstream)
    * **Finding:** In `VectorManager.RunCleanupTaskAsync()`, `cleanupGate.WaitAsync()` was acquired before `if (!cleanupTaskChannel.TryRead(out _)) continue;`, which sat outside `try { ... } finally { _ = cleanupGate.Release(); }`. Taking the `continue` path permanently leaked `cleanupGate` and deadlocked subsequent `PauseCleanupAsync()` calls.
    * **Verification:** Added a deterministic NUnit regression test (`CleanupTask_ReleasesCleanupGateWhenTryReadReturnsFalse`) verified to deadlock without the fix and pass in ~300 ms with the fix.
 
