@@ -26,10 +26,9 @@ To validate stability (`0 AD0001` crashes) and precision across real-world .NET 
 
 ---
 
-## 18-Repository Corpus Results
+## 20-Repository Corpus Results
 
-All 18 repositories below built cleanly with **0 `AD0001` analyzer crashes** across `netstandard2.0`, `net8.0`, `net9.0`, `net10.0`, and `net11.0`:
-
+All 20 repositories below built cleanly with **0 `AD0001` analyzer crashes** across `netstandard2.0`, `net8.0`, `net9.0`, `net10.0`, and `net11.0`:
 | Repository | Project(s) Swept | TFM | Total `FE*` | `AD0001` |
 |---|---|---|---:|---:|
 | **Polly** (`App-vNext/Polly`) | `Polly.Core` | `net10.0` | 50 | 0 |
@@ -50,6 +49,8 @@ All 18 repositories below built cleanly with **0 `AD0001` analyzer crashes** acr
 | **FusionCache** (`ZiggyCreatures/FusionCache`) | All 15 `src/` projects | `netstandard2.0`–`net10.0` | 249 | 0 |
 | **Confluent Kafka SDK** (`confluentinc/confluent-kafka-dotnet`) | All 13 `src/` projects | `netstandard2.0`–`net10.0` | 971 | 0 |
 | **Azure Service Bus SDK** (`Azure/azure-sdk-for-net`) | `Azure.Messaging.ServiceBus` (`7.22.0-beta.1`) | `netstandard2.0`–`net10.0` | 278 | 0 |
+| **StackExchange.Redis** (`StackExchange/StackExchange.Redis`) | `StackExchange.Redis` + `RESPite` | `net10.0` | 837 | 0 |
+| **Microsoft.Azure.StackExchangeRedis** (`Azure/Microsoft.Azure.StackExchangeRedis`) | `Microsoft.Azure.StackExchangeRedis` | `net10.0` | 61 | 0 |
 
 **Targeted annotation probes (`FE0205`, `FE0413`/`FE0422`):** Re-swept 8 repos (~6,900 diagnostics, `0 AD0001`) with `[MustUse]` on 9 `Npgsql`/`Garnet` disposable guard structs (`0` FPs) and `[NoAlloc]` on 12 `Npgsql` open-generic `PoolingAsyncValueTaskMethodBuilder<>` methods and 20 `Markdig` `StringSlice` methods (`0` FPs after exempting cold `throw`, `[Conditional]`, `[DoesNotReturn]`, and self-recursive `FE0422` chains).
 
@@ -57,7 +58,7 @@ All 18 repositories below built cleanly with **0 `AD0001` analyzer crashes** acr
 
 ## Analyzer Improvements & Hardening Driven by Sweeps
 
-Every false positive and detection gap discovered across the 18-repo corpus was fixed and locked down with exact-span regression tests:
+Every false positive and detection gap discovered across the 20-repo corpus was fixed and locked down with exact-span regression tests:
 
 | Rule | Pattern / Capability | Source Repo(s) | Shipped In |
 |---|---|---|---|
@@ -78,3 +79,4 @@ Every false positive and detection gap discovered across the 18-repo corpus was 
 | `FE0419` | Interprocedural field/property/field-backed-collection ownership transfer (`Add`/`TryAdd`/`AddOrUpdate`/`GetOrAdd`/`Enqueue`/`Push`/indexer) | Azure Service Bus SDK | `v3.8.1` |
 | `FE0419` | `ControlFlowBranch.FinallyRegions` disposal subtraction along CFG exit edges + ownership transfer via local aliases of external property/field-backed collections | Npgsql | `v3.8.2` |
 | `FE0505` | Freshly allocated local receiver filtering (skips cross-instance edges from `this` locks into `new T()` instance locks while preserving same-instance and static cycles) | Npgsql | `v3.8.2` |
+| `FE0442` | `GCHandle` ownership transfer into `new System.Buffers.MemoryHandle(...)` (preserving use-after-free detection on freed handles) | StackExchange.Redis (`RESPite`) | `v3.8.3` |

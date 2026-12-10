@@ -14,7 +14,6 @@
 562 src/Ferrous.Pedantic/Checkers/NoAllocOperationDetector.cs
 550 src/Ferrous.Guard/NativeArena.cs
 526 src/Ferrous.Pedantic/PedanticAnalyzer.cs
-521 src/Ferrous.Pedantic/UnmanagedMemorySafetyAnalyzer.cs
 516 src/Ferrous.Pedantic/UncheckedEnumCastAnalyzer.cs
 515 src/Ferrous.States/TypestateAnalyzer.cs
 503 src/Ferrous.Testing/Gen.cs

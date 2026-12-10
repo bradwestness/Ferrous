@@ -839,4 +839,41 @@ public sealed class FalsePositiveHardeningTests
             """;
         CompileAssert.VerifySpans(source, FerrousDiagnostics.ResourceLeak);
     }
+
+    [Fact]
+    public void RedisSweep_FE0442_MemoryHandleOwnershipTransfer()
+    {
+        const string source = """
+            using System;
+            using System.Buffers;
+            using System.Runtime.InteropServices;
+
+            public sealed class PinnedBuffer : IPinnable
+            {
+                private readonly byte[] _buffer = new byte[16];
+
+                public unsafe MemoryHandle Pin(int elementIndex)
+                {
+                    var handle = GCHandle.Alloc(_buffer, GCHandleType.Pinned);
+                    return new MemoryHandle(IntPtr.Zero.ToPointer(), handle, this);
+                }
+
+                public unsafe MemoryHandle BadFreedHandlePassedToMemoryHandle()
+                {
+                    var handle = GCHandle.Alloc(_buffer, GCHandleType.Pinned);
+                    handle.Free();
+                    return new MemoryHandle(null, [|handle|], this);
+                }
+
+                public void BadUnwrappedPinnedHandleStillLeaks()
+                {
+                    GCHandle [|leaked = GCHandle.Alloc(_buffer, GCHandleType.Pinned)|];
+                    _ = leaked.AddrOfPinnedObject();
+                }
+
+                public void Unpin() { }
+            }
+            """;
+        CompileAssert.VerifySpans(source, FerrousDiagnostics.UnmanagedMemorySafety, new CompileAssertOptions { AllowUnsafe = true });
+    }
 }
