@@ -361,15 +361,15 @@ public sealed class UnmanagedMemorySafetyAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        if (inv.TargetMethod.ContainingType?.ToDisplayString() == "Ferrous.Guard.ScopeGuard"
-            && inv.TargetMethod.Name == "Defer"
+        string? containingType = inv.TargetMethod.ContainingType?.ToDisplayString();
+        if (((containingType == "Ferrous.Guard.ScopeGuard" && inv.TargetMethod.Name == "Defer")
+                || (containingType == "System.Runtime.InteropServices.GCHandle" && inv.TargetMethod.Name == "ToIntPtr"))
             && inv.Arguments.Length > 0
-            && Unwrap(inv.Arguments[0].Value) is ILocalReferenceOperation deferredLocal)
+            && Unwrap(inv.Arguments[0].Value) is ILocalReferenceOperation transferredLocal)
         {
-            state.Remove(deferredLocal.Local);
+            state.Remove(transferredLocal.Local);
             return;
         }
-
         foreach (IOperation child in inv.ChildOperations)
         {
             SimulateOperation(child, state, report, context, reported);
