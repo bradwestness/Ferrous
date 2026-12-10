@@ -76,3 +76,5 @@ Every false positive and detection gap discovered across the 18-repo corpus was 
 | `FE0442` | Pointer ownership transfer via `out`/`ref`; `GCHandle.ToIntPtr(gch)` native-callback transfer | Azure Cosmos DB SDK, Confluent Kafka SDK | `v3.8.0` |
 | `FE0419` | Branch-sensitive `ConcurrentDictionary.TryAdd`; `HttpClient` `HttpResponseMessage` retry-loop overwrite leaks + `?.Dispose()` / `if (x != null)` CFG null-branch tracking | Azure Cosmos DB SDK, Confluent Kafka SDK | `v3.8.0` |
 | `FE0419` | Interprocedural field/property/field-backed-collection ownership transfer (`Add`/`TryAdd`/`AddOrUpdate`/`GetOrAdd`/`Enqueue`/`Push`/indexer) | Azure Service Bus SDK | `v3.8.1` |
+| `FE0419` | `ControlFlowBranch.FinallyRegions` disposal subtraction along CFG exit edges + ownership transfer via local aliases of external property/field-backed collections | Npgsql | `v3.8.2` |
+| `FE0505` | Freshly allocated local receiver filtering (skips cross-instance edges from `this` locks into `new T()` instance locks while preserving same-instance and static cycles) | Npgsql | `v3.8.2` |
