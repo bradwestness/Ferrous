@@ -39,7 +39,7 @@ internal static class InterproceduralHelper
         return model.GetOperation(bodySyntax, ct);
     }
 
-    public static bool CalleeDisposesParameter(
+    public static bool CalleeDisposesOrStoresParameter(
         IMethodSymbol callee,
         int paramOrdinal,
         Compilation compilation,
@@ -60,15 +60,34 @@ internal static class InterproceduralHelper
         IParameterSymbol param = orig.Parameters[paramOrdinal];
         foreach (IOperation op in body.DescendantsAndSelf())
         {
-            if (op is IInvocationOperation inv
-                && inv.Instance is not null
-                && inv.TargetMethod.Name is "Dispose" or "DisposeAsync" or "Close"
-                && ReferencesParameter(inv.Instance, param))
+            if (op is IInvocationOperation inv)
+            {
+                if (inv.Instance is not null
+                    && inv.TargetMethod.Name is "Dispose" or "DisposeAsync" or "Close"
+                    && ReferencesParameter(inv.Instance, param))
+                {
+                    return true;
+                }
+
+                if (inv.Instance is IFieldReferenceOperation or IPropertyReferenceOperation
+                    && inv.TargetMethod.Name is "Add" or "TryAdd" or "AddOrUpdate" or "GetOrAdd" or "Enqueue" or "Push")
+                {
+                    foreach (IArgumentOperation arg in inv.Arguments)
+                    {
+                        if (ReferencesParameter(arg.Value, param))
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+            else if (op is ISimpleAssignmentOperation assign
+                && assign.Target is IFieldReferenceOperation or IPropertyReferenceOperation
+                && ReferencesParameter(assign.Value, param))
             {
                 return true;
             }
-
-            if (op is IUsingOperation usingOp
+            else if (op is IUsingOperation usingOp
                 && usingOp.Resources is not null
                 && ReferencesParameter(usingOp.Resources, param))
             {
