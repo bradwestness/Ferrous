@@ -653,4 +653,104 @@ public sealed class FalsePositiveHardeningTests
             """;
         CompileAssert.VerifySpans(tryAddCases, FerrousDiagnostics.ResourceLeak);
     }
+
+    [Fact]
+    public void ConfluentSdkSweep_FE0419_HttpResponseRetryOverwrite_And_FE0442_GcHandleToIntPtr()
+    {
+        // FE0419: HttpClient.SendAsync response leaked across retry-loop overwrite vs properly disposed with ?.Dispose() or null-guarded Dispose().
+        const string httpCases = """
+            using System.Net.Http;
+            using System.Threading.Tasks;
+
+            public sealed class RetryClient
+            {
+                public static async Task<HttpResponseMessage?> BadRetryLeakAsync(HttpClient client)
+                {
+                    HttpResponseMessage? response = null;
+                    for (int i = 0; i < 3; i++)
+                    {
+                        using var req = new HttpRequestMessage(HttpMethod.Get, "https://example.com");
+                        [|response|] = await client.SendAsync(req).ConfigureAwait(false);
+                        if (response.IsSuccessStatusCode)
+                        {
+                            return response;
+                        }
+                    }
+
+                    return response;
+                }
+
+                public static async Task<HttpResponseMessage?> GoodRetryConditionalDisposeAsync(HttpClient client)
+                {
+                    HttpResponseMessage? response = null;
+                    for (int i = 0; i < 3; i++)
+                    {
+                        response?.Dispose();
+                        using var req = new HttpRequestMessage(HttpMethod.Get, "https://example.com");
+                        response = await client.SendAsync(req).ConfigureAwait(false);
+                        if (response.IsSuccessStatusCode)
+                        {
+                            return response;
+                        }
+                    }
+
+                    return response;
+                }
+
+                public static async Task<HttpResponseMessage?> GoodRetryNullCheckDisposeAsync(HttpClient client)
+                {
+                    HttpResponseMessage? response = null;
+                    for (int i = 0; i < 3; i++)
+                    {
+                        if (response != null)
+                        {
+                            response.Dispose();
+                        }
+
+                        using var req = new HttpRequestMessage(HttpMethod.Get, "https://example.com");
+                        response = await client.SendAsync(req).ConfigureAwait(false);
+                        if (response.IsSuccessStatusCode)
+                        {
+                            return response;
+                        }
+                    }
+
+                    return response;
+                }
+            }
+            """;
+        CompileAssert.VerifySpans(httpCases, FerrousDiagnostics.ResourceLeak);
+
+        // FE0442: GCHandle.ToIntPtr transfers handle ownership to native callbacks (no false positive),
+        // while pinned GCHandle.Alloc + AddrOfPinnedObject without finally-Free still reports FE0442.
+        const string gcHandleCases = """
+            using System;
+            using System.Runtime.InteropServices;
+
+            public sealed class NativeInterop
+            {
+                private static void SubmitCallback(IntPtr opaque) { }
+
+                public static void GoodToIntPtrTransfer(object state)
+                {
+                    var gch = GCHandle.Alloc(state);
+                    SubmitCallback(GCHandle.ToIntPtr(gch));
+                }
+
+                public static IntPtr BadPinnedLeak(byte[] data, bool fail)
+                {
+                    GCHandle [|pinned = GCHandle.Alloc(data, GCHandleType.Pinned)|];
+                    IntPtr ptr = pinned.AddrOfPinnedObject();
+                    if (fail)
+                    {
+                        return IntPtr.Zero;
+                    }
+
+                    pinned.Free();
+                    return ptr;
+                }
+            }
+            """;
+        CompileAssert.VerifySpans(gcHandleCases, FerrousDiagnostics.UnmanagedMemorySafety);
+    }
 }

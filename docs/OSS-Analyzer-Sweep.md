@@ -103,6 +103,7 @@ All 16 repositories below were swept with **0 `AD0001` crashes** in any Ferrous 
 | **LiteDB** (`mbdavid/LiteDB`) | `LiteDB` | `netstandard2.0` | 469 | 0 | 0 new false positives on hardened rules |
 | **Azure Cosmos DB .NET SDK** (`Azure/azure-cosmos-dotnet-v3`) | `Microsoft.Azure.Cosmos` + `Direct` (`3.65.0`) | `netstandard2.0` | 1,484 | 0 | **3 real bugs found & PRs submitted** ([#6298](https://github.com/Azure/azure-cosmos-dotnet-v3/pull/6298) `FE0506`, [#6299](https://github.com/Azure/azure-cosmos-dotnet-v3/pull/6299) `FE0506`/`FE0419`, [#6301](https://github.com/Azure/azure-cosmos-dotnet-v3/pull/6301) `FE0507`); hardened `FE0502`, `FE0204`, `FE0434`, `FE0504`, `FE0202`, `FE0442`, `FE0419` + `--warn-only` |
 | **FusionCache** (`ZiggyCreatures/FusionCache`) | All 15 `src/` projects | `netstandard2.0`–`net10.0` | 249 | 0 | **3 real bugs found & PRs merged**: [#679](https://github.com/ZiggyCreatures/FusionCache/pull/679) (`FE0434`, **merged**), [#681](https://github.com/ZiggyCreatures/FusionCache/pull/681) (`FE0434`, **merged**), [#683](https://github.com/ZiggyCreatures/FusionCache/pull/683) (`FE0506`, **merged**); hardened `FE0408` (`await Task.WhenAny`) & `FE0439` (`MemoryMarshal.GetReference`) |
+| **Confluent Kafka .NET SDK** (`confluentinc/confluent-kafka-dotnet`) | All 13 `src/` projects | `netstandard2.0`–`net10.0` | 971 | 0 | **Real bugs found (`FE0442` pinned `GCHandle` leaks in `SafeKafkaHandle.cs`, `FE0419` `HttpResponseMessage` retry leak in `RestService.cs`)**; expanded `FE0419` to track `HttpClient` responses + overwrite-without-dispose + `?.Dispose()` CFG captures; hardened `FE0442` for `GCHandle.ToIntPtr` ownership transfer (26 → 3, 100% real) |
 
 ### Re-Sweep After `FE0205` & Expanded `[NoAlloc]` (`FE0413`/`FE0422`)
 Re-swept `Polly.Core`, `Markdig`, `Npgsql`, `Garnet.server`, `FusionCache`, `LiteDB`, `Faultline`, and `FerrousMusicStore` with **0 Ferrous `AD0001` crashes** across all ~6,900 diagnostics, plus targeted annotation probes (`[NoAlloc]` on 12 `Npgsql` `PoolingAsyncValueTaskMethodBuilder<>` methods and 20 `Markdig` `StringSlice` methods; `[MustUse]` on 9 `Npgsql`/`Garnet` disposable guard structs):
@@ -156,7 +157,9 @@ Every false positive discovered during the 16-repo sweep was fixed and locked do
 | `FE0434` | `SemaphoreSlim` without `AvailableWaitHandle` + `Dispose()` helper-method delegation | Azure Cosmos DB .NET SDK | `v3.4.0` |
 | `FE0408` | Awaited `Task.WhenAny(...)` / `Task.WhenAny(...).ConfigureAwait(...)` winning-task discard | FusionCache | `v3.4.3` |
 | `FE0439` | 0-arg `ArrayPool` `.AsSpan()` consumed exclusively by `MemoryMarshal.GetReference(...)` | FusionCache | `v3.4.3` |
-| `FE0504` | `using` + `return` inside an `async` lambda nested in a non-`async` outer method | Azure Cosmos DB .NET SDK | Unreleased |
-| `FE0202` | Reference-type receiver also passed as `out` parameter (`x.TryGetValue(k, out x)`) | Azure Cosmos DB .NET SDK | Unreleased |
-| `FE0442` | Unmanaged pointer ownership transfer via `out`/`ref` parameter (`bytes = nativeBytes`) | Azure Cosmos DB .NET SDK | Unreleased |
-| `FE0419` | Branch-sensitive `ConcurrentDictionary.TryAdd` loser-dispose (`if (!dict.TryAdd(k, x)) x.Dispose();`) | Azure Cosmos DB .NET SDK | Unreleased |
+| `FE0504` | `using` + `return` inside an `async` lambda nested in a non-`async` outer method | Azure Cosmos DB .NET SDK | `v3.8.0` |
+| `FE0202` | Reference-type receiver also passed as `out` parameter (`x.TryGetValue(k, out x)`) | Azure Cosmos DB .NET SDK | `v3.8.0` |
+| `FE0442` | Unmanaged pointer ownership transfer via `out`/`ref` parameter (`bytes = nativeBytes`) | Azure Cosmos DB .NET SDK | `v3.8.0` |
+| `FE0419` | Branch-sensitive `ConcurrentDictionary.TryAdd` loser-dispose (`if (!dict.TryAdd(k, x)) x.Dispose();`) | Azure Cosmos DB .NET SDK | `v3.8.0` |
+| `FE0419` | `HttpClient` `HttpResponseMessage` retry-loop overwrite leaks + `?.Dispose()` / `if (x != null)` CFG null-branch tracking | Confluent Kafka .NET SDK | `v3.8.0` |
+| `FE0442` | `GCHandle.ToIntPtr(gch)` ownership transfer to native callbacks | Confluent Kafka .NET SDK | `v3.8.0` |
