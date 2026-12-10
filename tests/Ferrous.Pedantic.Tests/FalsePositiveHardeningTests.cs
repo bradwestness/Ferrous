@@ -790,4 +790,53 @@ public sealed class FalsePositiveHardeningTests
             """;
         CompileAssert.VerifySpans(source, FerrousDiagnostics.ResourceLeak);
     }
+
+    [Fact]
+    public void NpgsqlSweep_FE0419_FinallyDisposeOnEarlyReturnAndAliasedCollectionAdd()
+    {
+        const string source = """
+            using System;
+            using System.Collections.Generic;
+            using System.IO;
+
+            public sealed class Holder
+            {
+                public List<MemoryStream> Columns { get; } = new();
+            }
+
+            public sealed class Repro
+            {
+                public static bool GoodEarlyReturnDisposedInFinally(bool fail)
+                {
+                    var ms = new MemoryStream();
+                    try
+                    {
+                        if (fail)
+                            return false;
+                        ms.WriteByte(1);
+                        return true;
+                    }
+                    finally
+                    {
+                        ms?.Dispose();
+                    }
+                }
+
+                public static void GoodAliasedExternalCollection(Holder holder)
+                {
+                    var cols = holder.Columns;
+                    var item = new MemoryStream();
+                    cols.Add(item);
+                }
+
+                public static void BadLocalCollectionStillLeaks()
+                {
+                    var localList = new List<MemoryStream>();
+                    var [|leaked = new MemoryStream()|];
+                    localList.Add(leaked);
+                }
+            }
+            """;
+        CompileAssert.VerifySpans(source, FerrousDiagnostics.ResourceLeak);
+    }
 }

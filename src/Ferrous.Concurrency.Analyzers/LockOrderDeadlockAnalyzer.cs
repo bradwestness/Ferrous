@@ -51,9 +51,11 @@ public sealed class LockOrderDeadlockAnalyzer : DiagnosticAnalyzer
             {
                 IMethodSymbol? owningMethod = blockContext.OwningSymbol is IMethodSymbol m ? m.OriginalDefinition : null;
                 string methodName = blockContext.OwningSymbol.Name;
+                var freshLocals = new HashSet<ILocalSymbol>(SymbolEqualityComparer.Default);
                 foreach (IOperation block in blockContext.OperationBlocks)
                 {
-                    CollectEdges(block, [], owningMethod, methodName, state);
+                    CollectFreshLocals(block, freshLocals);
+                    CollectEdges(block, [], freshLocals, owningMethod, methodName, state);
                 }
             });
 
@@ -65,9 +67,48 @@ public sealed class LockOrderDeadlockAnalyzer : DiagnosticAnalyzer
         });
     }
 
+    private static void CollectFreshLocals(IOperation operation, HashSet<ILocalSymbol> freshLocals)
+    {
+        var nonFresh = new HashSet<ILocalSymbol>(SymbolEqualityComparer.Default);
+        WalkFresh(operation, freshLocals, nonFresh);
+        freshLocals.ExceptWith(nonFresh);
+
+        static void WalkFresh(IOperation op, HashSet<ILocalSymbol> fresh, HashSet<ILocalSymbol> nonFresh)
+        {
+            if (op is IVariableDeclaratorOperation { Initializer.Value: { } initVal } decl)
+            {
+                if (Unwrap(initVal) is IObjectCreationOperation)
+                {
+                    fresh.Add(decl.Symbol);
+                }
+                else
+                {
+                    nonFresh.Add(decl.Symbol);
+                }
+            }
+            else if (op is ISimpleAssignmentOperation { Target: ILocalReferenceOperation targetLocal } assign)
+            {
+                if (Unwrap(assign.Value) is IObjectCreationOperation)
+                {
+                    fresh.Add(targetLocal.Local);
+                }
+                else
+                {
+                    nonFresh.Add(targetLocal.Local);
+                }
+            }
+
+            foreach (IOperation child in op.ChildOperations)
+            {
+                WalkFresh(child, fresh, nonFresh);
+            }
+        }
+    }
+
     private static void CollectEdges(
         IOperation operation,
         List<ISymbol> heldLocks,
+        HashSet<ILocalSymbol> freshLocals,
         IMethodSymbol? owningMethod,
         string methodName,
         GraphState state)
@@ -79,7 +120,7 @@ public sealed class LockOrderDeadlockAnalyzer : DiagnosticAnalyzer
                 {
                     RecordAcquisition(owningMethod, heldLocks, lockTarget, lockOp.LockedValue.Syntax.GetLocation(), methodName, state);
                     heldLocks.Add(lockTarget);
-                    CollectEdges(lockOp.Body, heldLocks, owningMethod, methodName, state);
+                    CollectEdges(lockOp.Body, heldLocks, freshLocals, owningMethod, methodName, state);
                     heldLocks.RemoveAt(heldLocks.Count - 1);
                     return;
                 }
@@ -91,7 +132,7 @@ public sealed class LockOrderDeadlockAnalyzer : DiagnosticAnalyzer
                 {
                     RecordAcquisition(owningMethod, heldLocks, usingLock, usingOp.Resources!.Syntax.GetLocation(), methodName, state);
                     heldLocks.Add(usingLock);
-                    CollectEdges(usingOp.Body, heldLocks, owningMethod, methodName, state);
+                    CollectEdges(usingOp.Body, heldLocks, freshLocals, owningMethod, methodName, state);
                     heldLocks.RemoveAt(heldLocks.Count - 1);
                     return;
                 }
@@ -111,7 +152,7 @@ public sealed class LockOrderDeadlockAnalyzer : DiagnosticAnalyzer
                         continue;
                     }
 
-                    CollectEdges(stmt, heldLocks, owningMethod, methodName, state);
+                    CollectEdges(stmt, heldLocks, freshLocals, owningMethod, methodName, state);
                 }
 
                 if (pushedCount > 0)
@@ -125,14 +166,18 @@ public sealed class LockOrderDeadlockAnalyzer : DiagnosticAnalyzer
                 IMethodSymbol callee = inv.TargetMethod.OriginalDefinition;
                 if (SymbolEqualityComparer.Default.Equals(callee.ContainingAssembly, state.CurrentAssembly))
                 {
-                    if (owningMethod is not null && !SymbolEqualityComparer.Default.Equals(owningMethod, callee))
+                    bool isFreshReceiver = inv.Instance is not null
+                        && Unwrap(inv.Instance) is ILocalReferenceOperation localRecv
+                        && freshLocals.Contains(localRecv.Local);
+
+                    if (owningMethod is not null && !SymbolEqualityComparer.Default.Equals(owningMethod, callee) && !isFreshReceiver)
                     {
                         state.CallGraph.Add((owningMethod, callee));
                     }
 
                     foreach (ISymbol outer in heldLocks)
                     {
-                        state.HeldCallSites.Add((outer, callee, inv.Syntax.GetLocation(), methodName));
+                        state.HeldCallSites.Add((outer, callee, inv.Syntax.GetLocation(), methodName, isFreshReceiver));
                     }
                 }
 
@@ -142,7 +187,7 @@ public sealed class LockOrderDeadlockAnalyzer : DiagnosticAnalyzer
                 // Nested closures execute independently; start a fresh lock stack.
                 foreach (IOperation child in operation.ChildOperations)
                 {
-                    CollectEdges(child, [], owningMethod: null, methodName, state);
+                    CollectEdges(child, [], freshLocals, owningMethod: null, methodName, state);
                 }
 
                 return;
@@ -150,7 +195,7 @@ public sealed class LockOrderDeadlockAnalyzer : DiagnosticAnalyzer
 
         foreach (IOperation child in operation.ChildOperations)
         {
-            CollectEdges(child, heldLocks, owningMethod, methodName, state);
+            CollectEdges(child, heldLocks, freshLocals, owningMethod, methodName, state);
         }
     }
 
@@ -218,7 +263,7 @@ public sealed class LockOrderDeadlockAnalyzer : DiagnosticAnalyzer
             }
         }
 
-        foreach ((ISymbol heldLock, IMethodSymbol callee, Location location, string callerName) in state.HeldCallSites)
+        foreach ((ISymbol heldLock, IMethodSymbol callee, Location location, string callerName, bool isFreshReceiver) in state.HeldCallSites)
         {
             if (!acquiredByMethod.TryGetValue(callee, out HashSet<ISymbol>? calleeLocks))
             {
@@ -227,6 +272,11 @@ public sealed class LockOrderDeadlockAnalyzer : DiagnosticAnalyzer
 
             foreach (ISymbol targetLock in calleeLocks)
             {
+                if (isFreshReceiver && !heldLock.IsStatic && !targetLock.IsStatic)
+                {
+                    continue;
+                }
+
                 if (!SymbolEqualityComparer.Default.Equals(heldLock, targetLock))
                 {
                     state.Edges.Add(new LockEdge(heldLock, targetLock, location, callerName));
@@ -409,6 +459,6 @@ public sealed class LockOrderDeadlockAnalyzer : DiagnosticAnalyzer
 
         public ConcurrentBag<(IMethodSymbol Caller, IMethodSymbol Callee)> CallGraph { get; } = [];
 
-        public ConcurrentBag<(ISymbol HeldLock, IMethodSymbol Callee, Location Location, string CallerName)> HeldCallSites { get; } = [];
+        public ConcurrentBag<(ISymbol HeldLock, IMethodSymbol Callee, Location Location, string CallerName, bool IsFreshReceiver)> HeldCallSites { get; } = [];
     }
 }

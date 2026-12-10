@@ -30,6 +30,7 @@
 - [[Testing & Docs|Testing-and-Docs]]
 - [[Simulation Testing (Faultline)|Simulation-Testing-with-Faultline]]
 - [[CLI Tool|CLI-Tool]]
+- [[Maintainer Hardening Guide|Maintainer-Hardening-Guide]]
 - [[OSS Analyzer Sweep|OSS-Analyzer-Sweep]]
 
 ### Project

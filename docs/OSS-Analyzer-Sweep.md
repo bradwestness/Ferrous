@@ -2,16 +2,9 @@
 
 Ferrous's concurrency, ownership, memory-safety, and pedantic analyzers (`FE02xx`, `FE04xx`, `FE05xx`) work on **plain, unannotated C#**—no Ferrous attributes or package references required.
 
-To validate stability (`0 AD0001` crashes) and precision across real-world .NET codebases, Ferrous runs out-of-tree, zero-touch sweeps against external open-source repositories without modifying their `.csproj` files.
+To validate stability (`0 AD0001` crashes) and precision across real-world .NET codebases, Ferrous runs out-of-tree, zero-touch sweeps (`dotnet fe check <Project.csproj> --warn-only --sarif out.sarif`) against external open-source repositories without modifying their `.csproj` files.
 
-## Running a Zero-Touch Sweep
-
-```bash
-dotnet tool install -g Ferrous.Tool
-dotnet fe check /tmp/ferrous-oss-sweep/repo/src/Project.csproj --warn-only --sarif /tmp/ferrous-oss-sweep/out.sarif
-```
-
-`dotnet fe check` injects all Ferrous Roslyn analyzers via `CustomAfterMicrosoftCommonTargets` without touching project files. `--warn-only` overrides `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>` and downgrades error-default Ferrous rules (`FE0201`–`FE0203`) so multi-project builds finish and emit a single merged SARIF 2.1.0 file. *(For `dotnet/aspnetcore` Kestrel on `release/11.0`, run `dotnet msbuild eng/tools/GenerateFiles/GenerateFiles.csproj /t:GenerateDirectoryBuildFiles` first.)*
+> **Want to harden your own repo with Ferrous?** See the step-by-step [[Maintainer Hardening Guide|Maintainer-Hardening-Guide]] (and [[CLI Tool|CLI-Tool]] for all `dotnet fe check` / `audit` flags). *(For `dotnet/aspnetcore` Kestrel on `release/11.0`, run `dotnet msbuild eng/tools/GenerateFiles/GenerateFiles.csproj /t:GenerateDirectoryBuildFiles` first.)*
 
 ---
 
