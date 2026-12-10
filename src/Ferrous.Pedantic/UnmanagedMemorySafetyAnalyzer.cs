@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Ferrous.Pedantic.Checkers;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.FlowAnalysis;
@@ -79,7 +80,7 @@ public sealed class UnmanagedMemorySafetyAnalyzer : DiagnosticAnalyzer
     {
         foreach (IOperation op in root.DescendantsAndSelf())
         {
-            if (op is IInvocationOperation inv && TryGetAllocKind(inv.TargetMethod, out _))
+            if (op is IInvocationOperation inv && UnmanagedMemoryOperations.TryGetAllocKind(inv.TargetMethod, out _))
             {
                 return true;
             }
@@ -280,7 +281,7 @@ public sealed class UnmanagedMemorySafetyAnalyzer : DiagnosticAnalyzer
         {
             SimulateOperation(block.BranchValue, state, report, context, reported);
             if (block.FallThroughSuccessor?.Semantics == ControlFlowBranchSemantics.Return
-                && Unwrap(block.BranchValue) is ILocalReferenceOperation retLocal)
+                && UnmanagedMemoryOperations.Unwrap(block.BranchValue) is ILocalReferenceOperation retLocal)
             {
                 state.Remove(retLocal.Local);
             }
@@ -304,6 +305,10 @@ public sealed class UnmanagedMemorySafetyAnalyzer : DiagnosticAnalyzer
                 SimulateInvocation(inv, state, report, context, reported);
                 return;
 
+            case IObjectCreationOperation creation:
+                SimulateObjectCreation(creation, state, report, context, reported);
+                return;
+
             case ILocalReferenceOperation localRef:
                 CheckUseAfterFree(localRef, state, report, context, reported);
                 return;
@@ -323,7 +328,7 @@ public sealed class UnmanagedMemorySafetyAnalyzer : DiagnosticAnalyzer
         HashSet<Location>? reported)
     {
         SimulateOperation(assign.Value, state, report, context, reported);
-        if (Unwrap(assign.Value) is ILocalReferenceOperation transferred
+        if (UnmanagedMemoryOperations.Unwrap(assign.Value) is ILocalReferenceOperation transferred
             && assign.Target is IFieldReferenceOperation or IPropertyReferenceOperation or IParameterReferenceOperation { Parameter.RefKind: RefKind.Out or RefKind.Ref })
         {
             state.Remove(transferred.Local);
@@ -332,8 +337,8 @@ public sealed class UnmanagedMemorySafetyAnalyzer : DiagnosticAnalyzer
 
         if (assign.Target is ILocalReferenceOperation targetLocal)
         {
-            if (Unwrap(assign.Value) is IInvocationOperation allocInv
-                && TryGetAllocKind(allocInv.TargetMethod, out string? allocKind))
+            if (UnmanagedMemoryOperations.Unwrap(assign.Value) is IInvocationOperation allocInv
+                && UnmanagedMemoryOperations.TryGetAllocKind(allocInv.TargetMethod, out string? allocKind))
             {
                 state[targetLocal.Local] = new AllocState(AllocStatus.Allocated, allocKind!, targetLocal.Syntax.GetLocation(), null);
             }
@@ -355,7 +360,7 @@ public sealed class UnmanagedMemorySafetyAnalyzer : DiagnosticAnalyzer
         OperationBlockAnalysisContext context,
         HashSet<Location>? reported)
     {
-        if (TryExtractFreedLocal(inv, out ILocalSymbol? freedLocal))
+        if (UnmanagedMemoryOperations.TryExtractFreedLocal(inv, out ILocalSymbol? freedLocal))
         {
             HandleFree(inv, freedLocal!, state, report, context, reported);
             return;
@@ -365,14 +370,44 @@ public sealed class UnmanagedMemorySafetyAnalyzer : DiagnosticAnalyzer
         if (((containingType == "Ferrous.Guard.ScopeGuard" && inv.TargetMethod.Name == "Defer")
                 || (containingType == "System.Runtime.InteropServices.GCHandle" && inv.TargetMethod.Name == "ToIntPtr"))
             && inv.Arguments.Length > 0
-            && Unwrap(inv.Arguments[0].Value) is ILocalReferenceOperation transferredLocal)
+            && UnmanagedMemoryOperations.Unwrap(inv.Arguments[0].Value) is ILocalReferenceOperation transferredLocal)
         {
+            CheckUseAfterFree(transferredLocal, state, report, context, reported);
             state.Remove(transferredLocal.Local);
             return;
         }
+
         foreach (IOperation child in inv.ChildOperations)
         {
             SimulateOperation(child, state, report, context, reported);
+        }
+    }
+
+    private static void SimulateObjectCreation(
+        IObjectCreationOperation creation,
+        Dictionary<ILocalSymbol, AllocState> state,
+        bool report,
+        OperationBlockAnalysisContext context,
+        HashSet<Location>? reported)
+    {
+        foreach (IOperation child in creation.ChildOperations)
+        {
+            SimulateOperation(child, state, report, context, reported);
+        }
+
+        if (!UnmanagedMemoryOperations.IsOwnershipTransferCreation(creation))
+        {
+            return;
+        }
+
+        foreach (IArgumentOperation arg in creation.Arguments)
+        {
+            if (UnmanagedMemoryOperations.Unwrap(arg.Value) is ILocalReferenceOperation transferred
+                && state.TryGetValue(transferred.Local, out AllocState allocState)
+                && allocState.Status == AllocStatus.Allocated)
+            {
+                state.Remove(transferred.Local);
+            }
         }
     }
 
@@ -428,78 +463,6 @@ public sealed class UnmanagedMemorySafetyAnalyzer : DiagnosticAnalyzer
                 "is used after being freed (use-after-free)",
                 $"finish all accesses to '{localRef.Local.Name}' before freeing it"));
         }
-    }
-
-    private static bool TryGetAllocKind(IMethodSymbol method, out string? kind)
-    {
-        string? type = method.ContainingType?.ToDisplayString();
-        if (type == "System.Runtime.InteropServices.NativeMemory"
-            && method.Name is "Alloc" or "AllocZeroed" or "AlignedAlloc")
-        {
-            kind = "pointer";
-            return true;
-        }
-
-        if (type == "System.Runtime.InteropServices.Marshal"
-            && method.Name is "AllocHGlobal" or "AllocCoTaskMem")
-        {
-            kind = "pointer";
-            return true;
-        }
-
-        if (type == "System.Runtime.InteropServices.GCHandle" && method.Name == "Alloc")
-        {
-            kind = "GCHandle";
-            return true;
-        }
-
-        kind = null;
-        return false;
-    }
-
-    private static bool TryExtractFreedLocal(IInvocationOperation inv, out ILocalSymbol? local)
-    {
-        string? type = inv.TargetMethod.ContainingType?.ToDisplayString();
-        if (type == "System.Runtime.InteropServices.NativeMemory"
-            && inv.TargetMethod.Name is "Free" or "AlignedFree"
-            && inv.Arguments.Length >= 1
-            && Unwrap(inv.Arguments[0].Value) is ILocalReferenceOperation nativeLocal)
-        {
-            local = nativeLocal.Local;
-            return true;
-        }
-
-        if (type == "System.Runtime.InteropServices.Marshal"
-            && inv.TargetMethod.Name is "FreeHGlobal" or "FreeCoTaskMem"
-            && inv.Arguments.Length >= 1
-            && Unwrap(inv.Arguments[0].Value) is ILocalReferenceOperation marshalLocal)
-        {
-            local = marshalLocal.Local;
-            return true;
-        }
-
-        if (type == "System.Runtime.InteropServices.GCHandle"
-            && inv.TargetMethod.Name == "Free"
-            && inv.Instance is not null
-            && Unwrap(inv.Instance) is ILocalReferenceOperation gcLocal)
-        {
-            local = gcLocal.Local;
-            return true;
-        }
-
-        local = null;
-        return false;
-    }
-
-    private static IOperation Unwrap(IOperation op)
-    {
-        IOperation current = op;
-        while (current is IConversionOperation conv)
-        {
-            current = conv.Operand;
-        }
-
-        return current;
     }
 
     private enum AllocStatus

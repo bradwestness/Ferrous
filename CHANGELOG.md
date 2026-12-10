@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.8.3] - 2026-12-10
+
+### Fixed
+- **`Ferrous.Pedantic` (`FE0442`):** Recognized `GCHandle` ownership transfer into `new System.Buffers.MemoryHandle(...)` (eliminating false positives on `MemoryManager<T>.Pin()` implementations such as `StackExchange.Redis`'s `RESPite.Buffers.RefCountedBuffer`) while continuing to catch use-after-free when a previously freed `GCHandle` is passed to `MemoryHandle` and leaks of unwrapped pinned handles. Extracted `UnmanagedMemoryOperations` to drop `UnmanagedMemorySafetyAnalyzer.cs` below the 500-line ceiling.
+
 ## [3.8.2] - 2026-12-10
 
 ### Added
