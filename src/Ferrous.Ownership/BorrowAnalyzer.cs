@@ -89,12 +89,13 @@ public sealed class BorrowAnalyzer : DiagnosticAnalyzer
         INamedTypeSymbol? borrowMutAttr)
     {
         var invocation = (IInvocationOperation)context.Operation;
-        var borrows = new Dictionary<ISymbol, (bool IsMutable, Location Location)>(SymbolEqualityComparer.Default);
+        var borrows = new Dictionary<ISymbol, (bool IsMutable, bool IsReferenceReceiver, Location Location)>(SymbolEqualityComparer.Default);
 
         ISymbol? receiverSymbol = invocation.Instance is not null ? ExtractSymbol(invocation.Instance) : null;
         if (receiverSymbol is not null && invocation.Instance is not null)
         {
-            borrows[receiverSymbol] = (false, invocation.Instance.Syntax.GetLocation());
+            bool isRefReceiver = invocation.Instance.Type?.IsReferenceType == true;
+            borrows[receiverSymbol] = (false, isRefReceiver, invocation.Instance.Syntax.GetLocation());
         }
 
         foreach (IArgumentOperation arg in invocation.Arguments)
@@ -105,8 +106,8 @@ public sealed class BorrowAnalyzer : DiagnosticAnalyzer
                 continue;
             }
 
-            bool isMut = param.RefKind is RefKind.Ref or RefKind.Out
-                || (borrowMutAttr is not null && HasAttribute(param, borrowMutAttr));
+            bool hasBorrowMutAttr = borrowMutAttr is not null && HasAttribute(param, borrowMutAttr);
+            bool isMut = param.RefKind is RefKind.Ref or RefKind.Out || hasBorrowMutAttr;
             bool isShared = !isMut && (param.RefKind is RefKind.In or RefKind.RefReadOnlyParameter
                 || (borrowAttr is not null && HasAttribute(param, borrowAttr)));
 
@@ -122,8 +123,16 @@ public sealed class BorrowAnalyzer : DiagnosticAnalyzer
             }
 
             Location argLocation = arg.Syntax.GetLocation();
-            if (borrows.TryGetValue(target, out (bool IsMutable, Location Location) existing))
+            if (borrows.TryGetValue(target, out (bool IsMutable, bool IsReferenceReceiver, Location Location) existing))
             {
+                // In C#, passing a reference-type variable both as receiver and as an `out` parameter
+                // (e.g. `node.TryGetNext(key, out node)`) evaluates the receiver reference before writing
+                // the `out` slot and does not alias mutable memory.
+                if (param.RefKind == RefKind.Out && !hasBorrowMutAttr && existing.IsReferenceReceiver)
+                {
+                    continue;
+                }
+
                 if (isMut || existing.IsMutable)
                 {
                     context.ReportDiagnostic(Diagnostic.Create(
@@ -138,7 +147,7 @@ public sealed class BorrowAnalyzer : DiagnosticAnalyzer
             }
             else
             {
-                borrows[target] = (isMut, argLocation);
+                borrows[target] = (isMut, false, argLocation);
             }
         }
     }

@@ -52,6 +52,10 @@ internal static class CheckCommand
             Path.GetTempPath(),
             $"ferrous-check-{Guid.NewGuid():N}.targets");
 
+        string? warnOnlyConfigPath = options.WarnOnly
+            ? Path.Combine(Path.GetTempPath(), $"ferrous-warn-only-{Guid.NewGuid():N}.globalconfig")
+            : null;
+
         string? sarifTempDir = string.IsNullOrWhiteSpace(options.SarifPath)
             ? null
             : Path.Combine(Path.GetTempPath(), $"ferrous-sarif-{Guid.NewGuid():N}");
@@ -63,7 +67,12 @@ internal static class CheckCommand
                 Directory.CreateDirectory(sarifTempDir);
             }
 
-            string targetsXml = BuildInjectionTargetsContent(analyzersDir, options, sarifTempDir);
+            if (warnOnlyConfigPath is not null)
+            {
+                File.WriteAllText(warnOnlyConfigPath, BuildWarnOnlyGlobalConfigContent());
+            }
+
+            string targetsXml = BuildInjectionTargetsContent(analyzersDir, options, sarifTempDir, warnOnlyConfigPath);
             File.WriteAllText(targetsPath, targetsXml);
 
             (bool success, string output) = ExecuteDotnetBuild(options, targetsPath);
@@ -82,6 +91,11 @@ internal static class CheckCommand
             if (File.Exists(targetsPath))
             {
                 File.Delete(targetsPath);
+            }
+
+            if (warnOnlyConfigPath is not null && File.Exists(warnOnlyConfigPath))
+            {
+                File.Delete(warnOnlyConfigPath);
             }
 
             if (sarifTempDir is not null && Directory.Exists(sarifTempDir))
@@ -157,7 +171,8 @@ internal static class CheckCommand
     internal static string BuildInjectionTargetsContent(
         string analyzersDir,
         CheckOptions options,
-        string? sarifTempDir)
+        string? sarifTempDir,
+        string? warnOnlyConfigPath = null)
     {
         var sb = new StringBuilder();
         sb.AppendLine("<Project>");
@@ -171,9 +186,22 @@ internal static class CheckCommand
             sb.AppendLine("  </ItemGroup>");
         }
 
-        AppendAnalyzerInjectionTarget(sb, analyzersDir, options);
+        AppendAnalyzerInjectionTarget(sb, analyzersDir, options, warnOnlyConfigPath);
 
         sb.AppendLine("</Project>");
+        return sb.ToString();
+    }
+
+    internal static string BuildWarnOnlyGlobalConfigContent()
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("is_global = true");
+        sb.AppendLine("global_level = 100");
+        foreach (string id in InitCommand.ErrorRules)
+        {
+            sb.AppendLine(CultureInfo.InvariantCulture, $"dotnet_diagnostic.{id}.severity = warning");
+        }
+
         return sb.ToString();
     }
 
@@ -280,7 +308,7 @@ internal static class CheckCommand
         sb.AppendLine("  </PropertyGroup>");
     }
 
-    private static void AppendAnalyzerInjectionTarget(StringBuilder sb, string analyzersDir, CheckOptions options)
+    private static void AppendAnalyzerInjectionTarget(StringBuilder sb, string analyzersDir, CheckOptions options, string? warnOnlyConfigPath)
     {
         sb.AppendLine("  <Target Name=\"_FerrousInjectAnalyzers\" BeforeTargets=\"CoreCompile\">");
         sb.AppendLine("    <PropertyGroup>");
@@ -315,6 +343,13 @@ internal static class CheckCommand
             sb.AppendLine(
                 CultureInfo.InvariantCulture,
                 $"      <EditorConfigFiles Include=\"{EscapeXml(testRelaxConfig)}\" Condition=\"'$(IsTestProject)' == 'true'\" />");
+        }
+
+        if (options.WarnOnly && !string.IsNullOrWhiteSpace(warnOnlyConfigPath))
+        {
+            sb.AppendLine(
+                CultureInfo.InvariantCulture,
+                $"      <EditorConfigFiles Include=\"{EscapeXml(warnOnlyConfigPath)}\" />");
         }
 
         sb.AppendLine("    </ItemGroup>");

@@ -269,4 +269,47 @@ public sealed class CheckCommandTests
             }
         }
     }
+
+    [Fact]
+    public void Run_WarnOnly_DowngradesErrorDefaultOwnershipRuleToWarningAndSucceeds()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), $"ferrous-warnonly-fe0202-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            string proj = Path.Combine(dir, "WarnOnlyDemo.csproj");
+            File.WriteAllText(proj, """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net10.0</TargetFramework>
+                    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+                  </PropertyGroup>
+                </Project>
+                """);
+
+            File.WriteAllText(Path.Combine(dir, "Demo.cs"), """
+                public sealed class Node
+                {
+                    public void Swap(ref Node other) { other = this; }
+                    public static void Trigger(Node n) => n.Swap(ref n);
+                }
+                """);
+
+            string sarif = Path.Combine(dir, "out.sarif");
+            using var stdout = new StringWriter();
+            using var stderr = new StringWriter();
+            int exit = FerrousCli.Run(["check", proj, "--warn-only", "--sarif", sarif], stdout, stderr);
+
+            Assert.Equal(0, exit);
+            Assert.True(File.Exists(sarif));
+            Assert.Contains("FE0202", File.ReadAllText(sarif), StringComparison.Ordinal);
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
+    }
 }

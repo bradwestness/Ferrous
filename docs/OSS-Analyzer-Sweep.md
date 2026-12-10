@@ -101,7 +101,7 @@ All 16 repositories below were swept with **0 `AD0001` crashes** in any Ferrous 
 | **gRPC for .NET** (`grpc/grpc-dotnet`) | `Grpc.Net.Client` | `net10.0` | 102 | 0 | 0 new false positives on hardened rules |
 | **RabbitMQ.Client** (`rabbitmq/rabbitmq-dotnet-client`) | `RabbitMQ.Client` | `net8.0` | 314 | 0 | 0 new false positives on hardened rules |
 | **LiteDB** (`mbdavid/LiteDB`) | `LiteDB` | `netstandard2.0` | 469 | 0 | 0 new false positives on hardened rules |
-| **Azure Cosmos DB .NET SDK** (`Azure/azure-cosmos-dotnet-v3`) | `Microsoft.Azure.Cosmos.Direct` | `netstandard2.0` | 525 | 0 | Swept via `dotnet fe check`; hardened `FE0502` (`try/finally` lock release) & `FE0204` (field receiver identity) |
+| **Azure Cosmos DB .NET SDK** (`Azure/azure-cosmos-dotnet-v3`) | `Microsoft.Azure.Cosmos` + `Direct` (`3.65.0`) | `netstandard2.0` | 1,484 | 0 | **3 real bugs found & PRs submitted** ([#6298](https://github.com/Azure/azure-cosmos-dotnet-v3/pull/6298) `FE0506`, [#6299](https://github.com/Azure/azure-cosmos-dotnet-v3/pull/6299) `FE0506`/`FE0419`, [#6301](https://github.com/Azure/azure-cosmos-dotnet-v3/pull/6301) `FE0507`); hardened `FE0502`, `FE0204`, `FE0434`, `FE0504`, `FE0202`, `FE0442`, `FE0419` + `--warn-only` |
 | **FusionCache** (`ZiggyCreatures/FusionCache`) | All 15 `src/` projects | `netstandard2.0`–`net10.0` | 249 | 0 | **3 real bugs found & PRs merged**: [#679](https://github.com/ZiggyCreatures/FusionCache/pull/679) (`FE0434`, **merged**), [#681](https://github.com/ZiggyCreatures/FusionCache/pull/681) (`FE0434`, **merged**), [#683](https://github.com/ZiggyCreatures/FusionCache/pull/683) (`FE0506`, **merged**); hardened `FE0408` (`await Task.WhenAny`) & `FE0439` (`MemoryMarshal.GetReference`) |
 
 ### Re-Sweep After `FE0205` & Expanded `[NoAlloc]` (`FE0413`/`FE0422`)
@@ -129,6 +129,11 @@ Re-swept `Polly.Core`, `Markdig`, `Npgsql`, `Garnet.server`, `FusionCache`, `Lit
    * **`MemoryDistributedLocker` missing `IDisposable` (`FE0434`) — Merged:** [ZiggyCreatures/FusionCache#680](https://github.com/ZiggyCreatures/FusionCache/issues/680) · [PR #681](https://github.com/ZiggyCreatures/FusionCache/pull/681) (**Merged** upstream) — Implemented `public void Dispose()` (compacting and disposing `_lockCache`) without declaring `: IDisposable`, preventing `using` statements and `ServiceProvider` automatic disposal. Added `, IDisposable` + DI disposal regression test.
    * **`ChaosSerializer` drops `CancellationToken` (`FE0506`) — Merged:** [ZiggyCreatures/FusionCache#682](https://github.com/ZiggyCreatures/FusionCache/issues/682) · [PR #683](https://github.com/ZiggyCreatures/FusionCache/pull/683) (**Merged** upstream) — `SerializeAsync` and `DeserializeAsync` called `MaybeChaosAsync()` without forwarding `token`, preventing chaos delays from honoring cancellation. Forwarded `token` + regression test.
 
+
+4. **Azure Cosmos DB .NET SDK — 3 Cancellation, Resource-Leak & `ValueTask` Bugs (`FE0506`, `FE0419`, `FE0507`)**
+   * **`CosmosHttpClientCore.SendHttpHelperAsync` retry backoff drops `CancellationToken` (`FE0506`):** [Azure/azure-cosmos-dotnet-v3#6293](https://github.com/Azure/azure-cosmos-dotnet-v3/issues/6293) · [PR #6298](https://github.com/Azure/azure-cosmos-dotnet-v3/pull/6298) — `await Task.Delay(delayForNextRequest)` omitted `cancellationToken`, sleeping through caller cancellation for the full retry delay.
+   * **`ReadManyQueryHelper.ReadManyTaskHelperAsync` drops `CancellationToken` & leaks `SemaphoreSlim` (`FE0506`, `FE0419`):** [Azure/azure-cosmos-dotnet-v3#6294](https://github.com/Azure/azure-cosmos-dotnet-v3/issues/6294) · [PR #6299](https://github.com/Azure/azure-cosmos-dotnet-v3/pull/6299) — Both `await semaphore.WaitAsync()` calls omitted `cancellationToken` and the locally created `SemaphoreSlim` was never disposed.
+   * **`ThinClientStoreClient.PrepareRequestForProxyAsync` calls `.Result` on unguarded `ValueTask<HttpRequestMessage>` (`FE0507`):** [Azure/azure-cosmos-dotnet-v3#6296](https://github.com/Azure/azure-cosmos-dotnet-v3/issues/6296) · [PR #6301](https://github.com/Azure/azure-cosmos-dotnet-v3/pull/6301) — Synchronously blocked on `base.PrepareRequestMessageAsync(request, physicalAddress).Result` inside an `async ValueTask<HttpRequestMessage>` method, deadlocking under a single-threaded `SynchronizationContext`.
 ---
 
 ## Ferrous Precision Improvements Surfaced
@@ -151,3 +156,7 @@ Every false positive discovered during the 16-repo sweep was fixed and locked do
 | `FE0434` | `SemaphoreSlim` without `AvailableWaitHandle` + `Dispose()` helper-method delegation | Azure Cosmos DB .NET SDK | `v3.4.0` |
 | `FE0408` | Awaited `Task.WhenAny(...)` / `Task.WhenAny(...).ConfigureAwait(...)` winning-task discard | FusionCache | `v3.4.3` |
 | `FE0439` | 0-arg `ArrayPool` `.AsSpan()` consumed exclusively by `MemoryMarshal.GetReference(...)` | FusionCache | `v3.4.3` |
+| `FE0504` | `using` + `return` inside an `async` lambda nested in a non-`async` outer method | Azure Cosmos DB .NET SDK | Unreleased |
+| `FE0202` | Reference-type receiver also passed as `out` parameter (`x.TryGetValue(k, out x)`) | Azure Cosmos DB .NET SDK | Unreleased |
+| `FE0442` | Unmanaged pointer ownership transfer via `out`/`ref` parameter (`bytes = nativeBytes`) | Azure Cosmos DB .NET SDK | Unreleased |
+| `FE0419` | Branch-sensitive `ConcurrentDictionary.TryAdd` loser-dispose (`if (!dict.TryAdd(k, x)) x.Dispose();`) | Azure Cosmos DB .NET SDK | Unreleased |
