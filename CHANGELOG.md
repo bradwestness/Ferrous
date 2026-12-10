@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.8.1] - 2026-12-10
+
+### Fixed
+- **`Ferrous.Pedantic` (`FE0419`):** Extended same-compilation interprocedural ownership tracking (`InterproceduralHelper.CalleeDisposesOrStoresParameter`) to recognize helper methods that store a disposable parameter into a field/property or field/property-backed collection (`Add`/`TryAdd`/`AddOrUpdate`/`GetOrAdd`/`Enqueue`/`Push`/indexer), eliminating false positives on tracking helpers such as `Azure.Messaging.ServiceBus`'s `AmqpConnectionScope.StartTrackingLinkAsActive` while preserving leak detection when callees only inspect the resource.
+
 ## [3.8.0] - 2026-12-10
 
 ### Added

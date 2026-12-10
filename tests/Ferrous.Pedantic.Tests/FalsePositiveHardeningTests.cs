@@ -753,4 +753,41 @@ public sealed class FalsePositiveHardeningTests
             """;
         CompileAssert.VerifySpans(gcHandleCases, FerrousDiagnostics.UnmanagedMemorySafety);
     }
+
+    [Fact]
+    public void ServiceBusSweep_FE0419_InterproceduralHelperStoresInFieldCollection()
+    {
+        const string source = """
+            using System.Collections.Concurrent;
+            using System.Threading;
+
+            public sealed class LinkTracker
+            {
+                private ConcurrentDictionary<string, Timer> ActiveLinks { get; } = new();
+
+                private void StartTracking(string key, Timer timer)
+                {
+                    ActiveLinks.TryAdd(key, timer);
+                }
+
+                private void InspectOnly(Timer timer)
+                {
+                    _ = timer.ToString();
+                }
+
+                public void GoodStoredViaHelper(string key)
+                {
+                    var timer = new Timer(_ => { }, null, Timeout.Infinite, Timeout.Infinite);
+                    StartTracking(key, timer);
+                }
+
+                public void BadInspectedOnly()
+                {
+                    var [|leaked = new Timer(_ => { }, null, Timeout.Infinite, Timeout.Infinite)|];
+                    InspectOnly(leaked);
+                }
+            }
+            """;
+        CompileAssert.VerifySpans(source, FerrousDiagnostics.ResourceLeak);
+    }
 }

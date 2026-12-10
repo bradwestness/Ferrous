@@ -374,7 +374,7 @@ public sealed class ResourceLeakAnalyzer : DiagnosticAnalyzer
                 bool consumedByAttr = consumingAttr is not null && HasAttribute(arg.Parameter, consumingAttr);
                 if (consumedByAttr
                     || (live.Contains(passedLocal)
-                        && InterproceduralHelper.CalleeDisposesParameter(
+                        && InterproceduralHelper.CalleeDisposesOrStoresParameter(
                             invocation.TargetMethod,
                             arg.Parameter.Ordinal,
                             context.Compilation,
