@@ -143,6 +143,7 @@ public sealed class ResourceLeakAnalyzer : DiagnosticAnalyzer
         var declLocations = new Dictionary<ILocalSymbol, Location>(SymbolEqualityComparer.Default);
         var overwrittenLeaks = new Dictionary<ILocalSymbol, Location>(SymbolEqualityComparer.Default);
         Dictionary<CaptureId, ILocalSymbol> flowCaptures = ResourceLeakBranchHelper.CollectFlowCaptures(cfg);
+        HashSet<ILocalSymbol> externalAliases = ResourceLeakBranchHelper.CollectExternalCollectionAliases(cfg);
         var fallOutStates = new HashSet<ILocalSymbol>[blockCount];
         var condOutStates = new HashSet<ILocalSymbol>[blockCount];
         var predEdges = new List<(int Pred, bool IsConditional)>[blockCount];
@@ -186,16 +187,16 @@ public sealed class ResourceLeakAnalyzer : DiagnosticAnalyzer
 
                 foreach (IOperation op in block.Operations)
                 {
-                    ProcessOperation(op, state, usingLocals, declLocations, overwrittenLeaks, flowCaptures, iDisposable, iAsyncDisposable, scopeGuard, scopeGuardT, consumingAttr, context);
+                    ProcessOperation(op, state, usingLocals, declLocations, overwrittenLeaks, flowCaptures, externalAliases, iDisposable, iAsyncDisposable, scopeGuard, scopeGuardT, consumingAttr, context);
                 }
 
                 if (block.BranchValue is not null)
                 {
-                    ProcessOperation(block.BranchValue, state, usingLocals, declLocations, overwrittenLeaks, flowCaptures, iDisposable, iAsyncDisposable, scopeGuard, scopeGuardT, consumingAttr, context);
+                    ProcessOperation(block.BranchValue, state, usingLocals, declLocations, overwrittenLeaks, flowCaptures, externalAliases, iDisposable, iAsyncDisposable, scopeGuard, scopeGuardT, consumingAttr, context);
                 }
 
                 (HashSet<ILocalSymbol> fallState, HashSet<ILocalSymbol> condState) =
-                    ResourceLeakBranchHelper.ComputeBranchOutStates(block, state, op => ResourceLeakBranchHelper.ExtractLocal(op, flowCaptures));
+                    ResourceLeakBranchHelper.ComputeBranchOutStates(block, state, cfg, flowCaptures, op => ResourceLeakBranchHelper.ExtractLocal(op, flowCaptures));
                 if (!state.SetEquals(outStates[i])
                     || !fallState.SetEquals(fallOutStates[i])
                     || !condState.SetEquals(condOutStates[i]))
@@ -207,13 +208,13 @@ public sealed class ResourceLeakAnalyzer : DiagnosticAnalyzer
                 }
             }
         }
-        ReportLeaks(cfg, inStates, outStates, declLocations, overwrittenLeaks, context);
+        ReportLeaks(cfg, inStates, fallOutStates, declLocations, overwrittenLeaks, context);
     }
 
     private static void ReportLeaks(
         ControlFlowGraph cfg,
         HashSet<ILocalSymbol>[] inStates,
-        HashSet<ILocalSymbol>[] outStates,
+        HashSet<ILocalSymbol>[] fallOutStates,
         Dictionary<ILocalSymbol, Location> declLocations,
         Dictionary<ILocalSymbol, Location> overwrittenLeaks,
         OperationBlockAnalysisContext context)
@@ -229,7 +230,7 @@ public sealed class ResourceLeakAnalyzer : DiagnosticAnalyzer
                 continue;
             }
 
-            HashSet<ILocalSymbol> liveAtExit = block.Kind == BasicBlockKind.Exit ? inStates[i] : outStates[i];
+            HashSet<ILocalSymbol> liveAtExit = block.Kind == BasicBlockKind.Exit ? inStates[i] : fallOutStates[i];
             foreach (ILocalSymbol leaked in liveAtExit)
             {
                 if (!reported.Add(leaked))
@@ -271,6 +272,7 @@ public sealed class ResourceLeakAnalyzer : DiagnosticAnalyzer
         Dictionary<ILocalSymbol, Location> declLocations,
         Dictionary<ILocalSymbol, Location> overwrittenLeaks,
         Dictionary<CaptureId, ILocalSymbol> flowCaptures,
+        HashSet<ILocalSymbol> externalAliases,
         INamedTypeSymbol? iDisposable,
         INamedTypeSymbol? iAsyncDisposable,
         INamedTypeSymbol? scopeGuard,
@@ -281,8 +283,7 @@ public sealed class ResourceLeakAnalyzer : DiagnosticAnalyzer
         switch (operation)
         {
             case ISimpleAssignmentOperation assign:
-                ProcessOperation(assign.Value, live, usingLocals, declLocations, overwrittenLeaks, flowCaptures, iDisposable, iAsyncDisposable, scopeGuard, scopeGuardT, consumingAttr, context);
-
+                ProcessOperation(assign.Value, live, usingLocals, declLocations, overwrittenLeaks, flowCaptures, externalAliases, iDisposable, iAsyncDisposable, scopeGuard, scopeGuardT, consumingAttr, context);
                 // Transferring to a field, property, or another variable hands off ownership.
                 if (ResourceLeakBranchHelper.ExtractLocal(assign.Value, flowCaptures) is { } transferred)
                 {
@@ -308,7 +309,7 @@ public sealed class ResourceLeakAnalyzer : DiagnosticAnalyzer
                 return;
 
             case IInvocationOperation invocation:
-                ProcessInvocation(invocation, live, usingLocals, declLocations, overwrittenLeaks, flowCaptures, iDisposable, iAsyncDisposable, scopeGuard, scopeGuardT, consumingAttr, context);
+                ProcessInvocation(invocation, live, usingLocals, declLocations, overwrittenLeaks, flowCaptures, externalAliases, iDisposable, iAsyncDisposable, scopeGuard, scopeGuardT, consumingAttr, context);
                 return;
 
             case IObjectCreationOperation creation:
@@ -317,7 +318,7 @@ public sealed class ResourceLeakAnalyzer : DiagnosticAnalyzer
                     a.Parameter?.Name == "leaveOpen" && a.Value.ConstantValue is { HasValue: true, Value: true });
                 foreach (IArgumentOperation arg in creation.Arguments)
                 {
-                    ProcessOperation(arg.Value, live, usingLocals, declLocations, overwrittenLeaks, flowCaptures, iDisposable, iAsyncDisposable, scopeGuard, scopeGuardT, consumingAttr, context);
+                    ProcessOperation(arg.Value, live, usingLocals, declLocations, overwrittenLeaks, flowCaptures, externalAliases, iDisposable, iAsyncDisposable, scopeGuard, scopeGuardT, consumingAttr, context);
                     if (!leavesOpen && ResourceLeakBranchHelper.ExtractLocal(arg.Value, flowCaptures) is { } wrappedLocal)
                     {
                         live.Remove(wrappedLocal);
@@ -327,7 +328,7 @@ public sealed class ResourceLeakAnalyzer : DiagnosticAnalyzer
                 return;
 
             case IReturnOperation ret when ret.ReturnedValue is not null:
-                ProcessOperation(ret.ReturnedValue, live, usingLocals, declLocations, overwrittenLeaks, flowCaptures, iDisposable, iAsyncDisposable, scopeGuard, scopeGuardT, consumingAttr, context);
+                ProcessOperation(ret.ReturnedValue, live, usingLocals, declLocations, overwrittenLeaks, flowCaptures, externalAliases, iDisposable, iAsyncDisposable, scopeGuard, scopeGuardT, consumingAttr, context);
                 if (ResourceLeakBranchHelper.ExtractLocal(ret.ReturnedValue, flowCaptures) is { } retLocal)
                 {
                     live.Remove(retLocal);
@@ -338,7 +339,7 @@ public sealed class ResourceLeakAnalyzer : DiagnosticAnalyzer
 
         foreach (IOperation child in operation.ChildOperations)
         {
-            ProcessOperation(child, live, usingLocals, declLocations, overwrittenLeaks, flowCaptures, iDisposable, iAsyncDisposable, scopeGuard, scopeGuardT, consumingAttr, context);
+            ProcessOperation(child, live, usingLocals, declLocations, overwrittenLeaks, flowCaptures, externalAliases, iDisposable, iAsyncDisposable, scopeGuard, scopeGuardT, consumingAttr, context);
         }
     }
 
@@ -349,6 +350,7 @@ public sealed class ResourceLeakAnalyzer : DiagnosticAnalyzer
         Dictionary<ILocalSymbol, Location> declLocations,
         Dictionary<ILocalSymbol, Location> overwrittenLeaks,
         Dictionary<CaptureId, ILocalSymbol> flowCaptures,
+        HashSet<ILocalSymbol> externalAliases,
         INamedTypeSymbol? iDisposable,
         INamedTypeSymbol? iAsyncDisposable,
         INamedTypeSymbol? scopeGuard,
@@ -358,7 +360,7 @@ public sealed class ResourceLeakAnalyzer : DiagnosticAnalyzer
     {
         if (invocation.Instance is not null)
         {
-            ProcessOperation(invocation.Instance, live, usingLocals, declLocations, overwrittenLeaks, flowCaptures, iDisposable, iAsyncDisposable, scopeGuard, scopeGuardT, consumingAttr, context);
+            ProcessOperation(invocation.Instance, live, usingLocals, declLocations, overwrittenLeaks, flowCaptures, externalAliases, iDisposable, iAsyncDisposable, scopeGuard, scopeGuardT, consumingAttr, context);
             if (invocation.TargetMethod.Name is "Dispose" or "DisposeAsync" or "Close"
                 && ResourceLeakBranchHelper.ExtractLocal(invocation.Instance, flowCaptures) is { } disposedLocal)
             {
@@ -366,13 +368,15 @@ public sealed class ResourceLeakAnalyzer : DiagnosticAnalyzer
             }
         }
 
+        bool externalCollectionTransfer = ResourceLeakBranchHelper.IsExternalCollectionTransfer(invocation, externalAliases);
         foreach (IArgumentOperation arg in invocation.Arguments)
         {
-            ProcessOperation(arg.Value, live, usingLocals, declLocations, overwrittenLeaks, flowCaptures, iDisposable, iAsyncDisposable, scopeGuard, scopeGuardT, consumingAttr, context);
+            ProcessOperation(arg.Value, live, usingLocals, declLocations, overwrittenLeaks, flowCaptures, externalAliases, iDisposable, iAsyncDisposable, scopeGuard, scopeGuardT, consumingAttr, context);
             if (arg.Parameter is not null && ResourceLeakBranchHelper.ExtractLocal(arg.Value, flowCaptures) is { } passedLocal)
             {
                 bool consumedByAttr = consumingAttr is not null && HasAttribute(arg.Parameter, consumingAttr);
                 if (consumedByAttr
+                    || externalCollectionTransfer
                     || (live.Contains(passedLocal)
                         && InterproceduralHelper.CalleeDisposesOrStoresParameter(
                             invocation.TargetMethod,

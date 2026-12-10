@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.8.2] - 2026-12-10
+
+### Added
+- **Documentation — Maintainer Hardening Guide:** Added [`docs/Maintainer-Hardening-Guide.md`](docs/Maintainer-Hardening-Guide.md), a zero-touch baseline, tiered triage, and CI ratcheting playbook for OSS .NET maintainers, wired into the Wiki sidebar, home page, and OSS sweep index.
+
+### Fixed
+- **`Ferrous.Pedantic` (`FE0419`):** Subtracted locals disposed inside `ControlFlowBranch.FinallyRegions` when evaluating early `return` exits (eliminating false positives on `try { if (...) return ...; } finally { x?.Dispose(); }` such as `NpgsqlConnector.TryNegotiateGssEncryption`), and recognized ownership transfer into local aliases of external property/field-backed collections (`var cols = table.Columns; cols.Add(col);` such as `NpgsqlDataAdapter.Fill`) while still reporting leaks added to locally constructed collections.
+- **`Ferrous.Concurrency.Analyzers` (`FE0505`):** Stopped recording cross-instance lock-order edges from `this`'s instance locks into instance locks acquired through a freshly allocated local (`var fresh = new Connector(); fresh.DoCancel();`, such as `NpgsqlConnector.PerformPostgresCancellation`) while preserving same-instance and static-lock deadlock detection.
+
 ## [3.8.1] - 2026-12-10
 
 ### Fixed

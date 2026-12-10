@@ -1,8 +1,8 @@
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.FlowAnalysis;
 using Microsoft.CodeAnalysis.Operations;
-
 namespace Ferrous.Pedantic.Checkers;
 
 /// <summary>
@@ -14,42 +14,66 @@ internal static class ResourceLeakBranchHelper
     internal static (HashSet<ILocalSymbol> FallState, HashSet<ILocalSymbol> CondState) ComputeBranchOutStates(
         BasicBlock block,
         HashSet<ILocalSymbol> state,
+        ControlFlowGraph cfg,
+        Dictionary<CaptureId, ILocalSymbol> flowCaptures,
         Func<IOperation, ILocalSymbol?> extractLocal)
     {
-        if (block.BranchValue is null)
-        {
-            return (state, state);
-        }
+        HashSet<ILocalSymbol> fallState = state;
+        HashSet<ILocalSymbol> condState = state;
 
-        if (block.FallThroughSuccessor?.Semantics == ControlFlowBranchSemantics.Return
-            && extractLocal(block.BranchValue) is { } retLocal)
+        if (block.BranchValue is not null)
         {
-            state.Remove(retLocal);
-            return (state, state);
-        }
-
-        if (block.ConditionalSuccessor is not null)
-        {
-            if (TryExtractTryAddTransferredLocal(block.BranchValue, extractLocal, out ILocalSymbol? tryAddLocal, out bool negated)
-                && state.Contains(tryAddLocal!))
+            if (block.FallThroughSuccessor?.Semantics == ControlFlowBranchSemantics.Return
+                && extractLocal(block.BranchValue) is { } retLocal)
             {
-                var withoutTransferred = new HashSet<ILocalSymbol>(state, SymbolEqualityComparer.Default);
-                withoutTransferred.Remove(tryAddLocal!);
-                bool trueMeansCond = (block.ConditionKind == ControlFlowConditionKind.WhenTrue) ^ negated;
-                return trueMeansCond ? (state, withoutTransferred) : (withoutTransferred, state);
+                state.Remove(retLocal);
             }
-
-            if (TryExtractNullCheckLocal(block.BranchValue, extractLocal, out ILocalSymbol? nullCheckedLocal, out bool isNotNullCheck)
-                && state.Contains(nullCheckedLocal!))
+            else if (block.ConditionalSuccessor is not null)
             {
-                var withoutNull = new HashSet<ILocalSymbol>(state, SymbolEqualityComparer.Default);
-                withoutNull.Remove(nullCheckedLocal!);
-                bool nullMeansCond = (block.ConditionKind == ControlFlowConditionKind.WhenTrue) ^ isNotNullCheck;
-                return nullMeansCond ? (state, withoutNull) : (withoutNull, state);
+                if (TryExtractTryAddTransferredLocal(block.BranchValue, extractLocal, out ILocalSymbol? tryAddLocal, out bool negated)
+                    && state.Contains(tryAddLocal!))
+                {
+                    var withoutTransferred = new HashSet<ILocalSymbol>(state, SymbolEqualityComparer.Default);
+                    withoutTransferred.Remove(tryAddLocal!);
+                    bool trueMeansCond = (block.ConditionKind == ControlFlowConditionKind.WhenTrue) ^ negated;
+                    (fallState, condState) = trueMeansCond ? (state, withoutTransferred) : (withoutTransferred, state);
+                }
+                else if (TryExtractNullCheckLocal(block.BranchValue, extractLocal, out ILocalSymbol? nullCheckedLocal, out bool isNotNullCheck)
+                    && state.Contains(nullCheckedLocal!))
+                {
+                    var withoutNull = new HashSet<ILocalSymbol>(state, SymbolEqualityComparer.Default);
+                    withoutNull.Remove(nullCheckedLocal!);
+                    bool nullMeansCond = (block.ConditionKind == ControlFlowConditionKind.WhenTrue) ^ isNotNullCheck;
+                    (fallState, condState) = nullMeansCond ? (state, withoutNull) : (withoutNull, state);
+                }
             }
         }
 
-        return (state, state);
+        fallState = ApplyFinallyDisposals(block.FallThroughSuccessor, fallState, cfg, flowCaptures);
+        condState = ApplyFinallyDisposals(block.ConditionalSuccessor, condState, cfg, flowCaptures);
+        return (fallState, condState);
+    }
+
+    private static HashSet<ILocalSymbol> ApplyFinallyDisposals(
+        ControlFlowBranch? branch,
+        HashSet<ILocalSymbol> state,
+        ControlFlowGraph cfg,
+        Dictionary<CaptureId, ILocalSymbol> flowCaptures)
+    {
+        if (branch is not { FinallyRegions.Length: > 0 } || state.Count == 0)
+        {
+            return state;
+        }
+
+        HashSet<ILocalSymbol> disposed = CollectFinallyDisposedLocals(branch.FinallyRegions, cfg, flowCaptures);
+        if (disposed.Count == 0)
+        {
+            return state;
+        }
+
+        var next = new HashSet<ILocalSymbol>(state, SymbolEqualityComparer.Default);
+        next.ExceptWith(disposed);
+        return next;
     }
 
     internal static bool IsHttpClientResponseCreation(IOperation value, ITypeSymbol localType)
@@ -265,5 +289,107 @@ internal static class ResourceLeakBranchHelper
 
         transferredLocal = null;
         return false;
+    }
+
+    internal static HashSet<ILocalSymbol> CollectExternalCollectionAliases(ControlFlowGraph cfg)
+    {
+        var aliases = new HashSet<ILocalSymbol>(SymbolEqualityComparer.Default);
+        var nonAliases = new HashSet<ILocalSymbol>(SymbolEqualityComparer.Default);
+        foreach (BasicBlock block in cfg.Blocks)
+        {
+            foreach (IOperation op in block.Operations)
+            {
+                CollectAliasesFromOp(op, aliases, nonAliases);
+            }
+        }
+
+        aliases.ExceptWith(nonAliases);
+        return aliases;
+    }
+
+    internal static bool IsExternalCollectionTransfer(
+        IInvocationOperation invocation,
+        HashSet<ILocalSymbol> externalAliases)
+    {
+        if (invocation.Instance is null
+            || invocation.TargetMethod.Name is not ("Add" or "AddOrUpdate" or "Enqueue" or "Push" or "Insert"))
+        {
+            return false;
+        }
+
+        IOperation recv = invocation.Instance;
+        while (recv is IConversionOperation conv)
+        {
+            recv = conv.Operand;
+        }
+
+        return recv is IFieldReferenceOperation or IPropertyReferenceOperation or IParameterReferenceOperation
+            || (recv is ILocalReferenceOperation localRef && externalAliases.Contains(localRef.Local));
+    }
+
+    internal static HashSet<ILocalSymbol> CollectFinallyDisposedLocals(
+        ImmutableArray<ControlFlowRegion> finallyRegions,
+        ControlFlowGraph cfg,
+        Dictionary<CaptureId, ILocalSymbol> flowCaptures)
+    {
+        var disposed = new HashSet<ILocalSymbol>(SymbolEqualityComparer.Default);
+        foreach (ControlFlowRegion region in finallyRegions)
+        {
+            for (int b = region.FirstBlockOrdinal; b <= region.LastBlockOrdinal && b < cfg.Blocks.Length; b++)
+            {
+                foreach (IOperation op in cfg.Blocks[b].Operations)
+                {
+                    CollectDisposedInOp(op, disposed, flowCaptures);
+                }
+            }
+        }
+
+        return disposed;
+    }
+
+    private static void CollectAliasesFromOp(
+        IOperation op,
+        HashSet<ILocalSymbol> aliases,
+        HashSet<ILocalSymbol> nonAliases)
+    {
+        if (op is ISimpleAssignmentOperation { Target: ILocalReferenceOperation targetLocal } assign)
+        {
+            IOperation value = assign.Value;
+            while (value is IConversionOperation conv)
+            {
+                value = conv.Operand;
+            }
+
+            if (value is IFieldReferenceOperation or IPropertyReferenceOperation or IParameterReferenceOperation)
+            {
+                aliases.Add(targetLocal.Local);
+            }
+            else
+            {
+                nonAliases.Add(targetLocal.Local);
+            }
+        }
+
+        foreach (IOperation child in op.ChildOperations)
+        {
+            CollectAliasesFromOp(child, aliases, nonAliases);
+        }
+    }
+
+    private static void CollectDisposedInOp(
+        IOperation op,
+        HashSet<ILocalSymbol> disposed,
+        Dictionary<CaptureId, ILocalSymbol> flowCaptures)
+    {
+        if (op is IInvocationOperation { Instance: { } instance, TargetMethod.Name: "Dispose" or "DisposeAsync" or "Close" }
+            && ExtractLocal(instance, flowCaptures) is { } local)
+        {
+            disposed.Add(local);
+        }
+
+        foreach (IOperation child in op.ChildOperations)
+        {
+            CollectDisposedInOp(child, disposed, flowCaptures);
+        }
     }
 }

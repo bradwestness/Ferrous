@@ -585,6 +585,67 @@ public sealed class ConcurrencyAnalyzerTests
         Assert.Equal(2, fe0504.Length);
     }
 
+    [Fact]
+    public async Task FE0505_FreshInstanceReceiver_DoesNotFalsePositive_WhileSameInstanceStillReports()
+    {
+        const string code = """
+            public sealed class Connector
+            {
+                private readonly object _cancelLock = new();
+                private readonly object _cleanupLock = new();
+                private static readonly object SharedStaticLock = new();
+
+                public void PerformCancel()
+                {
+                    lock (_cancelLock)
+                    {
+                        var fresh = new Connector();
+                        fresh.DoCancel(); // distinct instance: must NOT cycle with this._cleanupLock
+                    }
+                }
+
+                private void DoCancel()
+                {
+                    lock (_cleanupLock) { }
+                }
+
+                public void Break()
+                {
+                    lock (_cleanupLock)
+                    {
+                        lock (_cancelLock) { }
+                    }
+                }
+
+                // Real same-instance cycle:
+                private readonly object _a = new();
+                private readonly object _b = new();
+                public void RealCycle1() { lock (_a) { AcquireB(); } }
+                private void AcquireB() { lock (_b) { } }
+                public void RealCycle2() { lock (_b) { lock (_a) { } } }
+
+                // Real static-lock cycle through fresh instance:
+                private static readonly object _s1 = new();
+                public void StaticCycle1()
+                {
+                    lock (_s1)
+                    {
+                        var fresh = new Connector();
+                        fresh.AcquireSharedStatic();
+                    }
+                }
+                private void AcquireSharedStatic() { lock (SharedStaticLock) { } }
+                public void StaticCycle2() { lock (SharedStaticLock) { lock (_s1) { } } }
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(code, new LockOrderDeadlockAnalyzer());
+        Diagnostic[] fe0505 = diagnostics.Where(static d => d.Id == LockOrderDeadlockAnalyzer.DiagnosticId).ToArray();
+        Assert.DoesNotContain(fe0505, d => d.GetMessage(System.Globalization.CultureInfo.InvariantCulture).Contains("_cancelLock", StringComparison.Ordinal));
+        Assert.Contains(fe0505, d => d.GetMessage(System.Globalization.CultureInfo.InvariantCulture).Contains("_a", StringComparison.Ordinal));
+        Assert.Contains(fe0505, d => d.GetMessage(System.Globalization.CultureInfo.InvariantCulture).Contains("_s1", StringComparison.Ordinal));
+    }
+
     private static async Task<ImmutableArray<Diagnostic>> AnalyzeAsync(string source, DiagnosticAnalyzer? analyzer = null)
     {
         SyntaxTree tree = CSharpSyntaxTree.ParseText(source);
