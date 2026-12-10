@@ -29,12 +29,13 @@ dotnet fe check /tmp/ferrous-oss-sweep/repo/src/Project.csproj --warn-only --sar
 | **Azure Cosmos DB SDK** | `FE0507` | `ThinClientStoreClient.PrepareRequestForProxyAsync` blocked synchronously on `base.PrepareRequestMessageAsync(...).Result` inside an `async ValueTask<HttpRequestMessage>` method. | [Issue #6296](https://github.com/Azure/azure-cosmos-dotnet-v3/issues/6296) · [PR #6301](https://github.com/Azure/azure-cosmos-dotnet-v3/pull/6301) | Open |
 | **Confluent Kafka SDK** | `FE0442` | `SafeKafkaHandle.Produce` & `marshalHeaders` allocated pinned `GCHandle`s outside `try/finally` and left `headers_new` unfreed on error paths, permanently pinning payload arrays on bad headers. | [Issue #2696](https://github.com/confluentinc/confluent-kafka-dotnet/issues/2696) · [PR #2697](https://github.com/confluentinc/confluent-kafka-dotnet/pull/2697) | Open |
 | **Confluent Kafka SDK** | `FE0419` | `RestService.SendRequest` overwrote retriable `HttpResponseMessage` instances across retries without calling `Dispose()` (also fixed `maxRetries == 0` NRE and post-final-attempt backoff). | [Issue #2698](https://github.com/confluentinc/confluent-kafka-dotnet/issues/2698) · [PR #2699](https://github.com/confluentinc/confluent-kafka-dotnet/pull/2699) | Open |
+| **Azure Service Bus SDK** | `FE0436` | `CreateTopicOptions.Equals(object)` cast `obj as TopicProperties` instead of `CreateTopicOptions`, recursing infinitely into itself (`StackOverflowException` on any `Equals(object)` call). | [Issue #65564](https://github.com/Azure/azure-sdk-for-net/issues/65564) · [PR #65565](https://github.com/Azure/azure-sdk-for-net/pull/65565) | Open |
 
 ---
 
-## 17-Repository Corpus Results
+## 18-Repository Corpus Results
 
-All 17 repositories below built cleanly with **0 `AD0001` analyzer crashes** across `netstandard2.0`, `net8.0`, `net9.0`, `net10.0`, and `net11.0`:
+All 18 repositories below built cleanly with **0 `AD0001` analyzer crashes** across `netstandard2.0`, `net8.0`, `net9.0`, `net10.0`, and `net11.0`:
 
 | Repository | Project(s) Swept | TFM | Total `FE*` | `AD0001` |
 |---|---|---|---:|---:|
@@ -55,6 +56,7 @@ All 17 repositories below built cleanly with **0 `AD0001` analyzer crashes** acr
 | **Azure Cosmos DB SDK** (`Azure/azure-cosmos-dotnet-v3`) | `Microsoft.Azure.Cosmos` + `Direct` (`3.65.0`) | `netstandard2.0` | 1,484 | 0 |
 | **FusionCache** (`ZiggyCreatures/FusionCache`) | All 15 `src/` projects | `netstandard2.0`–`net10.0` | 249 | 0 |
 | **Confluent Kafka SDK** (`confluentinc/confluent-kafka-dotnet`) | All 13 `src/` projects | `netstandard2.0`–`net10.0` | 971 | 0 |
+| **Azure Service Bus SDK** (`Azure/azure-sdk-for-net`) | `Azure.Messaging.ServiceBus` (`7.22.0-beta.1`) | `netstandard2.0`–`net10.0` | 278 | 0 |
 
 **Targeted annotation probes (`FE0205`, `FE0413`/`FE0422`):** Re-swept 8 repos (~6,900 diagnostics, `0 AD0001`) with `[MustUse]` on 9 `Npgsql`/`Garnet` disposable guard structs (`0` FPs) and `[NoAlloc]` on 12 `Npgsql` open-generic `PoolingAsyncValueTaskMethodBuilder<>` methods and 20 `Markdig` `StringSlice` methods (`0` FPs after exempting cold `throw`, `[Conditional]`, `[DoesNotReturn]`, and self-recursive `FE0422` chains).
 
@@ -62,7 +64,7 @@ All 17 repositories below built cleanly with **0 `AD0001` analyzer crashes** acr
 
 ## Analyzer Improvements & Hardening Driven by Sweeps
 
-Every false positive and detection gap discovered across the 17-repo corpus was fixed and locked down with exact-span regression tests:
+Every false positive and detection gap discovered across the 18-repo corpus was fixed and locked down with exact-span regression tests:
 
 | Rule | Pattern / Capability | Source Repo(s) | Shipped In |
 |---|---|---|---|
@@ -80,3 +82,4 @@ Every false positive and detection gap discovered across the 17-repo corpus was 
 | `FE0202` | Reference-type receiver also passed as `out` parameter (`x.TryGetValue(k, out x)`) | Azure Cosmos DB SDK | `v3.8.0` |
 | `FE0442` | Pointer ownership transfer via `out`/`ref`; `GCHandle.ToIntPtr(gch)` native-callback transfer | Azure Cosmos DB SDK, Confluent Kafka SDK | `v3.8.0` |
 | `FE0419` | Branch-sensitive `ConcurrentDictionary.TryAdd`; `HttpClient` `HttpResponseMessage` retry-loop overwrite leaks + `?.Dispose()` / `if (x != null)` CFG null-branch tracking | Azure Cosmos DB SDK, Confluent Kafka SDK | `v3.8.0` |
+| `FE0419` | Interprocedural field/property/field-backed-collection ownership transfer (`Add`/`TryAdd`/`AddOrUpdate`/`GetOrAdd`/`Enqueue`/`Push`/indexer) | Azure Service Bus SDK | `v3.8.1` |
