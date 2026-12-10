@@ -9,7 +9,7 @@ internal static class InitCommand
 {
     private const string EditorConfigMarker = "# Ferrous Rust-style diagnostics";
 
-    private static readonly string[] ErrorRules =
+    internal static readonly string[] ErrorRules =
     [
         FerrousDiagnostics.InvalidDiscriminatedUnion, FerrousDiagnostics.InvalidNewtype, FerrousDiagnostics.InvalidTypedBuilder, FerrousDiagnostics.InvalidTryFromEnum, FerrousDiagnostics.InvalidInlineVec,
         FerrousDiagnostics.UseAfterMove, FerrousDiagnostics.ConditionalUseAfterMove, FerrousDiagnostics.ConflictingBorrow, FerrousDiagnostics.BorrowEscape,
@@ -17,7 +17,7 @@ internal static class InitCommand
         FerrousDiagnostics.DefaultValueForbidden,
     ];
 
-    private static readonly string[] WarningRules =
+    internal static readonly string[] WarningRules =
     [
         FerrousDiagnostics.MustUseValueDiscarded,
         FerrousDiagnostics.CollectionMutatedWhileBorrowed,

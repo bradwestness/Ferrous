@@ -581,4 +581,76 @@ public sealed class FalsePositiveHardeningTests
             """;
         CompileAssert.VerifySpans(castCases, FerrousDiagnostics.LossyNumericCast);
     }
+
+    [Fact]
+    public void CosmosSweep_OutIntPtrOwnershipTransfer_AndConcurrentDictTryAddLoserDispose()
+    {
+        // FE0442: transferring allocated IntPtr to `out` parameter with catch cleanup must not warn,
+        // while leaking without transfer still warns.
+        const string unmanagedCases = """
+            using System;
+            using System.Runtime.InteropServices;
+
+            public static class UnmanagedDemo
+            {
+                public static void GoodTransferViaOut(int len, out IntPtr bytes)
+                {
+                    IntPtr nativeBytes = IntPtr.Zero;
+                    try
+                    {
+                        nativeBytes = Marshal.AllocCoTaskMem(len);
+                        bytes = nativeBytes;
+                    }
+                    catch
+                    {
+                        if (nativeBytes != IntPtr.Zero)
+                        {
+                            Marshal.FreeCoTaskMem(nativeBytes);
+                        }
+
+                        bytes = IntPtr.Zero;
+                        throw;
+                    }
+                }
+
+                public static void BadLeakWithoutOutTransfer(int len)
+                {
+                    IntPtr [|nativeBytes = Marshal.AllocCoTaskMem(len)|];
+                    _ = nativeBytes;
+                }
+            }
+            """;
+        CompileAssert.VerifySpans(unmanagedCases, FerrousDiagnostics.UnmanagedMemorySafety);
+
+        // FE0419: ConcurrentDictionary.TryAdd transfers ownership on the true branch;
+        // disposing on the false branch produces 0 leaks, while forgetting Dispose on the false branch still reports FE0419.
+        const string tryAddCases = """
+            using System.Collections.Concurrent;
+            using System.Threading;
+
+            public sealed class LimiterCache
+            {
+                private readonly ConcurrentDictionary<string, SemaphoreSlim> _limiters = new();
+
+                public SemaphoreSlim GoodTryAddWithLoserDispose(string key)
+                {
+                    var newLimiter = new SemaphoreSlim(1, 1);
+                    if (!_limiters.TryAdd(key, newLimiter))
+                    {
+                        newLimiter.Dispose();
+                    }
+
+                    return _limiters[key];
+                }
+
+                public SemaphoreSlim BadTryAddMissingLoserDispose(string key)
+                {
+                    var [|leakedLimiter = new SemaphoreSlim(1, 1)|];
+                    _ = _limiters.TryAdd(key, leakedLimiter);
+                    return _limiters[key];
+                }
+            }
+            """;
+        CompileAssert.VerifySpans(tryAddCases, FerrousDiagnostics.ResourceLeak);
+    }
 }

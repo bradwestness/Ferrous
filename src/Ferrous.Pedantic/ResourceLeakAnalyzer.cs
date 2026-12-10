@@ -143,11 +143,16 @@ public sealed class ResourceLeakAnalyzer : DiagnosticAnalyzer
         var predecessors = new List<int>[blockCount];
         var declLocations = new Dictionary<ILocalSymbol, Location>(SymbolEqualityComparer.Default);
 
+        var fallOutStates = new HashSet<ILocalSymbol>[blockCount];
+        var condOutStates = new HashSet<ILocalSymbol>[blockCount];
+        var predEdges = new List<(int Pred, bool IsConditional)>[blockCount];
         for (int i = 0; i < blockCount; i++)
         {
             inStates[i] = new HashSet<ILocalSymbol>(SymbolEqualityComparer.Default);
             outStates[i] = new HashSet<ILocalSymbol>(SymbolEqualityComparer.Default);
-            predecessors[i] = [];
+            fallOutStates[i] = new HashSet<ILocalSymbol>(SymbolEqualityComparer.Default);
+            condOutStates[i] = new HashSet<ILocalSymbol>(SymbolEqualityComparer.Default);
+            predEdges[i] = [];
         }
 
         for (int i = 0; i < blockCount; i++)
@@ -155,12 +160,12 @@ public sealed class ResourceLeakAnalyzer : DiagnosticAnalyzer
             BasicBlock block = cfg.Blocks[i];
             if (block.FallThroughSuccessor?.Destination is { } fall)
             {
-                predecessors[fall.Ordinal].Add(i);
+                predEdges[fall.Ordinal].Add((i, false));
             }
 
             if (block.ConditionalSuccessor?.Destination is { } cond)
             {
-                predecessors[cond.Ordinal].Add(i);
+                predEdges[cond.Ordinal].Add((i, true));
             }
         }
 
@@ -172,9 +177,9 @@ public sealed class ResourceLeakAnalyzer : DiagnosticAnalyzer
             {
                 BasicBlock block = cfg.Blocks[i];
                 var state = new HashSet<ILocalSymbol>(SymbolEqualityComparer.Default);
-                foreach (int pred in predecessors[i])
+                foreach ((int pred, bool isCond) in predEdges[i])
                 {
-                    state.UnionWith(outStates[pred]);
+                    state.UnionWith(isCond ? condOutStates[pred] : fallOutStates[pred]);
                 }
 
                 inStates[i] = new HashSet<ILocalSymbol>(state, SymbolEqualityComparer.Default);
@@ -187,16 +192,17 @@ public sealed class ResourceLeakAnalyzer : DiagnosticAnalyzer
                 if (block.BranchValue is not null)
                 {
                     ProcessOperation(block.BranchValue, state, usingLocals, declLocations, iDisposable, iAsyncDisposable, scopeGuard, scopeGuardT, consumingAttr, context);
-                    if (block.FallThroughSuccessor?.Semantics == ControlFlowBranchSemantics.Return
-                        && ExtractLocal(block.BranchValue) is { } retLocal)
-                    {
-                        state.Remove(retLocal);
-                    }
                 }
 
-                if (!state.SetEquals(outStates[i]))
+                (HashSet<ILocalSymbol> fallState, HashSet<ILocalSymbol> condState) =
+                    ResourceLeakBranchHelper.ComputeBranchOutStates(block, state, ExtractLocal);
+                if (!state.SetEquals(outStates[i])
+                    || !fallState.SetEquals(fallOutStates[i])
+                    || !condState.SetEquals(condOutStates[i]))
                 {
                     outStates[i] = state;
+                    fallOutStates[i] = fallState;
+                    condOutStates[i] = condState;
                     changed = true;
                 }
             }

@@ -324,7 +324,7 @@ public sealed class UnmanagedMemorySafetyAnalyzer : DiagnosticAnalyzer
     {
         SimulateOperation(assign.Value, state, report, context, reported);
         if (Unwrap(assign.Value) is ILocalReferenceOperation transferred
-            && assign.Target is IFieldReferenceOperation or IPropertyReferenceOperation)
+            && assign.Target is IFieldReferenceOperation or IPropertyReferenceOperation or IParameterReferenceOperation { Parameter.RefKind: RefKind.Out or RefKind.Ref })
         {
             state.Remove(transferred.Local);
             return;

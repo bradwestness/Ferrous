@@ -522,6 +522,69 @@ public sealed class ConcurrencyAnalyzerTests
         Assert.Equal(2, diagnostics.Count(static d => d.Id == DetachedTaskAnalyzer.DetachedTaskInScopeDiagnosticId));
     }
 
+    [Fact]
+    public async Task FE0504_AsyncLambdaInsideNonAsyncMethod_DoesNotFalsePositive()
+    {
+        const string code = """
+            using System;
+            using System.Threading.Tasks;
+
+            public sealed class DummyRes : IDisposable
+            {
+                public int Value => 42;
+                public void Dispose() { }
+            }
+
+            public static class Demo
+            {
+                private static Task<int> RunHelper(Func<Task<int>> fn) => fn();
+                private static Task<int> UseAsync(DummyRes r) => Task.FromResult(r.Value);
+
+                // OK: `using` and `return` are inside an async lambda, not the outer non-async method.
+                public static Task<int> GoodTaskRunAsyncLambda()
+                {
+                    return Task.Run(async () =>
+                    {
+                        using var res = new DummyRes();
+                        return await UseAsync(res);
+                    });
+                }
+
+                // OK: async lambda passed to helper method.
+                public static Task<int> GoodHelperAsyncLambda()
+                {
+                    return RunHelper(async () =>
+                    {
+                        using var res = new DummyRes();
+                        await Task.Yield();
+                        return res.Value;
+                    });
+                }
+
+                // BAD: non-async method directly returns unawaited Task using disposed resource.
+                public static Task<int> BadDirectReturn()
+                {
+                    using var res = new DummyRes();
+                    return UseAsync(res); // FE0504
+                }
+
+                // BAD: non-async lambda returning unawaited Task using disposed resource.
+                public static Task<int> BadNonAsyncLambda()
+                {
+                    return RunHelper(() =>
+                    {
+                        using var res = new DummyRes();
+                        return UseAsync(res); // FE0504
+                    });
+                }
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(code, new DisposedBeforeAwaitAnalyzer());
+        Diagnostic[] fe0504 = diagnostics.Where(static d => d.Id == DisposedBeforeAwaitAnalyzer.DiagnosticId).ToArray();
+        Assert.Equal(2, fe0504.Length);
+    }
+
     private static async Task<ImmutableArray<Diagnostic>> AnalyzeAsync(string source, DiagnosticAnalyzer? analyzer = null)
     {
         SyntaxTree tree = CSharpSyntaxTree.ParseText(source);

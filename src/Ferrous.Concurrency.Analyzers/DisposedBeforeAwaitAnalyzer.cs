@@ -45,12 +45,7 @@ public sealed class DisposedBeforeAwaitAnalyzer : DiagnosticAnalyzer
 
     private static void AnalyzeOperationBlock(OperationBlockAnalysisContext context)
     {
-        if (context.OwningSymbol is not IMethodSymbol { IsAsync: false } method)
-        {
-            return;
-        }
-
-        if (!IsTaskLike(method.ReturnType))
+        if (context.OwningSymbol is not IMethodSymbol method)
         {
             return;
         }
@@ -68,10 +63,32 @@ public sealed class DisposedBeforeAwaitAnalyzer : DiagnosticAnalyzer
             {
                 if (op is IReturnOperation { ReturnedValue: not null } ret)
                 {
-                    CheckReturnOperation(context, method, ret, usingScopes);
+                    IMethodSymbol enclosing = GetEnclosingCallable(ret, method);
+                    if (!enclosing.IsAsync && IsTaskLike(enclosing.ReturnType))
+                    {
+                        CheckReturnOperation(context, enclosing, ret, usingScopes);
+                    }
                 }
             }
         }
+    }
+
+    private static IMethodSymbol GetEnclosingCallable(IOperation operation, IMethodSymbol outerMethod)
+    {
+        for (IOperation? current = operation.Parent; current is not null; current = current.Parent)
+        {
+            if (current is IAnonymousFunctionOperation anon)
+            {
+                return anon.Symbol;
+            }
+
+            if (current is ILocalFunctionOperation localFunc)
+            {
+                return localFunc.Symbol;
+            }
+        }
+
+        return outerMethod;
     }
 
     private static void CollectUsingScopes(IOperation root, Dictionary<ILocalSymbol, UsingScopeInfo> usingScopes)

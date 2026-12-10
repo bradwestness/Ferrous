@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **`Ferrous.Concurrency.Analyzers` (`FE0504`):** Resolved the nearest enclosing callable (`IAnonymousFunctionOperation` / `ILocalFunctionOperation`) for each `IReturnOperation` so `using` + `return` inside an `async` lambda (e.g. `Task.Run(async () => { using var x = ...; return await ...; })`) inside a non-`async` outer method no longer triggers false positives, while still flagging non-`async` lambdas/methods that return unawaited tasks capturing disposed resources.
+- **`Ferrous.Ownership` (`FE0202`):** Exempted passing a reference-type variable simultaneously as receiver and `out` parameter (`node.TryGetValue(key, out node)`) when not annotated `[BorrowMut]`, while preserving checks for `ref` parameters and value-type receivers.
+- **`Ferrous.Pedantic` (`FE0442`):** Recognized ownership transfer of unmanaged pointers (`Marshal.AllocCoTaskMem` / `AllocHGlobal` / `NativeMemory.Alloc*`) assigned to `out` or `ref` parameters.
+- **`Ferrous.Pedantic` (`FE0419`):** Added branch-sensitive `ConcurrentDictionary.TryAdd` ownership tracking on field/property-backed collections so `if (!dict.TryAdd(key, x)) { x.Dispose(); }` no longer false-positives while forgetting `Dispose()` on the `false` branch still reports a leak.
+- **`Ferrous.Tool` (`dotnet fe check --warn-only`):** Emitted a temporary `.globalconfig` downgrading error-default Ferrous rules (`InitCommand.ErrorRules`, such as `FE0201`–`FE0203`) to `warning` so `--warn-only` sweeps always complete and emit full SARIF reports.
+
 ## [3.7.2] - 2026-12-07
 
 ### Fixed

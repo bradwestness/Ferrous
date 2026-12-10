@@ -112,6 +112,59 @@ public sealed class BorrowAnalyzerTests
         Assert.Contains(fe0203, d => d.GetMessage(CultureInfo.InvariantCulture).Contains("capturing it in a closure", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task FE0202_ReferenceTypeReceiverWithOutSameVariable_DoesNotFalsePositive()
+    {
+        const string code = """
+            public sealed class TreeNode
+            {
+                public bool TryGetChild(string key, out TreeNode child)
+                {
+                    child = this;
+                    return true;
+                }
+
+                public void Swap(ref TreeNode other)
+                {
+                    other = this;
+                }
+            }
+
+            public struct ValueNode
+            {
+                public int X;
+                public bool TryNext(out ValueNode next)
+                {
+                    next = this;
+                    return true;
+                }
+            }
+
+            public static class Demo
+            {
+                public static bool GoodRefTypeOut(TreeNode node)
+                {
+                    // Safe in C#: reference-type receiver evaluated before `out` slot assignment.
+                    return node.TryGetChild("k", out node);
+                }
+
+                public static void BadRefTypeRef(TreeNode node)
+                {
+                    node.Swap(ref node); // FE0202
+                }
+
+                public static bool BadValueTypeOut(ValueNode node)
+                {
+                    return node.TryNext(out node); // FE0202
+                }
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diagnostics = await AnalyzeAsync(code);
+        Diagnostic[] fe0202 = diagnostics.Where(static d => d.Id == BorrowAnalyzer.ConflictingBorrowDiagnosticId).ToArray();
+        Assert.Equal(2, fe0202.Length);
+    }
+
     private static async Task<ImmutableArray<Diagnostic>> AnalyzeAsync(string source)
     {
         SyntaxTree tree = CSharpSyntaxTree.ParseText(source);
