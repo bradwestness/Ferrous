@@ -102,7 +102,7 @@ internal static class AsyncPedanticChecker
         string typeName = namedType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
         if (expr is IInvocationOperation inv)
         {
-            if (IsFaultObservingContinuation(inv))
+            if (IsFaultObservingContinuation(inv) || IsInterlockedSwap(inv))
             {
                 return;
             }
@@ -149,6 +149,10 @@ internal static class AsyncPedanticChecker
         return operand is IInvocationOperation { TargetMethod.Name: "WhenAny" } whenAny
             && whenAny.TargetMethod.ContainingType?.ToDisplayString() == "System.Threading.Tasks.Task";
     }
+
+    private static bool IsInterlockedSwap(IInvocationOperation inv)
+        => inv.TargetMethod.Name is "CompareExchange" or "Exchange"
+            && inv.TargetMethod.ContainingType?.ToDisplayString() == "System.Threading.Interlocked";
 
     public static void ReportPendingUnawaitedTasks(
         CompilationAnalysisContext context,

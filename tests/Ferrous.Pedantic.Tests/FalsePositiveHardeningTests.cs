@@ -876,4 +876,72 @@ public sealed class FalsePositiveHardeningTests
             """;
         CompileAssert.VerifySpans(source, FerrousDiagnostics.UnmanagedMemorySafety, new CompileAssertOptions { AllowUnsafe = true });
     }
+
+    [Fact]
+    public void SqlClientSweep_FE0439_AsSpanClearAndFillExempt_WhileReadStillReports()
+    {
+        const string source = """
+            using System;
+            using System.Buffers;
+
+            public sealed class BufferUser
+            {
+                public void GoodClearAndFill(int length)
+                {
+                    byte[] array = ArrayPool<byte>.Shared.Rent(length);
+                    try
+                    {
+                        array.AsSpan().Clear();
+                        array.AsSpan().Fill(0);
+                        array.AsMemory().Span.Clear();
+                        array.AsSpan(0, length).Fill(1);
+                    }
+                    finally
+                    {
+                        ArrayPool<byte>.Shared.Return(array);
+                    }
+                }
+
+                public int BadUnslicedReadStillReports(int length)
+                {
+                    byte[] array = ArrayPool<byte>.Shared.Rent(length);
+                    try
+                    {
+                        return [|array.AsSpan()|].Length;
+                    }
+                    finally
+                    {
+                        ArrayPool<byte>.Shared.Return(array);
+                    }
+                }
+            }
+            """;
+        CompileAssert.VerifySpans(source, FerrousDiagnostics.ArrayPoolLifecycleViolation);
+    }
+
+    [Fact]
+    public void SqlClientSweep_FE0408_InterlockedCompareExchangeAndExchangeExempt_WhileRealTaskStillReports()
+    {
+        const string source = """
+            using System.Threading;
+            using System.Threading.Tasks;
+
+            public sealed class TaskSlot
+            {
+                private Task? _current;
+
+                public void GoodSwap(Task next)
+                {
+                    Interlocked.CompareExchange(ref _current, null, next);
+                    Interlocked.Exchange(ref _current, next);
+                }
+
+                public void BadUnawaitedStillReports()
+                {
+                    [|Task.Delay(1);|]
+                }
+            }
+            """;
+        CompileAssert.VerifySpans(source, FerrousDiagnostics.UnawaitedTask);
+    }
 }

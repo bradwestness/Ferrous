@@ -211,7 +211,7 @@ internal static class CheckCommand
 
         if (File.Exists(options.TargetPath))
         {
-            args.Add(options.TargetPath);
+            args.Add(Path.GetFullPath(options.TargetPath));
         }
 
         args.Add("--no-incremental");
