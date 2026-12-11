@@ -390,8 +390,9 @@ public sealed class ArrayPoolSafetyAnalyzer : DiagnosticAnalyzer
         if (inv.TargetMethod.Name is "AsSpan" or "AsMemory"
             && inv.TargetMethod.ContainingType?.ToDisplayString() == "System.MemoryExtensions"
             && inv.Arguments.Length == 1
-            && !IsImmediatelySliced(inv)
-            && !IsMemoryMarshalGetReferenceOnly(inv, cfg)
+            && !Checkers.ArrayPoolSpanUseHelper.IsImmediatelySliced(inv)
+            && !Checkers.ArrayPoolSpanUseHelper.IsWriteOnlyReset(inv)
+            && !Checkers.ArrayPoolSpanUseHelper.IsMemoryMarshalGetReferenceOnly(inv, cfg)
             && Unwrap(inv.Arguments[0].Value) is ILocalReferenceOperation unslicedBuf
             && state.TryGetValue(unslicedBuf.Local, out BufferState unslicedState)
             && unslicedState.Status == BufferStatus.Rented
@@ -451,109 +452,6 @@ public sealed class ArrayPoolSafetyAnalyzer : DiagnosticAnalyzer
 
         return null;
     }
-
-    private static bool IsImmediatelySliced(IInvocationOperation inv)
-    {
-        IOperation? parent = inv.Parent;
-        while (parent is IConversionOperation or IParenthesizedOperation)
-        {
-            parent = parent.Parent;
-        }
-
-        if (parent is IInvocationOperation { TargetMethod.Name: "Slice" })
-        {
-            return true;
-        }
-
-        if (parent is IPropertyReferenceOperation { Arguments.Length: 1 } propRef
-            && propRef.Arguments[0].Value.Type?.Name == "Range")
-        {
-            return true;
-        }
-
-        return inv.Syntax.Parent is Microsoft.CodeAnalysis.CSharp.Syntax.ElementAccessExpressionSyntax;
-    }
-
-    private static bool IsMemoryMarshalGetReferenceOnly(IInvocationOperation inv, ControlFlowGraph cfg)
-    {
-        if (IsMemoryMarshalGetReferenceArg(inv))
-        {
-            return true;
-        }
-
-        IOperation? parent = inv.Parent;
-        while (parent is IConversionOperation or IParenthesizedOperation)
-        {
-            parent = parent.Parent;
-        }
-
-        ILocalSymbol? spanLocal = parent switch
-        {
-            IVariableInitializerOperation { Parent: IVariableDeclaratorOperation decl } => decl.Symbol,
-            ISimpleAssignmentOperation { Target: ILocalReferenceOperation target } => target.Local,
-            _ => null,
-        };
-
-        if (spanLocal is null)
-        {
-            return false;
-        }
-
-        bool sawRead = false;
-        foreach (BasicBlock block in cfg.Blocks)
-        {
-            foreach (IOperation root in EnumerateBlockRoots(block))
-            {
-                foreach (IOperation op in root.DescendantsAndSelf())
-                {
-                    if (op is ILocalReferenceOperation localRef
-                        && SymbolEqualityComparer.Default.Equals(localRef.Local, spanLocal))
-                    {
-                        if (localRef.Parent is ISimpleAssignmentOperation assign && ReferenceEquals(assign.Target, localRef))
-                        {
-                            continue;
-                        }
-
-                        if (!IsMemoryMarshalGetReferenceArg(localRef))
-                        {
-                            return false;
-                        }
-
-                        sawRead = true;
-                    }
-                }
-            }
-        }
-
-        return sawRead;
-    }
-
-    private static IEnumerable<IOperation> EnumerateBlockRoots(BasicBlock block)
-    {
-        foreach (IOperation op in block.Operations)
-        {
-            yield return op;
-        }
-
-        if (block.BranchValue is not null)
-        {
-            yield return block.BranchValue;
-        }
-    }
-
-    private static bool IsMemoryMarshalGetReferenceArg(IOperation op)
-    {
-        IOperation? parent = op.Parent;
-        while (parent is IConversionOperation or IParenthesizedOperation)
-        {
-            parent = parent.Parent;
-        }
-
-        return parent is IArgumentOperation { Parent: IInvocationOperation call }
-            && call.TargetMethod.Name == "GetReference"
-            && call.TargetMethod.ContainingType?.ToDisplayString() == "System.Runtime.InteropServices.MemoryMarshal";
-    }
-
     private static void MarkReturned(ILocalSymbol rootBuffer, Location returnLoc, Dictionary<ILocalSymbol, BufferState> state)
     {
         var toUpdate = new List<ILocalSymbol>();

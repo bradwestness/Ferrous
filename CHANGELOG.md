@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.8.4] - 2026-12-11
+
+### Fixed
+- **`Ferrous.Pedantic` (`FE0439`):** Exempted write-only buffer resets (`array.AsSpan().Clear()`, `array.AsSpan().Fill(...)`, `array.AsMemory().Span.Clear()`) on rented `ArrayPool<T>` arrays (eliminating false positives such as `Microsoft.Data.SqlClient`'s `SniNativeWrapper`) while continuing to flag unsliced reads.
+- **`Ferrous.Pedantic` (`FE0408`):** Exempted `Interlocked.CompareExchange` and `Interlocked.Exchange` calls returning a previously stored `Task` reference (eliminating false positives in `SqlConnection`, `SqlSequentialStream`, and `SqlSequentialTextReader`).
+- **`Ferrous.Tool` (`dotnet fe check`):** Normalized relative `.csproj`/`.sln` target paths via `Path.GetFullPath(...)` before invoking `dotnet build` from the project directory, fixing `MSB1009` on relative paths.
+
 ## [3.8.3] - 2026-12-10
 
 ### Fixed

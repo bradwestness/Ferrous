@@ -312,4 +312,40 @@ public sealed class CheckCommandTests
             }
         }
     }
+
+    [Fact]
+    public void Check_RelativeProjectPath_Succeeds()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), $"ferrous-rel-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        string originalCwd = Directory.GetCurrentDirectory();
+        try
+        {
+            string proj = Path.Combine(dir, "RelDemo.csproj");
+            File.WriteAllText(proj, """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net10.0</TargetFramework>
+                  </PropertyGroup>
+                </Project>
+                """);
+            File.WriteAllText(Path.Combine(dir, "Clean.cs"), "public sealed class Clean { }\n");
+
+            Directory.SetCurrentDirectory(Path.GetTempPath());
+            string relPath = Path.Combine(Path.GetFileName(dir), "RelDemo.csproj");
+            using var stdout = new StringWriter();
+            using var stderr = new StringWriter();
+            int exit = FerrousCli.Run(["check", relPath, "--warn-only"], stdout, stderr);
+
+            Assert.Equal(0, exit);
+        }
+        finally
+        {
+            Directory.SetCurrentDirectory(originalCwd);
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
+    }
 }
