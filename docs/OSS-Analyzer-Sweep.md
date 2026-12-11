@@ -26,12 +26,15 @@ To validate stability (`0 AD0001` crashes) and precision across real-world .NET 
 | **Microsoft.Azure.StackExchangeRedis** | `FE0500` | `TokenManager.ReauthenticateConnectionsAsync` mutated `bool allServersReauthenticated` unsafely across concurrent `Task.Run` tasks (alongside the lost-start heartbeat timer race). | [Issue #103](https://github.com/Azure/Microsoft.Azure.StackExchangeRedis/issues/103) · [PR #104](https://github.com/Azure/Microsoft.Azure.StackExchangeRedis/pull/104) | Open |
 | **StackExchange.Redis** | `FE0434` | `MultiGroupMultiplexer.DropAll()` canceled `_pollCancellation` (`CancellationTokenSource`) without disposing it (fixed alongside `AddAsync`/`RunHealthCheckAsync` disposal races). | [Issue #3451](https://github.com/seredis/StackExchange.Redis/issues/3451) · [PR #3452](https://github.com/seredis/StackExchange.Redis/pull/3452) | Open |
 | **StackExchange.Redis** | `FE0505`, `FE0419` | `PhysicalConnection.OnBridgeHeartbeat()` invoked `Shutdown()` while holding `lock (_writtenAwaitingResponse)` (lock-order cycle with `QuitAllServers()`'s `lock (servers)`), and `TaskExtensions.TimeoutAfter` leaked its `CancellationTokenSource` on every call. | [Issue #3453](https://github.com/seredis/StackExchange.Redis/issues/3453) · [PR #3454](https://github.com/seredis/StackExchange.Redis/pull/3454) | Open |
+| **Microsoft.Data.SqlClient** | `FE0419` | `SqlConnectionFactory.TryGetConnection` leaked `CancellationTokenSource` when `ConnectionTimeout * 1000` overflowed `int` (> 2,147,483 s) in `CancelAfter` (and armed `CancelAfter` after scheduling completion). | [Issue #5240](https://github.com/dotnet/SqlClient/issues/5240) · [PR #5241](https://github.com/dotnet/SqlClient/pull/5241) | Open |
+| **Microsoft.Data.SqlClient** | `FE0506` | `SslOverTdsStream.WriteAsync` dropped `CancellationToken` on `_stream.FlushAsync()`. | [Issue #5242](https://github.com/dotnet/SqlClient/issues/5242) · [PR #5243](https://github.com/dotnet/SqlClient/pull/5243) | Open |
+| **Microsoft.Data.SqlClient** | `FE0419` | `SniCommon.ValidateSslServerCertificate` and `VirtualSecureModeEnclaveProviderBase` allocated undisposed `X509Chain` instances (and `SniCommon` had a duplicate `{0}` SNI trace format placeholder). | [Issue #5248](https://github.com/dotnet/SqlClient/issues/5248) · [PR #5249](https://github.com/dotnet/SqlClient/pull/5249) | Open |
 
 ---
 
-## 20-Repository Corpus Results
+## 21-Repository Corpus Results
 
-All 20 repositories below built cleanly with **0 `AD0001` analyzer crashes** across `netstandard2.0`, `net8.0`, `net9.0`, `net10.0`, and `net11.0`:
+All 21 repositories below built cleanly with **0 `AD0001` analyzer crashes** across `netstandard2.0`, `net8.0`, `net9.0`, `net10.0`, and `net11.0`:
 | Repository | Project(s) Swept | TFM | Total `FE*` | `AD0001` |
 |---|---|---|---:|---:|
 | **Polly** (`App-vNext/Polly`) | `Polly.Core` | `net10.0` | 50 | 0 |
@@ -54,6 +57,7 @@ All 20 repositories below built cleanly with **0 `AD0001` analyzer crashes** acr
 | **Azure Service Bus SDK** (`Azure/azure-sdk-for-net`) | `Azure.Messaging.ServiceBus` (`7.22.0-beta.1`) | `netstandard2.0`–`net10.0` | 278 | 0 |
 | **StackExchange.Redis** (`StackExchange/StackExchange.Redis`) | `StackExchange.Redis` + `RESPite` | `net10.0` | 837 | 0 |
 | **Microsoft.Azure.StackExchangeRedis** (`Azure/Microsoft.Azure.StackExchangeRedis`) | `Microsoft.Azure.StackExchangeRedis` | `net10.0` | 61 | 0 |
+| **Microsoft.Data.SqlClient** (`dotnet/SqlClient`) | `SqlClient` + `Extensions.Azure` + `AKV` | `net10.0` | 1,545 | 0 |
 
 **Targeted annotation probes (`FE0205`, `FE0413`/`FE0422`):** Re-swept 8 repos (~6,900 diagnostics, `0 AD0001`) with `[MustUse]` on 9 `Npgsql`/`Garnet` disposable guard structs (`0` FPs) and `[NoAlloc]` on 12 `Npgsql` open-generic `PoolingAsyncValueTaskMethodBuilder<>` methods and 20 `Markdig` `StringSlice` methods (`0` FPs after exempting cold `throw`, `[Conditional]`, `[DoesNotReturn]`, and self-recursive `FE0422` chains).
 
@@ -61,7 +65,7 @@ All 20 repositories below built cleanly with **0 `AD0001` analyzer crashes** acr
 
 ## Analyzer Improvements & Hardening Driven by Sweeps
 
-Every false positive and detection gap discovered across the 20-repo corpus was fixed and locked down with exact-span regression tests:
+Every false positive and detection gap discovered across the 21-repo corpus was fixed and locked down with exact-span regression tests:
 
 | Rule | Pattern / Capability | Source Repo(s) | Shipped In |
 |---|---|---|---|
@@ -83,3 +87,6 @@ Every false positive and detection gap discovered across the 20-repo corpus was 
 | `FE0419` | `ControlFlowBranch.FinallyRegions` disposal subtraction along CFG exit edges + ownership transfer via local aliases of external property/field-backed collections | Npgsql | `v3.8.2` |
 | `FE0505` | Freshly allocated local receiver filtering (skips cross-instance edges from `this` locks into `new T()` instance locks while preserving same-instance and static cycles) | Npgsql | `v3.8.2` |
 | `FE0442` | `GCHandle` ownership transfer into `new System.Buffers.MemoryHandle(...)` (preserving use-after-free detection on freed handles) | StackExchange.Redis (`RESPite`) | `v3.8.3` |
+| `FE0439` | Write-only buffer resets (`Array.AsSpan().Clear()` / `.Fill(...)`, `Array.AsMemory().Span.Clear()`) on rented `ArrayPool<T>` arrays | Microsoft.Data.SqlClient | `v3.8.4` |
+| `FE0408` | `Interlocked.Exchange` / `Interlocked.CompareExchange` discarding a previous `Task` / `Task<T>` reference during atomic slot swaps | Microsoft.Data.SqlClient | `v3.8.4` |
+| `Ferrous.Tool` | Normalized relative `.csproj` / `.sln` target paths via `Path.GetFullPath(...)` before invoking `dotnet build` from the project directory | Microsoft.Data.SqlClient | `v3.8.4` |
