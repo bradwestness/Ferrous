@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.8.5] - 2026-12-12
+
 ### Fixed
 - **`Ferrous.Pedantic` (`FE0434`):** Exempted timerless, unlinked `CancellationTokenSource` fields (`new CancellationTokenSource()` without `CancelAfter(...)` or `WaitHandle` access) while continuing to flag timer-constructed (`new CancellationTokenSource(delay)`), `CancelAfter`-armed, `CreateLinkedTokenSource(...)`-initialized, and `WaitHandle`-accessing fields; also followed explicit interface implementations (`IDisposable.Dispose` / `IAsyncDisposable.DisposeAsync`) and their helper methods when verifying field disposal.
 
