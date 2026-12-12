@@ -124,6 +124,8 @@ public sealed class OwnedDisposableFieldAnalyzer : DiagnosticAnalyzer
         var ctorNewAssigned = CollectFieldsInitializedWithNewInCtors(type);
         bool accessesWaitHandle = TypeAccessesAvailableWaitHandle(type);
 
+        bool typeAccessesTokenWaitHandle = TypeContainsIdentifier(type, "WaitHandle");
+
         foreach (ISymbol member in type.GetMembers())
         {
             if (member is not IFieldSymbol { IsStatic: false, IsConst: false, IsImplicitlyDeclared: false } field)
@@ -141,21 +143,32 @@ public sealed class OwnedDisposableFieldAnalyzer : DiagnosticAnalyzer
                 continue;
             }
 
-            bool initializedWithNew = FieldHasNewInitializer(field) || ctorNewAssigned.Contains(field.Name);
-            if (initializedWithNew)
+            bool initializedOwned = FieldHasOwnedInitializer(field) || ctorNewAssigned.Contains(field.Name);
+            if (!initializedOwned)
             {
-                result.Add(field);
+                continue;
             }
+
+            if (field.Type.OriginalDefinition.ToDisplayString() == "System.Threading.CancellationTokenSource"
+                && !CancellationTokenSourceNeedsDisposal(type, field, typeAccessesTokenWaitHandle))
+            {
+                continue;
+            }
+
+            result.Add(field);
         }
 
         return result;
     }
 
     private static bool TypeAccessesAvailableWaitHandle(INamedTypeSymbol type)
+        => TypeContainsIdentifier(type, "AvailableWaitHandle");
+
+    private static bool TypeContainsIdentifier(INamedTypeSymbol type, string text)
     {
         foreach (SyntaxReference syntaxRef in type.DeclaringSyntaxReferences)
         {
-            if (syntaxRef.GetSyntax().ToString().Contains("AvailableWaitHandle", StringComparison.Ordinal))
+            if (syntaxRef.GetSyntax().ToString().Contains(text, StringComparison.Ordinal))
             {
                 return true;
             }
@@ -164,17 +177,103 @@ public sealed class OwnedDisposableFieldAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
-    private static bool FieldHasNewInitializer(IFieldSymbol field)
+    private static bool FieldHasOwnedInitializer(IFieldSymbol field)
     {
         foreach (SyntaxReference syntaxRef in field.DeclaringSyntaxReferences)
         {
-            if (syntaxRef.GetSyntax() is VariableDeclaratorSyntax { Initializer.Value: BaseObjectCreationExpressionSyntax })
+            if (syntaxRef.GetSyntax() is VariableDeclaratorSyntax { Initializer.Value: ExpressionSyntax value }
+                && IsOwnedInitializationExpression(value))
             {
                 return true;
             }
         }
 
         return false;
+    }
+
+    private static bool IsOwnedInitializationExpression(ExpressionSyntax expression)
+        => expression is BaseObjectCreationExpressionSyntax || IsCreateLinkedTokenSourceInvocation(expression);
+
+    private static bool IsCreateLinkedTokenSourceInvocation(ExpressionSyntax expression)
+        => expression is InvocationExpressionSyntax inv
+            && ExtractInvokedMethodName(inv.Expression) == "CreateLinkedTokenSource";
+
+    private static bool CancellationTokenSourceNeedsDisposal(
+        INamedTypeSymbol type,
+        IFieldSymbol field,
+        bool typeAccessesTokenWaitHandle)
+    {
+        if (typeAccessesTokenWaitHandle)
+        {
+            return true;
+        }
+
+        foreach (SyntaxReference syntaxRef in field.DeclaringSyntaxReferences)
+        {
+            if (syntaxRef.GetSyntax() is VariableDeclaratorSyntax { Initializer.Value: ExpressionSyntax init }
+                && IsResourcefulCtsCreation(init))
+            {
+                return true;
+            }
+        }
+
+        return TypeArmsCtsField(type, field.Name);
+    }
+
+    private static bool IsResourcefulCtsCreation(ExpressionSyntax expression)
+    {
+        if (IsCreateLinkedTokenSourceInvocation(expression))
+        {
+            return true;
+        }
+
+        return expression is BaseObjectCreationExpressionSyntax { ArgumentList.Arguments.Count: > 0 };
+    }
+
+    private static bool TypeArmsCtsField(INamedTypeSymbol type, string fieldName)
+    {
+        foreach (SyntaxReference syntaxRef in type.DeclaringSyntaxReferences)
+        {
+            SyntaxNode node = syntaxRef.GetSyntax();
+            foreach (AssignmentExpressionSyntax assign in node.DescendantNodes().OfType<AssignmentExpressionSyntax>())
+            {
+                if (ExtractFieldTargetName(assign.Left) == fieldName && IsResourcefulCtsCreation(assign.Right))
+                {
+                    return true;
+                }
+            }
+
+            foreach (InvocationExpressionSyntax inv in node.DescendantNodes().OfType<InvocationExpressionSyntax>())
+            {
+                if (inv.Expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "CancelAfter", Expression: ExpressionSyntax receiver }
+                    && ExtractFieldTargetName(receiver) == fieldName)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static string ExtractFieldTargetName(ExpressionSyntax expression)
+    {
+        return expression switch
+        {
+            IdentifierNameSyntax id => id.Identifier.ValueText,
+            MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax, Name: IdentifierNameSyntax id } => id.Identifier.ValueText,
+            _ => string.Empty,
+        };
+    }
+
+    private static string? ExtractInvokedMethodName(ExpressionSyntax expression)
+    {
+        return expression switch
+        {
+            IdentifierNameSyntax id => id.Identifier.ValueText,
+            MemberAccessExpressionSyntax { Name: IdentifierNameSyntax id } => id.Identifier.ValueText,
+            _ => null,
+        };
     }
 
     private static HashSet<string> CollectFieldsInitializedWithNewInCtors(INamedTypeSymbol type)
@@ -187,14 +286,9 @@ public sealed class OwnedDisposableFieldAnalyzer : DiagnosticAnalyzer
                 SyntaxNode node = syntaxRef.GetSyntax();
                 foreach (AssignmentExpressionSyntax assign in node.DescendantNodes().OfType<AssignmentExpressionSyntax>())
                 {
-                    if (assign.Right is BaseObjectCreationExpressionSyntax)
+                    if (IsOwnedInitializationExpression(assign.Right))
                     {
-                        string targetName = assign.Left switch
-                        {
-                            IdentifierNameSyntax id => id.Identifier.ValueText,
-                            MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax, Name: IdentifierNameSyntax id } => id.Identifier.ValueText,
-                            _ => string.Empty,
-                        };
+                        string targetName = ExtractFieldTargetName(assign.Left);
                         if (targetName.Length > 0)
                         {
                             names.Add(targetName);
@@ -210,30 +304,46 @@ public sealed class OwnedDisposableFieldAnalyzer : DiagnosticAnalyzer
     private static string CollectDisposeMethodsSource(INamedTypeSymbol type)
     {
         var methodsByName = new Dictionary<string, List<SyntaxNode>>(StringComparer.Ordinal);
+        var entryDecls = new List<SyntaxNode>();
+
         foreach (ISymbol member in type.GetMembers())
         {
-            if (member is not IMethodSymbol { MethodKind: MethodKind.Ordinary } method)
+            if (member is not IMethodSymbol { MethodKind: MethodKind.Ordinary or MethodKind.ExplicitInterfaceImplementation } method)
             {
                 continue;
             }
 
-            if (!methodsByName.TryGetValue(method.Name, out List<SyntaxNode>? nodes))
-            {
-                nodes = [];
-                methodsByName[method.Name] = nodes;
-            }
-
+            bool isDisposeEntry = IsDisposeEntryPoint(method);
             foreach (SyntaxReference syntaxRef in method.DeclaringSyntaxReferences)
             {
-                nodes.Add(syntaxRef.GetSyntax());
+                SyntaxNode syntax = syntaxRef.GetSyntax();
+                if (isDisposeEntry)
+                {
+                    entryDecls.Add(syntax);
+                }
+
+                if (method.MethodKind == MethodKind.Ordinary)
+                {
+                    if (!methodsByName.TryGetValue(method.Name, out List<SyntaxNode>? nodes))
+                    {
+                        nodes = [];
+                        methodsByName[method.Name] = nodes;
+                    }
+
+                    nodes.Add(syntax);
+                }
             }
         }
 
         var parts = new List<string>();
         var visited = new HashSet<string>(StringComparer.Ordinal);
         var queue = new Queue<string>();
-        queue.Enqueue("Dispose");
-        queue.Enqueue("DisposeAsync");
+
+        foreach (SyntaxNode decl in entryDecls)
+        {
+            parts.Add(decl.ToString());
+            EnqueueCalledHelpers(decl, methodsByName, visited, queue);
+        }
 
         while (queue.Count > 0)
         {
@@ -251,6 +361,27 @@ public sealed class OwnedDisposableFieldAnalyzer : DiagnosticAnalyzer
         }
 
         return string.Join("\n", parts);
+    }
+
+    private static bool IsDisposeEntryPoint(IMethodSymbol method)
+    {
+        if (method.Name is "Dispose" or "DisposeAsync")
+        {
+            return true;
+        }
+
+        if (method.MethodKind == MethodKind.ExplicitInterfaceImplementation)
+        {
+            foreach (IMethodSymbol ifaceMethod in method.ExplicitInterfaceImplementations)
+            {
+                if (ifaceMethod.Name is "Dispose" or "DisposeAsync")
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private static void EnqueueCalledHelpers(
@@ -303,7 +434,8 @@ public sealed class OwnedDisposableFieldAnalyzer : DiagnosticAnalyzer
     {
         foreach (ISymbol member in type.GetMembers())
         {
-            if (member is IMethodSymbol { Name: "Dispose" or "DisposeAsync" } method
+            if (member is IMethodSymbol method
+                && IsDisposeEntryPoint(method)
                 && HasDisposableSuppression(method))
             {
                 return true;
