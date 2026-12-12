@@ -210,6 +210,118 @@ public sealed class PedanticV26AnalyzerTests
     }
 
     [Fact]
+    public void OwnedDisposableField_DistinguishesTimerlessCancellationTokenSource_AndFollowsExplicitInterfaceDispose()
+    {
+        const string okCode = """
+            using System;
+            using System.IO;
+            using System.Threading;
+            using System.Threading.Tasks;
+
+            public sealed class ShutdownSignal
+            {
+                private readonly CancellationTokenSource _shutdown = new();
+
+                public CancellationToken Token => _shutdown.Token;
+
+                public void Stop() => _shutdown.Cancel();
+            }
+
+            public sealed class ExplicitAsyncDisposer : IAsyncDisposable
+            {
+                private readonly MemoryStream _stream = new();
+                private readonly CancellationTokenSource _poll = new();
+
+                ValueTask IAsyncDisposable.DisposeAsync() => DropAll();
+
+                private ValueTask DropAll()
+                {
+                    _poll.Cancel();
+                    _stream.Dispose();
+                    return default;
+                }
+            }
+            """;
+
+        CompileAssert.Succeeds(okCode);
+
+        const string timerCtorCode = """
+            using System;
+            using System.Threading;
+
+            public sealed class TimerCtsOwner
+            {
+                private readonly CancellationTokenSource _cts = new(TimeSpan.FromSeconds(5));
+                public CancellationToken Token => _cts.Token;
+            }
+            """;
+        Assert.Single(
+            CompileAssert.Fails(timerCtorCode, OwnedDisposableFieldAnalyzer.DiagnosticId).Diagnostics,
+            static d => d.Id == FerrousDiagnostics.OwnedDisposableFieldNotDisposed);
+
+        const string cancelAfterCode = """
+            using System.Threading;
+
+            public sealed class CancelAfterOwner
+            {
+                private readonly CancellationTokenSource _cts = new();
+                public void Arm() => _cts.CancelAfter(1000);
+            }
+            """;
+        Assert.Single(
+            CompileAssert.Fails(cancelAfterCode, OwnedDisposableFieldAnalyzer.DiagnosticId).Diagnostics,
+            static d => d.Id == FerrousDiagnostics.OwnedDisposableFieldNotDisposed);
+
+        const string linkedCtsCode = """
+            using System.Threading;
+
+            public sealed class LinkedCtsOwner
+            {
+                private readonly CancellationTokenSource _linked;
+
+                public LinkedCtsOwner(CancellationToken parent)
+                {
+                    _linked = CancellationTokenSource.CreateLinkedTokenSource(parent);
+                }
+
+                public CancellationToken Token => _linked.Token;
+            }
+            """;
+        Assert.Single(
+            CompileAssert.Fails(linkedCtsCode, OwnedDisposableFieldAnalyzer.DiagnosticId).Diagnostics,
+            static d => d.Id == FerrousDiagnostics.OwnedDisposableFieldNotDisposed);
+
+        const string waitHandleCtsCode = """
+            using System.Threading;
+
+            public sealed class WaitHandleCtsOwner
+            {
+                private readonly CancellationTokenSource _cts = new();
+                public WaitHandle Handle => _cts.Token.WaitHandle;
+            }
+            """;
+        Assert.Single(
+            CompileAssert.Fails(waitHandleCtsCode, OwnedDisposableFieldAnalyzer.DiagnosticId).Diagnostics,
+            static d => d.Id == FerrousDiagnostics.OwnedDisposableFieldNotDisposed);
+
+        const string explicitDisposeMissingFieldCode = """
+            using System;
+            using System.IO;
+            using System.Threading.Tasks;
+
+            public sealed class ExplicitDisposeLeak : IAsyncDisposable
+            {
+                private readonly MemoryStream _stream = new();
+
+                ValueTask IAsyncDisposable.DisposeAsync() => default;
+            }
+            """;
+        Assert.Single(
+            CompileAssert.Fails(explicitDisposeMissingFieldCode, OwnedDisposableFieldAnalyzer.DiagnosticId).Diagnostics,
+            static d => d.Id == FerrousDiagnostics.OwnedDisposableFieldNotDisposed);
+    }
+
+    [Fact]
     public async Task WildcardMatchArmAnalyzer_WhenEnabled_ReportsFE0435()
     {
         const string code = """
