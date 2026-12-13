@@ -307,4 +307,136 @@ public sealed class AsyncRwLockSimTests
 
         Assert.NotEmpty(trace);
     }
+
+    [Fact]
+    public void AsyncRwLock_SweepCancellation_NeverLeaksReadOrWritePermit()
+    {
+        AsyncRwLock<int>? sharedRw = null;
+
+        SimFaultSweepResult result = SimRunner.SweepCancellation(
+            async (sim, ct) =>
+            {
+                sharedRw = new AsyncRwLock<int>(0);
+                using AsyncWriteGuard<int> holder = await sharedRw.WriteAsync(CancellationToken.None);
+
+                Task releaser = sim.Engine.StartHostTask(null, async () =>
+                {
+                    await sim.DelayAsync(TimeSpan.FromMilliseconds(5), cancellationToken: CancellationToken.None);
+                    holder.Dispose();
+                });
+
+                try
+                {
+                    using (AsyncReadGuard<int> r = await sharedRw.ReadAsync(ct))
+                    {
+                        _ = r.Value;
+                        await sim.DelayAsync(TimeSpan.FromMilliseconds(3), cancellationToken: ct);
+                    }
+
+                    using AsyncWriteGuard<int> w = await sharedRw.WriteAsync(ct);
+                    w.Value++;
+                    await sim.DelayAsync(TimeSpan.FromMilliseconds(3), cancellationToken: ct);
+                }
+                finally
+                {
+                    await releaser;
+                }
+            },
+            _ =>
+            {
+                Assert.NotNull(sharedRw);
+                // After sweep teardown, an immediate exclusive write acquisition must succeed synchronously.
+                ValueTask<AsyncWriteGuard<int>> probe = sharedRw!.WriteAsync(CancellationToken.None);
+                Assert.True(probe.IsCompletedSuccessfully, "AsyncRwLock permit was leaked after cancellation!");
+                probe.Result.Dispose();
+                sharedRw.Dispose();
+            },
+            seed: 7);
+
+        Assert.True(result.TestedPoints >= 2);
+    }
+
+    [Fact]
+    public void AsyncRwLock_ExploreSchedules_PooledWaiterRecyclingAcrossReadWriteAndCancel()
+    {
+        SimScheduleExplorationResult result = SimRunner.ExploreSchedules(
+            async sim =>
+            {
+                using var rw = new AsyncRwLock<int>(0);
+                int activeReaders = 0;
+                int activeWriters = 0;
+
+                for (int round = 0; round < 3; round++)
+                {
+                    AsyncWriteGuard<int> holder = await rw.WriteAsync();
+                    using var cts = new CancellationTokenSource();
+
+                    Task r1 = sim.Engine.StartHostTask(null, async () =>
+                    {
+                        try
+                        {
+                            using AsyncReadGuard<int> g = await rw.ReadAsync(cts.Token);
+                            Interlocked.Increment(ref activeReaders);
+                            Assert.Equal(0, Volatile.Read(ref activeWriters));
+                            _ = g.Value;
+                            await sim.Engine.YieldAsync();
+                            Interlocked.Decrement(ref activeReaders);
+                        }
+                        catch (OperationCanceledException)
+                        {
+                        }
+                    });
+
+                    Task w1 = sim.Engine.StartHostTask(null, async () =>
+                    {
+                        try
+                        {
+                            using AsyncWriteGuard<int> g = await rw.WriteAsync(cts.Token);
+                            Assert.Equal(1, Interlocked.Increment(ref activeWriters));
+                            Assert.Equal(0, Volatile.Read(ref activeReaders));
+                            g.Value++;
+                            await sim.Engine.YieldAsync();
+                            Interlocked.Decrement(ref activeWriters);
+                        }
+                        catch (OperationCanceledException)
+                        {
+                        }
+                    });
+
+                    Task r2 = sim.Engine.StartHostTask(null, async () =>
+                    {
+                        using AsyncReadGuard<int> g = await rw.ReadAsync();
+                        Interlocked.Increment(ref activeReaders);
+                        Assert.Equal(0, Volatile.Read(ref activeWriters));
+                        _ = g.Value;
+                        await sim.Engine.YieldAsync();
+                        Interlocked.Decrement(ref activeReaders);
+                    });
+
+                    Task canceler = sim.Engine.StartHostTask(null, async () =>
+                    {
+                        await sim.Engine.YieldAsync();
+                        cts.Cancel();
+                    });
+
+                    await sim.Engine.YieldAsync();
+                    holder.Dispose();
+
+                    await Task.WhenAll(r1, w1, r2, canceler);
+                }
+
+                Assert.Equal(0, activeReaders);
+                Assert.Equal(0, activeWriters);
+                ValueTask<AsyncWriteGuard<int>> finalCheck = rw.WriteAsync();
+                Assert.True(finalCheck.IsCompletedSuccessfully);
+                finalCheck.Result.Dispose();
+            },
+            new SimScheduleExplorationOptions
+            {
+                MaxPreemptions = 2,
+                MaxSchedules = SimConfig.Seeds(40),
+            });
+
+        Assert.True(result.SchedulesExplored > 0);
+    }
 }

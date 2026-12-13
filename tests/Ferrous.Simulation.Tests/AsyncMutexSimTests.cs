@@ -235,4 +235,68 @@ public sealed class AsyncMutexSimTests
 
         Assert.NotEmpty(trace);
     }
+
+    [Fact]
+    public void AsyncMutex_ExploreSchedules_PooledWaiterRecyclingAcrossGrantCancelAndDispose()
+    {
+        SimScheduleExplorationResult result = SimRunner.ExploreSchedules(
+            async sim =>
+            {
+                using var mutex = new AsyncMutex<int>(0);
+                int active = 0;
+
+                for (int round = 0; round < 3; round++)
+                {
+                    AsyncMutexGuard<int> holder = await mutex.LockAsync();
+                    using var cts = new CancellationTokenSource();
+
+                    Task w1 = sim.Engine.StartHostTask(null, async () =>
+                    {
+                        try
+                        {
+                            using AsyncMutexGuard<int> g = await mutex.LockAsync(cts.Token);
+                            Assert.Equal(1, Interlocked.Increment(ref active));
+                            g.Value++;
+                            await sim.Engine.YieldAsync();
+                            Interlocked.Decrement(ref active);
+                        }
+                        catch (OperationCanceledException)
+                        {
+                        }
+                    });
+
+                    Task w2 = sim.Engine.StartHostTask(null, async () =>
+                    {
+                        using AsyncMutexGuard<int> g = await mutex.LockAsync();
+                        Assert.Equal(1, Interlocked.Increment(ref active));
+                        g.Value++;
+                        await sim.Engine.YieldAsync();
+                        Interlocked.Decrement(ref active);
+                    });
+
+                    Task canceler = sim.Engine.StartHostTask(null, async () =>
+                    {
+                        await sim.Engine.YieldAsync();
+                        cts.Cancel();
+                    });
+
+                    await sim.Engine.YieldAsync();
+                    holder.Dispose();
+
+                    await Task.WhenAll(w1, w2, canceler);
+                }
+
+                Assert.Equal(0, active);
+                Assert.True(mutex.TryLock(out AsyncMutexGuard<int> finalCheck));
+                Assert.True(finalCheck.Value >= 3);
+                finalCheck.Dispose();
+            },
+            new SimScheduleExplorationOptions
+            {
+                MaxPreemptions = 2,
+                MaxSchedules = SimConfig.Seeds(40),
+            });
+
+        Assert.True(result.SchedulesExplored > 0);
+    }
 }

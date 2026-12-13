@@ -5,18 +5,21 @@ namespace Ferrous.Concurrency;
 
 /// <summary>
 /// An async-capable data-owning mutual exclusion primitive inspired by <c>tokio::sync::Mutex&lt;T&gt;</c>.
-/// Uses a zero-allocation fast path when uncontended, a single-allocation <see cref="IValueTaskSource{TResult}"/>
-/// intrusive FIFO waiter queue under contention (O(1) unlink on cancellation), acquisition-token-guarded
-/// <see cref="AsyncMutexGuard{T}"/> release (preventing stale copied guards from releasing another holder's lock),
-/// cleanly faults queued waiters on <see cref="Dispose"/>, and never throws from guard disposal.
+/// Uses a zero-allocation fast path when uncontended, a bounded pooled <see cref="IValueTaskSource{TResult}"/>
+/// intrusive FIFO waiter queue for zero-allocation contended steady state (O(1) unlink on cancellation),
+/// acquisition-token-guarded <see cref="AsyncMutexGuard{T}"/> release (preventing stale copied guards
+/// from releasing another holder's lock), cleanly faults queued waiters on <see cref="Dispose"/>,
+/// and never throws from guard disposal.
 /// Compiled with .NET 11 runtime async (<c>runtime-async=on</c>) on <c>net11.0</c>.
 /// </summary>
 /// <typeparam name="T">The type of the protected value.</typeparam>
 public sealed class AsyncMutex<T> : IDisposable
 {
+    private const int MaxPooledWaiters = 32;
+
     private readonly Lock _gate = new();
-    private Waiter? _head;
-    private Waiter? _tail;
+    private WaiterQueue<Waiter> _queue;
+    private WaiterPool<Waiter> _pool;
     private T _value;
     private ulong _nextToken;
     private ulong _holderToken;
@@ -34,7 +37,7 @@ public sealed class AsyncMutex<T> : IDisposable
 
     /// <summary>
     /// Asynchronously acquires the mutex and returns an <see cref="AsyncMutexGuard{T}"/>.
-    /// Uses a zero-allocation fast path when uncontended.
+    /// Uses a zero-allocation fast path when uncontended and recycles waiter nodes under contention.
     /// </summary>
     /// <param name="cancellationToken">A token to observe while waiting to acquire the mutex.</param>
     /// <returns>A <see cref="ValueTask{TResult}"/> producing the acquired <see cref="AsyncMutexGuard{T}"/>.</returns>
@@ -47,11 +50,12 @@ public sealed class AsyncMutex<T> : IDisposable
         }
 
         Waiter waiter;
+        short leaseToken;
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
 
-            if (!_locked && _head is null)
+            if (!_locked && _queue.IsEmpty)
             {
                 _locked = true;
                 ulong token = ++_nextToken;
@@ -59,12 +63,12 @@ public sealed class AsyncMutex<T> : IDisposable
                 return ValueTask.FromResult(new AsyncMutexGuard<T>(this, token));
             }
 
-            waiter = new Waiter(this);
-            EnqueueLocked(waiter);
+            waiter = RentWaiterLocked(out leaseToken);
+            _queue.Enqueue(waiter);
         }
 
         RegisterCancellation(waiter, cancellationToken);
-        return waiter.AsValueTask();
+        return waiter.AsValueTask(leaseToken);
     }
 
     /// <summary>
@@ -83,7 +87,7 @@ public sealed class AsyncMutex<T> : IDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
 
-            if (!_locked && _head is null)
+            if (!_locked && _queue.IsEmpty)
             {
                 _locked = true;
                 ulong token = ++_nextToken;
@@ -103,7 +107,8 @@ public sealed class AsyncMutex<T> : IDisposable
     /// </summary>
     public void Dispose()
     {
-        List<Waiter>? abandoned = null;
+        Waiter? abandonedHead = null;
+        Waiter? abandonedTail = null;
         lock (_gate)
         {
             if (_disposed)
@@ -112,25 +117,51 @@ public sealed class AsyncMutex<T> : IDisposable
             }
 
             _disposed = true;
-            while (_head is { } waiter)
+            _pool.Clear();
+
+            while (_queue.Head is { } waiter)
             {
-                RemoveLocked(waiter);
+                _queue.Remove(waiter);
                 if (!waiter.Done)
                 {
                     waiter.Done = true;
-                    abandoned ??= [];
-                    abandoned.Add(waiter);
+                    waiter.PendingRegistration = waiter.Registration;
+                    waiter.PendingHasRegistration = waiter.HasRegistration;
+                    waiter.Registration = default;
+                    waiter.HasRegistration = false;
+                    waiter.NextWake = null;
+
+                    if (abandonedTail is not null)
+                    {
+                        abandonedTail.NextWake = waiter;
+                    }
+                    else
+                    {
+                        abandonedHead = waiter;
+                    }
+
+                    abandonedTail = waiter;
                 }
             }
         }
 
-        if (abandoned is not null)
+        Waiter? current = abandonedHead;
+        while (current is not null)
         {
-            foreach (Waiter waiter in abandoned)
+            Waiter? next = current.NextWake;
+            CancellationTokenRegistration reg = current.PendingRegistration;
+            bool hasReg = current.PendingHasRegistration;
+            current.NextWake = null;
+            current.PendingRegistration = default;
+            current.PendingHasRegistration = false;
+
+            if (hasReg && !reg.Unregister())
             {
-                _ = waiter.Registration.Unregister();
-                waiter.SetException(new ObjectDisposedException(nameof(AsyncMutex<>)));
+                current.DisablePooling();
             }
+
+            current.CompleteException(new ObjectDisposedException(nameof(AsyncMutex<>)));
+            current = next;
         }
     }
 
@@ -143,91 +174,90 @@ public sealed class AsyncMutex<T> : IDisposable
 
     internal void Release(ulong token)
     {
-        Waiter? next = null;
-        ulong nextToken = 0;
-        lock (_gate)
+        ulong currentToken = token;
+        while (true)
         {
-            if (!_locked || _holderToken != token)
+            Waiter? next = null;
+            ulong nextToken = 0;
+            CancellationTokenRegistration reg = default;
+            bool hasReg = false;
+
+            lock (_gate)
+            {
+                if (!_locked || _holderToken != currentToken)
+                {
+                    return;
+                }
+
+                while (!_disposed && _queue.Head is { } candidate)
+                {
+                    _queue.Remove(candidate);
+                    if (!candidate.Done)
+                    {
+                        candidate.Done = true;
+                        reg = candidate.Registration;
+                        hasReg = candidate.HasRegistration;
+                        candidate.Registration = default;
+                        candidate.HasRegistration = false;
+                        nextToken = ++_nextToken;
+                        Volatile.Write(ref _holderToken, nextToken);
+                        next = candidate;
+                        break;
+                    }
+                }
+
+                if (next is null)
+                {
+                    _locked = false;
+                    Volatile.Write(ref _holderToken, 0);
+                    return;
+                }
+            }
+
+            if (hasReg && !reg.Unregister())
+            {
+                next.DisablePooling();
+            }
+
+            if (next.Grant(this, nextToken))
             {
                 return;
             }
 
-            while (!_disposed && _head is { } candidate)
-            {
-                RemoveLocked(candidate);
-                if (!candidate.Done)
-                {
-                    candidate.Done = true;
-                    nextToken = ++_nextToken;
-                    Volatile.Write(ref _holderToken, nextToken);
-                    next = candidate;
-                    break;
-                }
-            }
-
-            if (next is null)
-            {
-                _locked = false;
-                Volatile.Write(ref _holderToken, 0);
-            }
-        }
-
-        if (next is not null)
-        {
-            _ = next.Registration.Unregister();
-            next.Grant(this, nextToken);
+            // Delivery failed (e.g., waiter's SynchronizationContext.Post or TaskScheduler.QueueTask threw
+            // before consuming the guard). Reclaim nextToken and hand off to the next healthy waiter.
+            currentToken = nextToken;
         }
     }
 
-    private void EnqueueLocked(Waiter waiter)
+    private Waiter RentWaiterLocked(out short leaseToken)
     {
-        waiter.Prev = _tail;
-        waiter.Next = null;
-        waiter.InQueue = true;
-
-        if (_tail is not null)
+        if (!_pool.TryPop(out Waiter? waiter) || waiter is null)
         {
-            _tail.Next = waiter;
-        }
-        else
-        {
-            _head = waiter;
+            waiter = new Waiter(this);
         }
 
-        _tail = waiter;
+        waiter.Done = false;
+        waiter.HasRegistration = false;
+        waiter.Registration = default;
+        waiter.PendingHasRegistration = false;
+        waiter.PendingRegistration = default;
+        waiter.NextWake = null;
+        leaseToken = waiter.Activate();
+        return waiter;
     }
 
-    private void RemoveLocked(Waiter waiter)
+    private void ReturnWaiter(Waiter waiter)
     {
-        if (!waiter.InQueue)
+        lock (_gate)
         {
-            return;
-        }
+            if (_disposed)
+            {
+                return;
+            }
 
-        Waiter? prev = waiter.Prev;
-        Waiter? next = waiter.Next;
-
-        if (prev is not null)
-        {
-            prev.Next = next;
+            _pool.TryPush(waiter, MaxPooledWaiters);
         }
-        else
-        {
-            _head = next;
-        }
-
-        if (next is not null)
-        {
-            next.Prev = prev;
-        }
-        else
-        {
-            _tail = prev;
-        }
-
-        waiter.Prev = null;
-        waiter.Next = null;
-        waiter.InQueue = false;
     }
 
     private void RegisterCancellation(Waiter waiter, CancellationToken cancellationToken)
@@ -254,12 +284,13 @@ public sealed class AsyncMutex<T> : IDisposable
             if (!alreadyDone)
             {
                 waiter.Registration = reg;
+                waiter.HasRegistration = true;
             }
         }
 
-        if (alreadyDone)
+        if (alreadyDone && !reg.Unregister())
         {
-            _ = reg.Unregister();
+            waiter.DisablePooling();
         }
     }
 
@@ -271,23 +302,24 @@ public sealed class AsyncMutex<T> : IDisposable
             if (!waiter.Done)
             {
                 waiter.Done = true;
-                RemoveLocked(waiter);
+                waiter.Registration = default;
+                waiter.HasRegistration = false;
+                _queue.Remove(waiter);
                 shouldCancel = true;
             }
         }
 
         if (shouldCancel)
         {
-            waiter.SetException(new OperationCanceledException(ct));
+            waiter.DisablePooling();
+            waiter.CompleteException(new OperationCanceledException(ct));
         }
     }
 
-    private sealed class Waiter(AsyncMutex<T> owner) : IValueTaskSource<AsyncMutexGuard<T>>
+    private sealed class Waiter(AsyncMutex<T> owner)
+        : IValueTaskSource<AsyncMutexGuard<T>>, IPooledWaiter, IPooledWaiterNode<Waiter>, IWaiterQueueNode<Waiter>
     {
-        private ManualResetValueTaskSourceCore<AsyncMutexGuard<T>> _core = new()
-        {
-            RunContinuationsAsynchronously = true,
-        };
+        private PooledWaiterState<AsyncMutexGuard<T>> _vts = new();
 
         public AsyncMutex<T> Owner { get; } = owner;
 
@@ -295,27 +327,43 @@ public sealed class AsyncMutex<T> : IDisposable
 
         public Waiter? Next { get; set; }
 
+        public Waiter? NextWake { get; set; }
+
+        public Waiter? PoolNext { get; set; }
+
         public bool InQueue { get; set; }
 
         public bool Done { get; set; }
 
+        public bool HasRegistration { get; set; }
+
         public CancellationTokenRegistration Registration { get; set; }
 
-        public ValueTask<AsyncMutexGuard<T>> AsValueTask() => new(this, _core.Version);
+        public bool PendingHasRegistration { get; set; }
 
-        public void Grant(AsyncMutex<T> owner, ulong token) => _core.SetResult(new AsyncMutexGuard<T>(owner, token));
+        public CancellationTokenRegistration PendingRegistration { get; set; }
 
-        public void SetException(Exception exception) => _core.SetException(exception);
+        public short Activate() => _vts.Activate();
 
-        AsyncMutexGuard<T> IValueTaskSource<AsyncMutexGuard<T>>.GetResult(short token) => _core.GetResult(token);
+        public void DisablePooling() => _vts.DisablePooling();
 
-        ValueTaskSourceStatus IValueTaskSource<AsyncMutexGuard<T>>.GetStatus(short token) => _core.GetStatus(token);
+        public ValueTask<AsyncMutexGuard<T>> AsValueTask(short token) => new(this, token);
+
+        public bool Grant(AsyncMutex<T> owner, ulong token) => _vts.CompleteResult(new AsyncMutexGuard<T>(owner, token), this);
+
+        public void CompleteException(Exception exception) => _vts.CompleteException(exception, this);
+
+        void IPooledWaiter.ReturnToPool() => Owner.ReturnWaiter(this);
+
+        AsyncMutexGuard<T> IValueTaskSource<AsyncMutexGuard<T>>.GetResult(short token) => _vts.GetResult(token, this);
+
+        ValueTaskSourceStatus IValueTaskSource<AsyncMutexGuard<T>>.GetStatus(short token) => _vts.GetStatus(token);
 
         void IValueTaskSource<AsyncMutexGuard<T>>.OnCompleted(
             Action<object?> continuation,
             object? state,
             short token,
-            ValueTaskSourceOnCompletedFlags flags) => _core.OnCompleted(continuation, state, token, flags);
+            ValueTaskSourceOnCompletedFlags flags) => _vts.OnCompleted(continuation, state, token, flags, this);
     }
 }
 
