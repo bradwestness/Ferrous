@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`Ferrous.Tool` (`dotnet fe check` Triage & Incremental Adoption):**
+  - Added `--summary` to print grouped `FE*` diagnostic counts by rule and by project/TargetFramework from merged SARIF 2.1.0 runs.
+  - Added `--baseline <sarif>` for incremental CI adoption on legacy multi-project repos—fails only on *new* diagnostics (and build compilation errors) using a 4-pass TFM-scoped multiset matcher that tolerates line-number shifts and cross-machine/cross-directory paths while pinpointing exact newly introduced duplicate lines and reporting resolved baseline counts.
+  - Added `--rules <prefix|id,...>` (repeatable, comma-separated, supports `*`/`all` and opt-in rules like `FE0435`) to filter both Roslyn `.globalconfig` severity injection and merged SARIF/summary/baseline output.
+  - Added `--format json` (and `--help` / inline `--flag=value` syntax) emitting deterministic machine-readable reports (and structured JSON error payloads) for CI and agentic coding pipelines.
+
+### Fixed
+- **`Ferrous.Tool` (`dotnet fe check`):**
+  - Passed `--disable-build-servers` to `dotnet build` to prevent persistent `VBCSCompiler`/MSBuild daemons from inheriting redirected stdout/stderr pipes on Linux/macOS.
+  - Propagated all 6 AOT/pedantic `<CompilerVisibleProperty>` entries (lighting up `FE0446` in zero-dependency `dotnet fe check`), passed `-p:FerrousRelaxInTests=false` under `--no-relax-tests`, cleared `<WarningsAsErrors>`/`<CodeAnalysisTreatWarningsAsErrors>` globally under `--warn-only`/`--baseline`, disambiguated parallel SARIF filenames via `[MSBuild]::StableStringHash`, and added strict unknown-flag / SARIF 2.1.0 `suppressions`/`kind`/`level`/`ruleIndex` handling.
+
 ## [3.8.5] - 2026-12-12
 
 ### Fixed

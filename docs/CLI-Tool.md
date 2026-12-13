@@ -20,9 +20,17 @@ dotnet tool install -g Ferrous.Tool
 
 2. **Run Ferrous Roslyn analyzers on any repo without editing `.csproj` files:**
    ```bash
-   dotnet fe check --pedantic --sarif ferrous.sarif
+   # Full strict check with merged SARIF 2.1.0 + grouped triage summary
+   dotnet fe check --pedantic --summary --sarif ferrous.sarif
+
+   # Incremental adoption on legacy repos: capture a baseline, then fail CI only on new diagnostics
+   dotnet fe check --warn-only --sarif ferrous-baseline.sarif
+   dotnet fe check --pedantic --baseline ferrous-baseline.sarif --summary
+
+   # Filter to specific rule families/IDs and emit machine-readable JSON for CI/agents
+   dotnet fe check --pedantic --rules FE05,FE0407 --format json
    ```
-   Injects the bundled Ferrous Roslyn analyzers (`FE0001`, `FE0200`–`FE0204`, `FE0300`–`FE0303`, `FE0400`–`FE0446`, `FE0500`–`FE0508`) directly into `dotnet build` via MSBuild without modifying project files or adding package references. Pass `--embed-attributes` to also emit `internal` Ferrous attributes during the check.
+   Injects the bundled Ferrous Roslyn analyzers (`FE0001`, `FE0200`–`FE0205`, `FE0300`–`FE0303`, `FE0400`–`FE0446`, `FE0500`–`FE0508`) directly into `dotnet build` via MSBuild without modifying project files or adding package references. Pass `--embed-attributes` to also emit `internal` Ferrous attributes during the check.
 
 3. **Enforce build, supply-chain & NativeAOT hygiene in CI:**
    ```bash
@@ -70,7 +78,7 @@ dotnet tool install -g Ferrous.Tool
 | `dotnet fe expand <path> [--type <Name>]` | Expand `[DiscriminatedUnion]` and `[Newtype]` source-generator output (including generated `System.Text.Json` converters) to stdout. |
 | `dotnet fe graph <path> [--format mermaid\|text] [--write <file>]` | Render `[Typestate]` state diagrams (including `IsInitial` and `IsTerminal`), optionally write them into Markdown docs between markers, and detect unreachable or dead-end states. |
 | `dotnet fe init [dir] [--strict] [--props] [--analyzers-only]` | Write `FE0001`–`FE0508` `.editorconfig` rules (`--strict` elevates warnings to `error` and also configures `Directory.Build.props` with `TreatWarningsAsErrors=true`, `Nullable=enable`, `AnalysisLevel=latest-recommended`, and `FerrousPedantic=true`; `--props` configures `Directory.Build.props` without strict `.editorconfig` severities; `--analyzers-only` also adds a `PrivateAssets="all"` reference to `Ferrous.Analyzers`). |
-| `dotnet fe check [path] [--pedantic] [--warn-only] [--embed-attributes] [--sarif <file>] [-c <config>] [--no-restore] [--no-relax-tests]` | Inject bundled Ferrous Roslyn analyzers into `dotnet build` for any `.csproj` / `.sln` without modifying project files or taking a NuGet dependency. `--warn-only` overrides `TreatWarningsAsErrors` so multi-project repos build to completion, and `--sarif` merges per-project/per-TFM SARIF 2.1.0 runs into a single file. |
+| `dotnet fe check [path] [--pedantic] [--warn-only] [--summary] [--baseline <sarif>] [--rules <prefix\|id,...>] [--format text\|json] [--sarif <file>] [--embed-attributes] [-c <config>] [--no-restore] [--no-relax-tests]` | Inject bundled Ferrous Roslyn analyzers into `dotnet build` for any `.csproj` / `.sln` without modifying project files or taking a NuGet dependency. Supports grouped rule/project triage (`--summary`), incremental baseline diffing (`--baseline` fails only on new diagnostics and build errors), rule-prefix/ID filtering (`--rules`), machine-readable JSON output (`--format json`), and merged multi-project/multi-TFM SARIF 2.1.0 (`--sarif`). |
 | `dotnet fe audit [dir] [--packages] [--allow-licenses <SPDX,...>] [--lockfile] [--semver] [--aot] [--cve] [--suppressions] [--format text\|json\|sarif]` | Audit `.csproj` / `Directory.Build.props` for Rust-strict build hygiene, pinned package versions, SPDX license allowlists, lockfiles, SemVer validation, NativeAOT readiness, NuGet CVEs, and unjustified `FE*` suppressions (with JSON and SARIF 2.1.0 output). |
 | `dotnet fe doctest [path] [--no-md]` | Extract, compile, and run `/// <example><code>` XML doc blocks and fenced ` ```csharp ` Markdown doc-tests (`no_run`, `ignore`, `compile_fail(FE...)`). |
 | `dotnet fe test [path] [--no-dotnet-test] [--no-doctest]` | Run `dotnet test` and `dotnet fe doctest` together in a single command. |
