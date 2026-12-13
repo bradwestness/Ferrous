@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Expanded Faultline Deterministic Simulation Suite (`tests/Ferrous.Simulation.Tests`):**
+  - Added `AspNetCoreKestrelSimTests` exercising `Ferrous.AspNetCore` (`FerrousResultEndpointFilter`, `Result`/`Option` → HTTP/RFC 7807 `ProblemDetails`) end-to-end over `Faultline.AspNetCore` virtual Kestrel transport (`AddFaultlineTransport`, `SimConnectionListenerFactory`, `SimConnectionContext` `IDuplexPipe`) and `Ferrous.Http` (`SimHttpMessageHandler`) under network partitions/heals, per-await `SweepCancellation`, and bit-for-bit deterministic replay (`AssertDeterministic`).
+  - Added `AsyncRailwaySimTests` verifying `BindAsync`, `EnsureAsync`, `TapAsync`, `MapAsync`, `MapErrAsync`, LINQ `SelectMany`, and `Option<T>` async chains under multi-seed cancellation storms, `SweepCancellation`, `SweepException`, and deterministic replay across `.NET 10` and `.NET 11` (`runtime-async=on`).
 - **`Ferrous.Guard` (`ArenaSpan<T>` Typed Off-Heap Slices):**
   - Added generational `ArenaSpan<T>` (`where T : unmanaged`) with O(1) `.Slice(...)` and `.ElementAt(...) -> ArenaRef<T>`, plus `AllocateSpan<T>`, `TryAllocateSpan<T>`, `GetSpan<T>`, `GetReadOnlySpan<T>`, and `IsValid<T>` on `NativeArena` (including `ReadOnlySpan<T>` copy overloads, overflow-checked byte sizing, and `LayoutKind.Auto` alignment support).
   - Decomposed `NativeArena` into `NativeArena.cs`, `NativeBumpBlock.cs`, `NativeLayout.cs`, and `ArenaSpan.cs`, dropping `NativeArena.cs` below the 500-line ceiling and removing it from `scripts/file-size-baseline.txt`.

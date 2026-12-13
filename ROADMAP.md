@@ -6,19 +6,21 @@
 
 ---
 
-## Now (Zero-Alloc Ergonomics, CI Adoption & Precision)
-
-- **Ongoing External OSS Analyzer Sweeps:**
-  - Expand the [16-repo Zero-Touch OSS Analyzer Sweep](docs/OSS-Analyzer-Sweep.md) (Polly, Markdig, Garnet, Npgsql, Orleans, Quartz.NET, Akka.NET, MassTransit, YARP, EF Core, Kestrel, gRPC, RabbitMQ, LiteDB, Azure Cosmos DB .NET SDK, FusionCache) using `dotnet fe check --warn-only --sarif --summary`, turning every edge case into exact-span regression tests.
-- **Real-World Precision, DST & Coverage Hardening:**
-  - Expand [`tests/Ferrous.Simulation.Tests`](tests/Ferrous.Simulation.Tests/Ferrous.Simulation.Tests.csproj) with additional Faultline deterministic simulation scenarios (e.g., `Ferrous.AspNetCore` over `Faultline.AspNetCore` Kestrel virtual transport, async railway combinators under cancellation storms, and higher-seed nightly fuzzing via `dotnet fl fuzz`).
-  - Stress-test the analyzer suite and runtime primitives against `FerrousMusicStore`, `samples/Ferrous.OrderBook`, and external production .NET codebases to eliminate edge-case false positives in agentic coding loops.
-  - Maintain ≥ 90% line coverage across every package with exact-span (`CompileAssert.VerifySpans`) tests.
-
-## Next (External Ecosystem & Future C# / .NET Evolution)
+## Now (CI Adoption, Quick-Fixes & Real-World Precision)
 
 - **Plain-C# Quick-Fixes in `Ferrous.CodeFixes` (Boosting `Ferrous.Analyzers`):**
   - Add one-click IDE code fixes for high-frequency plain-C# rules (`FE0429` unchecked enum cast, `FE0434` undisposed field, `FE0444` culture-dependent formatting, `FE0445` ambient clock access, `FE0506` `CancellationToken` propagation, `FE0507` `ValueTask` misuse) so `Ferrous.Analyzers` users get automated fixes without requiring runtime types.
+- **Ongoing External OSS Analyzer Sweeps:**
+  - Expand the [16-repo Zero-Touch OSS Analyzer Sweep](docs/OSS-Analyzer-Sweep.md) (Polly, Markdig, Garnet, Npgsql, Orleans, Quartz.NET, Akka.NET, MassTransit, YARP, EF Core, Kestrel, gRPC, RabbitMQ, LiteDB, Azure Cosmos DB .NET SDK, FusionCache) using `dotnet fe check --warn-only --sarif --summary` and the reusable GitHub Action, turning every edge case into exact-span regression tests.
+- **Real-World Precision, Nightly DST Fuzzing & Coverage Hardening:**
+  - Add a scheduled higher-seed nightly Faultline fuzzing workflow (`FAULTLINE_SEED_MULTIPLIER=50` / `dotnet fl fuzz`) for [`tests/Ferrous.Simulation.Tests`](tests/Ferrous.Simulation.Tests/Ferrous.Simulation.Tests.csproj) across `.NET 10` and `.NET 11` (`runtime-async=on`).
+  - Stress-test the analyzer suite and runtime primitives against `FerrousMusicStore`, `samples/Ferrous.OrderBook`, and external production .NET codebases to eliminate edge-case false positives in agentic coding loops.
+  - Maintain ≥ 90% line coverage across every package with exact-span (`CompileAssert.VerifySpans`) tests, and continue paying down legacy file-size baseline caps in `scripts/file-size-baseline.txt`.
+
+## Next (External Ecosystem & Future C# / .NET Evolution)
+
+- **GitHub Marketplace Action Publishing & Versioned Tags:**
+  - Publish the `Ferrous Check` composite action (`action.yml`) to the GitHub Marketplace with moving major tags (e.g., `@v3`) aligned with `Ferrous.Tool` releases.
 - **Next-Gen C# / .NET Native Light-Up (Strategic / Ongoing):**
   - Track evolving `.NET 12` / C# 16+ `csharplang` proposals—non-defaultable value types (`#146` ↔ `[NoDefault]`), roles & extension members (`#5485`/`#5496` ↔ `[Newtype]`), inline struct union refinements, and memory/`unsafe` safety models—so `Ferrous` continues polyfilling on LTS releases and lighting up natively on newer SDKs.
 - **Community & Ecosystem Feedback:**

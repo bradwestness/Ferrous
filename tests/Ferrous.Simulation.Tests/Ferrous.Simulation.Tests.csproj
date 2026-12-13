@@ -4,14 +4,19 @@
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <FaultlineRewriteAssemblies>Ferrous.Results,Ferrous.Guard,Ferrous.Concurrency,Ferrous.Http,Ferrous.Simulation.Tests</FaultlineRewriteAssemblies>
+    <FaultlineRewriteAssemblies>Ferrous.Results,Ferrous.Guard,Ferrous.Concurrency,Ferrous.Http,Ferrous.AspNetCore,Ferrous.Simulation.Tests</FaultlineRewriteAssemblies>
     <FaultlineInjectPreemptionPoints>true</FaultlineInjectPreemptionPoints>
   </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="coverlet.collector" />
     <PackageReference Include="Faultline" />
     <PackageReference Include="Faultline.Analyzers" PrivateAssets="all" />
+    <PackageReference Include="Faultline.AspNetCore" />
     <PackageReference Include="Faultline.Rewriter" PrivateAssets="all" />
     <PackageReference Include="Faultline.Testing" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
@@ -20,6 +25,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Ferrous.AspNetCore\Ferrous.AspNetCore.csproj" />
     <ProjectReference Include="..\..\src\Ferrous.Core\Ferrous.Core.csproj" />
     <ProjectReference Include="..\..\src\Ferrous.Concurrency\Ferrous.Concurrency.csproj" />
     <ProjectReference Include="..\..\src\Ferrous.Guard\Ferrous.Guard.csproj" />
