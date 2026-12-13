@@ -32,6 +32,26 @@ dotnet tool install -g Ferrous.Tool
    ```
    Injects the bundled Ferrous Roslyn analyzers (`FE0001`, `FE0200`–`FE0205`, `FE0300`–`FE0303`, `FE0400`–`FE0446`, `FE0500`–`FE0508`) directly into `dotnet build` via MSBuild without modifying project files or adding package references. Pass `--embed-attributes` to also emit `internal` Ferrous attributes during the check.
 
+   **Zero-Config GitHub Action & Code Scanning:**
+   ```yaml
+   permissions:
+     contents: read
+     security-events: write
+
+   steps:
+     - uses: actions/checkout@v7
+     - uses: actions/setup-dotnet@v6
+       with:
+         dotnet-version: '10.0.x'
+     - uses: bradwestness/Ferrous@main
+       with:
+         pedantic: 'true'
+         # Optional incremental adoption on legacy repos:
+         # baseline: ferrous-baseline.sarif
+         # rules: FE05,FE0407
+   ```
+   Installs `Ferrous.Tool`, runs `dotnet fe check --format json --sarif ferrous.sarif`, writes a Markdown triage table to the GitHub Actions job summary, uploads SARIF 2.1.0 directly to GitHub Code Scanning (even when findings fail the build), and exposes `passed`, `total`, `errors`, `warnings`, `new-count`, `baselined-count`, `resolved-count`, and `sarif-file` step outputs. Set `upload-sarif: 'false'` on fork PRs or repos without Code Scanning to fall back automatically to native workflow annotations.
+
 3. **Enforce build, supply-chain & NativeAOT hygiene in CI:**
    ```bash
    dotnet fe audit . --packages --allow-licenses MIT --lockfile --semver --aot --cve --suppressions --format json

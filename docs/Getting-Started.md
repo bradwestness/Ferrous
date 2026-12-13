@@ -17,6 +17,15 @@ dotnet fe check --pedantic --baseline ferrous-baseline.sarif
 
 This injects all Ferrous Roslyn analyzers (`FE0001`–`FE0508`) into `dotnet build` so you can immediately see concurrency, resource-leak, memory-safety, and AOT hazards—ideal for evaluating Ferrous or adding a CI gate.
 
+To wire this directly into GitHub Actions with automatic PR triage summaries and GitHub Code Scanning SARIF annotations (still zero `.csproj` changes):
+
+```yaml
+- uses: bradwestness/Ferrous@main
+  with:
+    pedantic: 'true'
+    # baseline: ferrous-baseline.sarif   # optional: fail only on new findings
+```
+
 ## Step 2: Add IDE Squiggles & Quick-Fixes With Zero Runtime Dependencies (`Ferrous.Analyzers`)
 
 Ready for real-time IDE diagnostics and `Ctrl+.` code fixes without shipping any Ferrous DLLs to downstream consumers (ideal for NuGet libraries)?

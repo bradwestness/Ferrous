@@ -24,7 +24,7 @@ You don't need to rewrite your app—or even edit a `.csproj`—to start using F
    dotnet fe check --warn-only --sarif ferrous-baseline.sarif
    dotnet fe check --pedantic --baseline ferrous-baseline.sarif --format json
    ```
-   Injects all Ferrous Roslyn analyzers into `dotnet build` to surface concurrency, memory, resource-leak, and AOT hazards immediately—with grouped `--summary` counts, `--baseline` diffing, `--rules` filtering, merged `--sarif`, and `--format json` for CI/agents.
+   Injects all Ferrous Roslyn analyzers into `dotnet build` to surface concurrency, memory, resource-leak, and AOT hazards immediately—with grouped `--summary` counts, `--baseline` diffing, `--rules` filtering, merged `--sarif`, `--format json`, and a zero-config GitHub Action (`uses: bradwestness/Ferrous@main`) that uploads SARIF directly to GitHub Code Scanning and posts a Markdown PR triage summary.
 
 2. **Add real-time IDE squiggles & quick-fixes with zero runtime deps (`Ferrous.Analyzers`):**
    ```bash

@@ -8,8 +8,6 @@
 
 ## Now (Zero-Alloc Ergonomics, CI Adoption & Precision)
 
-- **Zero-Config GitHub Action & Code Scanning Integration:**
-  - Publish a reusable GitHub Action wrapping `dotnet fe check --pedantic --sarif` (with optional `--baseline`, `--rules`, and PR triage summaries via `--format json` / `--summary`) and automatic upload to GitHub Code Scanning for zero-`.csproj`-change PR annotations.
 - **Zero-Alloc Contended Locks & Off-Heap Interop (`Ferrous.Concurrency` & `Ferrous.Guard`):**
   - Evaluate backing `AsyncMutex<T>` and `AsyncRwLock<T>` contended waiter nodes with pooled `IValueTaskSource` recycling (building on `ValueTaskSourcePool`) for zero-allocation contended steady state, verified under Faultline `ExploreSchedules` + `SweepCancellation`.
   - Add typed `ArenaSpan<T>` slice helpers for `NativeArena` and evaluate `FE0205` coverage for mutable BCL guard structs such as `System.Buffers.MemoryHandle`.
