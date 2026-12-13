@@ -2,20 +2,19 @@
 
 **North Star:** Bring full Rust-grade compile-time safety, zero-allocation primitives, and self-explaining `rustc`-style diagnostics to .NET—**polyfilling on `.NET 10` and lighting up natively on `.NET 11+` / C# 15+** (`[Union]`, `closed` / `IsClosedTypeAttribute`, `runtime-async=on`). Built for strict `TreatWarningsAsErrors` CLI and **agentic coding loops**, where the compiler catches bugs and tells the author (human or AI) exactly how to fix them in one pass.
 
-`Ferrous` uses a forward-looking **Now / Next / Later** roadmap ordered by **value vs. effort**. For everything already shipped (through `v3.7.2` and the [Ferrous Music Store Case Study](https://ferrous.westness.cc/music-store/)), see [CHANGELOG.md](CHANGELOG.md).
+`Ferrous` uses a forward-looking **Now / Next / Later** roadmap ordered by **value vs. effort**. For everything already shipped (through `v3.8.5` and the [Ferrous Music Store Case Study](https://ferrous.westness.cc/music-store/)), see [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
-## Now (CLI-First Adoption, Zero-Alloc Ergonomics & Precision)
+## Now (Zero-Alloc Ergonomics, CI Adoption & Precision)
 
-- **`dotnet fe check` Triage & Incremental Adoption:**
-  - Add `--summary` (grouped diagnostic counts by `FE*` rule and project from merged SARIF runs) and `--baseline <sarif>` (fail CI only on *new* diagnostics compared to a checked-in baseline) so legacy multi-project repos can adopt `dotnet fe check --pedantic` incrementally without fixing hundreds of pre-existing warnings up front.
-  - Add `--rules <prefix|id,...>` filtering and optional `--format json` output for automated agentic/CI pipelines.
+- **Zero-Config GitHub Action & Code Scanning Integration:**
+  - Publish a reusable GitHub Action wrapping `dotnet fe check --pedantic --sarif` (with optional `--baseline`, `--rules`, and PR triage summaries via `--format json` / `--summary`) and automatic upload to GitHub Code Scanning for zero-`.csproj`-change PR annotations.
 - **Zero-Alloc Contended Locks & Off-Heap Interop (`Ferrous.Concurrency` & `Ferrous.Guard`):**
   - Evaluate backing `AsyncMutex<T>` and `AsyncRwLock<T>` contended waiter nodes with pooled `IValueTaskSource` recycling (building on `ValueTaskSourcePool`) for zero-allocation contended steady state, verified under Faultline `ExploreSchedules` + `SweepCancellation`.
   - Add typed `ArenaSpan<T>` slice helpers for `NativeArena` and evaluate `FE0205` coverage for mutable BCL guard structs such as `System.Buffers.MemoryHandle`.
 - **Ongoing External OSS Analyzer Sweeps:**
-  - Expand the [16-repo Zero-Touch OSS Analyzer Sweep](docs/OSS-Analyzer-Sweep.md) (Polly, Markdig, Garnet, Npgsql, Orleans, Quartz.NET, Akka.NET, MassTransit, YARP, EF Core, Kestrel, gRPC, RabbitMQ, LiteDB, Azure Cosmos DB .NET SDK, FusionCache) using `dotnet fe check --warn-only --sarif`, turning every edge case into exact-span regression tests.
+  - Expand the [16-repo Zero-Touch OSS Analyzer Sweep](docs/OSS-Analyzer-Sweep.md) (Polly, Markdig, Garnet, Npgsql, Orleans, Quartz.NET, Akka.NET, MassTransit, YARP, EF Core, Kestrel, gRPC, RabbitMQ, LiteDB, Azure Cosmos DB .NET SDK, FusionCache) using `dotnet fe check --warn-only --sarif --summary`, turning every edge case into exact-span regression tests.
 - **Real-World Precision, DST & Coverage Hardening:**
   - Expand [`tests/Ferrous.Simulation.Tests`](tests/Ferrous.Simulation.Tests/Ferrous.Simulation.Tests.csproj) with additional Faultline deterministic simulation scenarios (e.g., `Ferrous.AspNetCore` over `Faultline.AspNetCore` Kestrel virtual transport, async railway combinators under cancellation storms, and higher-seed nightly fuzzing via `dotnet fl fuzz`).
   - Stress-test the analyzer suite and runtime primitives against `FerrousMusicStore`, `samples/Ferrous.OrderBook`, and external production .NET codebases to eliminate edge-case false positives in agentic coding loops.
@@ -23,8 +22,6 @@
 
 ## Next (External Ecosystem & Future C# / .NET Evolution)
 
-- **Zero-Config GitHub Action & Code Scanning Integration:**
-  - Publish a reusable GitHub Action wrapping `dotnet fe check --pedantic --sarif` with automatic upload to GitHub Code Scanning (PR inline annotations with zero `.csproj` changes).
 - **Plain-C# Quick-Fixes in `Ferrous.CodeFixes` (Boosting `Ferrous.Analyzers`):**
   - Add one-click IDE code fixes for high-frequency plain-C# rules (`FE0429` unchecked enum cast, `FE0434` undisposed field, `FE0444` culture-dependent formatting, `FE0445` ambient clock access, `FE0506` `CancellationToken` propagation, `FE0507` `ValueTask` misuse) so `Ferrous.Analyzers` users get automated fixes without requiring runtime types.
 - **Next-Gen C# / .NET Native Light-Up (Strategic / Ongoing):**

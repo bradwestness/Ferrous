@@ -8,7 +8,11 @@ Install **`Ferrous.Tool`** and scan any existing `.NET` project or solution with
 
 ```bash
 dotnet tool install -g Ferrous.Tool
-dotnet fe check --pedantic
+dotnet fe check --pedantic --summary
+
+# Or adopt incrementally on a legacy repo (fail CI only on newly introduced diagnostics):
+dotnet fe check --warn-only --sarif ferrous-baseline.sarif
+dotnet fe check --pedantic --baseline ferrous-baseline.sarif
 ```
 
 This injects all Ferrous Roslyn analyzers (`FE0001`–`FE0508`) into `dotnet build` so you can immediately see concurrency, resource-leak, memory-safety, and AOT hazards—ideal for evaluating Ferrous or adding a CI gate.

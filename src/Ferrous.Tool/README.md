@@ -11,6 +11,11 @@ dotnet tool install -g Ferrous.Tool
 ## Commands
 
 ```bash
+# Scan any project/solution without editing .csproj (grouped summary, SARIF baseline diffing, rule filters, JSON)
+dotnet fe check --pedantic --summary
+dotnet fe check --warn-only --sarif ferrous-baseline.sarif
+dotnet fe check --pedantic --baseline ferrous-baseline.sarif --rules FE05,FE0407 --format json
+
 # Expand [DiscriminatedUnion] / [Newtype] generated C# right in your terminal (like `cargo expand`)
 dotnet fe expand ./src --type Shape
 

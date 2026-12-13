@@ -19,9 +19,12 @@ You don't need to rewrite your app—or even edit a `.csproj`—to start using F
 1. **Scan any repo with zero changes (`dotnet fe check`):**
    ```bash
    dotnet tool install -g Ferrous.Tool
-   dotnet fe check --pedantic
+   dotnet fe check --pedantic --summary
+   # Legacy repo? Capture a baseline and fail CI only on *new* diagnostics:
+   dotnet fe check --warn-only --sarif ferrous-baseline.sarif
+   dotnet fe check --pedantic --baseline ferrous-baseline.sarif --format json
    ```
-   Injects all Ferrous Roslyn analyzers into `dotnet build` to surface concurrency, memory, resource-leak, and AOT hazards immediately—great for trying Ferrous out or gating CI without touching project files.
+   Injects all Ferrous Roslyn analyzers into `dotnet build` to surface concurrency, memory, resource-leak, and AOT hazards immediately—with grouped `--summary` counts, `--baseline` diffing, `--rules` filtering, merged `--sarif`, and `--format json` for CI/agents.
 
 2. **Add real-time IDE squiggles & quick-fixes with zero runtime deps (`Ferrous.Analyzers`):**
    ```bash

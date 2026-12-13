@@ -1,209 +1,70 @@
+using System.ComponentModel;
 using System.Diagnostics;
-using System.Globalization;
-using System.Security;
 using System.Text;
-using System.Text.Json;
-using System.Text.Json.Nodes;
 using Ferrous.Results;
 
 namespace Ferrous.Tool.Commands;
 
-internal sealed record CheckOptions(
-    string TargetPath,
-    bool Pedantic,
-    bool WarnOnly,
-    bool EmbedAttributes,
-    bool NoRestore,
-    bool RelaxTests,
-    string? Configuration,
-    string? SarifPath);
-
 internal static class CheckCommand
 {
-    private static readonly JsonSerializerOptions SarifJsonOptions = new() { WriteIndented = true };
-
-    private static readonly string[] BundledAnalyzerNames =
-    [
-        "Ferrous.Analyzers",
-        "Ferrous.Annotations",
-        "Ferrous.Ownership",
-        "Ferrous.States",
-        "Ferrous.Pedantic",
-        "Ferrous.Concurrency.Analyzers",
-    ];
-
     public static Result<string, string> Run(string[] args)
     {
-        CheckOptions options = ParseArgs(args);
+        bool requestedJson = CheckArgsParser.RequestsJsonOutput(args);
+        Result<CheckOptions, string> parsedOptions = ParseArgs(args);
+        if (!parsedOptions.TryGetOk(out CheckOptions? options))
+        {
+            string parseError = parsedOptions.TryGetErr(out string? err) ? err : "Failed to parse arguments.";
+            return FormatErrorResult(null, requestedJson, parseError);
+        }
 
+        if (options.ShowHelp)
+        {
+            return Result.Ok<string, string>(CheckArgsParser.BuildUsageText());
+        }
+
+        bool emitJson = options.Format == CheckOutputFormat.Json;
         if (!File.Exists(options.TargetPath) && !Directory.Exists(options.TargetPath))
         {
-            return Result.Err<string, string>($"Path '{options.TargetPath}' does not exist.");
+            return FormatErrorResult(options, emitJson, $"Path '{options.TargetPath}' does not exist.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(options.BaselinePath) &&
+            !string.IsNullOrWhiteSpace(options.SarifPath) &&
+            AreSameFilePath(options.BaselinePath, options.SarifPath))
+        {
+            return FormatErrorResult(
+                options,
+                emitJson,
+                "Options '--baseline' and '--sarif' cannot point to the same file; run without '--baseline' to regenerate a baseline.");
         }
 
         string analyzersDir = Path.Combine(AppContext.BaseDirectory, "analyzers");
         if (!Directory.Exists(analyzersDir))
         {
-            return Result.Err<string, string>(
+            return FormatErrorResult(
+                options,
+                emitJson,
                 $"Bundled Ferrous analyzers were not found at '{analyzersDir}'. Reinstall or rebuild Ferrous.Tool.");
         }
 
-        string targetsPath = Path.Combine(
-            Path.GetTempPath(),
-            $"ferrous-check-{Guid.NewGuid():N}.targets");
-
-        string? warnOnlyConfigPath = options.WarnOnly
-            ? Path.Combine(Path.GetTempPath(), $"ferrous-warn-only-{Guid.NewGuid():N}.globalconfig")
-            : null;
-
-        string? sarifTempDir = string.IsNullOrWhiteSpace(options.SarifPath)
-            ? null
-            : Path.Combine(Path.GetTempPath(), $"ferrous-sarif-{Guid.NewGuid():N}");
-
-        try
+        string baseDir = ResolveBaseDirectory(options.TargetPath);
+        List<CheckDiagnostic>? baselineDiagnostics = null;
+        if (!string.IsNullOrWhiteSpace(options.BaselinePath))
         {
-            if (sarifTempDir is not null)
+            Result<List<CheckDiagnostic>, string> baselineResult =
+                CheckSarifAnalyzer.LoadBaselineSarif(options.BaselinePath, baseDir, options.Rules);
+            if (!baselineResult.TryGetOk(out baselineDiagnostics))
             {
-                Directory.CreateDirectory(sarifTempDir);
-            }
-
-            if (warnOnlyConfigPath is not null)
-            {
-                File.WriteAllText(warnOnlyConfigPath, BuildWarnOnlyGlobalConfigContent());
-            }
-
-            string targetsXml = BuildInjectionTargetsContent(analyzersDir, options, sarifTempDir, warnOnlyConfigPath);
-            File.WriteAllText(targetsPath, targetsXml);
-
-            (bool success, string output) = ExecuteDotnetBuild(options, targetsPath);
-
-            if (sarifTempDir is not null && !string.IsNullOrWhiteSpace(options.SarifPath))
-            {
-                MergeSarifFiles(sarifTempDir, Path.GetFullPath(options.SarifPath));
-            }
-
-            return success
-                ? Result.Ok<string, string>(output)
-                : Result.Err<string, string>(output);
-        }
-        finally
-        {
-            if (File.Exists(targetsPath))
-            {
-                File.Delete(targetsPath);
-            }
-
-            if (warnOnlyConfigPath is not null && File.Exists(warnOnlyConfigPath))
-            {
-                File.Delete(warnOnlyConfigPath);
-            }
-
-            if (sarifTempDir is not null && Directory.Exists(sarifTempDir))
-            {
-                Directory.Delete(sarifTempDir, recursive: true);
+                string baselineError = baselineResult.TryGetErr(out string? err) ? err : "Failed to load baseline SARIF.";
+                return FormatErrorResult(options, emitJson, baselineError);
             }
         }
+
+        return ExecuteCheck(options, analyzersDir, baseDir, baselineDiagnostics);
     }
 
-    internal static CheckOptions ParseArgs(string[] args)
-    {
-        string? targetPath = null;
-        bool pedantic = false;
-        bool warnOnly = false;
-        bool embedAttributes = false;
-        bool noRestore = false;
-        bool relaxTests = true;
-        string? configuration = null;
-        string? sarifPath = null;
-
-        for (int i = 0; i < args.Length; i++)
-        {
-            string arg = args[i];
-            if (arg.Equals("--pedantic", StringComparison.OrdinalIgnoreCase) ||
-                arg.Equals("--strict", StringComparison.OrdinalIgnoreCase))
-            {
-                pedantic = true;
-            }
-            else if (arg.Equals("--warn-only", StringComparison.OrdinalIgnoreCase))
-            {
-                warnOnly = true;
-            }
-            else if (arg.Equals("--embed-attributes", StringComparison.OrdinalIgnoreCase))
-            {
-                embedAttributes = true;
-            }
-            else if (arg.Equals("--no-restore", StringComparison.OrdinalIgnoreCase))
-            {
-                noRestore = true;
-            }
-            else if (arg.Equals("--no-relax-tests", StringComparison.OrdinalIgnoreCase))
-            {
-                relaxTests = false;
-            }
-            else if ((arg.Equals("--configuration", StringComparison.OrdinalIgnoreCase) ||
-                      arg.Equals("-c", StringComparison.OrdinalIgnoreCase)) &&
-                     i + 1 < args.Length)
-            {
-                configuration = args[++i];
-            }
-            else if (arg.Equals("--sarif", StringComparison.OrdinalIgnoreCase) &&
-                     i + 1 < args.Length)
-            {
-                sarifPath = args[++i];
-            }
-            else if (!arg.StartsWith('-') && targetPath is null)
-            {
-                targetPath = arg;
-            }
-        }
-
-        return new CheckOptions(
-            TargetPath: targetPath ?? Directory.GetCurrentDirectory(),
-            Pedantic: pedantic,
-            WarnOnly: warnOnly,
-            EmbedAttributes: embedAttributes,
-            NoRestore: noRestore,
-            RelaxTests: relaxTests,
-            Configuration: configuration,
-            SarifPath: sarifPath);
-    }
-
-    internal static string BuildInjectionTargetsContent(
-        string analyzersDir,
-        CheckOptions options,
-        string? sarifTempDir,
-        string? warnOnlyConfigPath = null)
-    {
-        var sb = new StringBuilder();
-        sb.AppendLine("<Project>");
-
-        AppendInjectedProperties(sb, options, sarifTempDir);
-
-        if (options.EmbedAttributes)
-        {
-            sb.AppendLine("  <ItemGroup>");
-            sb.AppendLine("    <CompilerVisibleProperty Include=\"FerrousEmbedAttributes\" />");
-            sb.AppendLine("  </ItemGroup>");
-        }
-
-        AppendAnalyzerInjectionTarget(sb, analyzersDir, options, warnOnlyConfigPath);
-
-        sb.AppendLine("</Project>");
-        return sb.ToString();
-    }
-
-    internal static string BuildWarnOnlyGlobalConfigContent()
-    {
-        var sb = new StringBuilder();
-        sb.AppendLine("is_global = true");
-        sb.AppendLine("global_level = 100");
-        foreach (string id in InitCommand.ErrorRules)
-        {
-            sb.AppendLine(CultureInfo.InvariantCulture, $"dotnet_diagnostic.{id}.severity = warning");
-        }
-
-        return sb.ToString();
-    }
+    internal static Result<CheckOptions, string> ParseArgs(string[] args)
+        => CheckArgsParser.Parse(args);
 
     internal static List<string> BuildDotnetArguments(CheckOptions options, string targetsPath)
     {
@@ -215,7 +76,21 @@ internal static class CheckCommand
         }
 
         args.Add("--no-incremental");
+        args.Add("--disable-build-servers");
         args.Add($"-p:CustomAfterMicrosoftCommonTargets={targetsPath}");
+
+        if (!options.RelaxTests)
+        {
+            args.Add("-p:FerrousRelaxInTests=false");
+        }
+
+        if (options.WarnOnly || !string.IsNullOrWhiteSpace(options.BaselinePath))
+        {
+            args.Add("-p:TreatWarningsAsErrors=false");
+            args.Add("-p:MSBuildTreatWarningsAsErrors=false");
+            args.Add("-p:CodeAnalysisTreatWarningsAsErrors=false");
+            args.Add("-p:WarningsAsErrors=");
+        }
 
         if (options.NoRestore)
         {
@@ -231,137 +106,155 @@ internal static class CheckCommand
         return args;
     }
 
-    internal static void MergeSarifFiles(string sarifTempDir, string outputPath)
-    {
-        var mergedRuns = new JsonArray();
-        string[] files = [.. Directory.EnumerateFiles(sarifTempDir, "*.sarif").OrderBy(static p => p, StringComparer.Ordinal)];
-
-        foreach (string file in files)
-        {
-            JsonNode? parsed = JsonNode.Parse(File.ReadAllText(file));
-            if (parsed?["runs"] is not JsonArray runs)
-            {
-                continue;
-            }
-
-            foreach (JsonNode? run in runs)
-            {
-                if (run is not null)
-                {
-                    mergedRuns.Add(run.DeepClone());
-                }
-            }
-        }
-
-        var root = new JsonObject
-        {
-            ["$schema"] = "https://json.schemastore.org/sarif-2.1.0.json",
-            ["version"] = "2.1.0",
-            ["runs"] = mergedRuns,
-        };
-
-        string? parentDir = Path.GetDirectoryName(outputPath);
-        if (!string.IsNullOrEmpty(parentDir))
-        {
-            Directory.CreateDirectory(parentDir);
-        }
-
-        File.WriteAllText(outputPath, root.ToJsonString(SarifJsonOptions));
-    }
-
-    private static void AppendInjectedProperties(
-        StringBuilder sb,
+    private static Result<string, string> ExecuteCheck(
         CheckOptions options,
-        string? sarifTempDir)
+        string analyzersDir,
+        string baseDir,
+        List<CheckDiagnostic>? baselineDiagnostics)
     {
-        bool emitPedantic = options.Pedantic && !options.WarnOnly;
-        if (!emitPedantic && !options.WarnOnly && !options.EmbedAttributes && sarifTempDir is null)
+        bool captureSarif = ShouldCaptureSarif(options);
+        string targetsPath = Path.Combine(
+            Path.GetTempPath(),
+            $"ferrous-check-{Guid.NewGuid():N}.targets");
+
+        string? sarifTempDir = captureSarif
+            ? Path.Combine(Path.GetTempPath(), $"ferrous-sarif-{Guid.NewGuid():N}")
+            : null;
+
+        string? overrideGlobalConfigPath = null;
+
+        try
         {
-            return;
-        }
-
-        sb.AppendLine("  <PropertyGroup>");
-        if (emitPedantic)
-        {
-            sb.AppendLine("    <FerrousPedantic>true</FerrousPedantic>");
-        }
-
-        if (options.WarnOnly)
-        {
-            sb.AppendLine("    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>");
-            sb.AppendLine("    <MSBuildTreatWarningsAsErrors>false</MSBuildTreatWarningsAsErrors>");
-        }
-
-        if (options.EmbedAttributes)
-        {
-            sb.AppendLine("    <FerrousEmbedAttributes>true</FerrousEmbedAttributes>");
-        }
-
-        if (sarifTempDir is not null)
-        {
-            string sarifPattern = Path.Combine(sarifTempDir, "$(MSBuildProjectName).$(TargetFramework).sarif");
-            sb.AppendLine(
-                CultureInfo.InvariantCulture,
-                $"    <ErrorLog>{EscapeXml(sarifPattern)},version=2.1</ErrorLog>");
-        }
-
-        sb.AppendLine("  </PropertyGroup>");
-    }
-
-    private static void AppendAnalyzerInjectionTarget(StringBuilder sb, string analyzersDir, CheckOptions options, string? warnOnlyConfigPath)
-    {
-        sb.AppendLine("  <Target Name=\"_FerrousInjectAnalyzers\" BeforeTargets=\"CoreCompile\">");
-        sb.AppendLine("    <PropertyGroup>");
-        sb.AppendLine("      <_FerrousExistingAnalyzers>;@(Analyzer->'%(Filename)');</_FerrousExistingAnalyzers>");
-        sb.AppendLine("    </PropertyGroup>");
-        sb.AppendLine("    <ItemGroup>");
-
-        foreach (string analyzerName in BundledAnalyzerNames)
-        {
-            string dllPath = Path.Combine(analyzersDir, analyzerName + ".dll");
-            if (!File.Exists(dllPath))
+            if (sarifTempDir is not null)
             {
-                continue;
+                Directory.CreateDirectory(sarifTempDir);
             }
 
-            sb.AppendLine(
-                CultureInfo.InvariantCulture,
-                $"      <Analyzer Include=\"{EscapeXml(dllPath)}\" Condition=\"!$(_FerrousExistingAnalyzers.Contains(';{analyzerName};'))\" />");
-        }
+            string? overrideConfig = CheckTargetsBuilder.BuildOverrideGlobalConfigContent(analyzersDir, options);
+            if (overrideConfig is not null)
+            {
+                overrideGlobalConfigPath = Path.Combine(
+                    Path.GetTempPath(),
+                    $"ferrous-rules-{Guid.NewGuid():N}.globalconfig");
+                File.WriteAllText(overrideGlobalConfigPath, overrideConfig);
+            }
 
-        string pedanticConfig = Path.Combine(analyzersDir, "Ferrous.Pedantic.globalconfig");
-        if (options.Pedantic && !options.WarnOnly && File.Exists(pedanticConfig))
+            string targetsXml = CheckTargetsBuilder.BuildInjectionTargetsContent(
+                analyzersDir,
+                options,
+                sarifTempDir,
+                overrideGlobalConfigPath);
+            File.WriteAllText(targetsPath, targetsXml);
+
+            (bool buildSuccess, string buildOutput) = ExecuteDotnetBuild(options, targetsPath, baseDir);
+
+            if (sarifTempDir is null)
+            {
+                return buildSuccess
+                    ? Result.Ok<string, string>(buildOutput)
+                    : Result.Err<string, string>(buildOutput);
+            }
+
+            return BuildFinalResult(
+                options,
+                buildSuccess,
+                buildOutput,
+                sarifTempDir,
+                baseDir,
+                baselineDiagnostics);
+        }
+        finally
         {
-            sb.AppendLine(
-                CultureInfo.InvariantCulture,
-                $"      <EditorConfigFiles Include=\"{EscapeXml(pedanticConfig)}\" />");
+            _ = TryDeleteFile(targetsPath);
+            _ = TryDeleteFile(overrideGlobalConfigPath);
+            _ = TryDeleteDirectory(sarifTempDir);
         }
-
-        string testRelaxConfig = Path.Combine(analyzersDir, "Ferrous.Pedantic.TestRelaxation.globalconfig");
-        if (options.RelaxTests && File.Exists(testRelaxConfig))
-        {
-            sb.AppendLine(
-                CultureInfo.InvariantCulture,
-                $"      <EditorConfigFiles Include=\"{EscapeXml(testRelaxConfig)}\" Condition=\"'$(IsTestProject)' == 'true'\" />");
-        }
-
-        if (options.WarnOnly && !string.IsNullOrWhiteSpace(warnOnlyConfigPath))
-        {
-            sb.AppendLine(
-                CultureInfo.InvariantCulture,
-                $"      <EditorConfigFiles Include=\"{EscapeXml(warnOnlyConfigPath)}\" />");
-        }
-
-        sb.AppendLine("    </ItemGroup>");
-        sb.AppendLine("  </Target>");
     }
 
-    private static (bool Success, string Output) ExecuteDotnetBuild(CheckOptions options, string targetsPath)
+    private static Result<string, string> BuildFinalResult(
+        CheckOptions options,
+        bool buildSuccess,
+        string buildOutput,
+        string sarifTempDir,
+        string baseDir,
+        List<CheckDiagnostic>? baselineDiagnostics)
     {
-        string workingDir = Directory.Exists(options.TargetPath)
-            ? options.TargetPath
-            : (Path.GetDirectoryName(Path.GetFullPath(options.TargetPath)) ?? Directory.GetCurrentDirectory());
+        bool emitJson = options.Format == CheckOutputFormat.Json;
+        bool writeSarif = !string.IsNullOrWhiteSpace(options.SarifPath);
+        Result<SarifAnalysisResult, string> analysisResult = CheckSarifAnalyzer.LoadSarifDirectory(
+            sarifTempDir,
+            baseDir,
+            options.Rules,
+            collectMergedRuns: writeSarif);
 
+        if (!analysisResult.TryGetOk(out SarifAnalysisResult? analysis))
+        {
+            string sarifError = analysisResult.TryGetErr(out string? err) ? err : "Unknown SARIF error.";
+            return FormatErrorResult(options, emitJson, $"Failed to process SARIF output: {sarifError}");
+        }
+
+        BaselineComparison? baselineComparison = baselineDiagnostics is not null && !string.IsNullOrWhiteSpace(options.BaselinePath)
+            ? CheckBaselineMatcher.Compare(options.BaselinePath, baselineDiagnostics, analysis.Diagnostics, analysis.RawRunCount)
+            : null;
+
+        bool fatalBuildFailure = baselineComparison is not null
+            ? !buildSuccess
+            : !buildSuccess && (analysis.RawRunCount == 0 || analysis.HasNonFerrousBuildErrors || analysis.Summary.Errors == 0);
+
+        if (writeSarif && analysis.MergedRuns is not null && (!fatalBuildFailure || analysis.RawRunCount > 0))
+        {
+            string mergedSarifPath = Path.GetFullPath(options.SarifPath ?? string.Empty);
+            Result<bool, string> writeResult = CheckSarifAnalyzer.WriteMergedSarif(mergedSarifPath, analysis.MergedRuns);
+            if (writeResult.TryGetErr(out string? writeError))
+            {
+                return FormatErrorResult(options, emitJson, writeError);
+            }
+        }
+
+        bool passed = !fatalBuildFailure && (baselineComparison is not null
+            ? options.WarnOnly || baselineComparison.NewDiagnostics.Count == 0
+            : buildSuccess);
+
+        string output = emitJson
+            ? CheckReportFormatter.FormatJsonReport(options, passed, buildSuccess, buildOutput, analysis, baselineComparison)
+            : (options.Summary || baselineComparison is not null)
+                ? CheckReportFormatter.FormatTextReport(options, buildSuccess, fatalBuildFailure, buildOutput, analysis, baselineComparison)
+                : buildOutput;
+
+        return passed
+            ? Result.Ok<string, string>(output)
+            : Result.Err<string, string>(output);
+    }
+
+    private static Result<string, string> FormatErrorResult(CheckOptions? options, bool emitJson, string message)
+        => emitJson
+            ? Result.Err<string, string>(CheckReportFormatter.FormatJsonError(options, message))
+            : Result.Err<string, string>(message);
+
+    private static bool AreSameFilePath(string pathA, string pathB)
+    {
+        StringComparison comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        return Path.GetFullPath(pathA).Equals(Path.GetFullPath(pathB), comparison);
+    }
+
+    private static bool ShouldCaptureSarif(CheckOptions options)
+        => !string.IsNullOrWhiteSpace(options.SarifPath) ||
+           options.Summary ||
+           !string.IsNullOrWhiteSpace(options.BaselinePath) ||
+           options.Format == CheckOutputFormat.Json;
+
+    private static string ResolveBaseDirectory(string targetPath)
+        => Directory.Exists(targetPath)
+            ? Path.GetFullPath(targetPath)
+            : (Path.GetDirectoryName(Path.GetFullPath(targetPath)) ?? Directory.GetCurrentDirectory());
+
+    private static (bool Success, string Output) ExecuteDotnetBuild(
+        CheckOptions options,
+        string targetsPath,
+        string workingDir)
+    {
         var psi = new ProcessStartInfo("dotnet")
         {
             WorkingDirectory = workingDir,
@@ -375,23 +268,86 @@ internal static class CheckCommand
             psi.ArgumentList.Add(argument);
         }
 
-        using Process? process = Process.Start(psi);
+        Process? process;
+        try
+        {
+            process = Process.Start(psi);
+        }
+        catch (Win32Exception ex)
+        {
+            return (false, $"Failed to start 'dotnet build': {ex.Message}");
+        }
+
         if (process is null)
         {
             return (false, "Failed to start 'dotnet build'.");
         }
 
-        string stdout = process.StandardOutput.ReadToEnd();
-        string stderr = process.StandardError.ReadToEnd();
-        process.WaitForExit();
+        using (process)
+        {
+            var stderrBuilder = new StringBuilder();
+            process.ErrorDataReceived += (_, e) =>
+            {
+                if (e.Data is not null)
+                {
+                    stderrBuilder.AppendLine(e.Data);
+                }
+            };
 
-        string combined = string.IsNullOrWhiteSpace(stderr)
-            ? stdout.TrimEnd()
-            : $"{stdout.TrimEnd()}\n{stderr.TrimEnd()}";
+            process.BeginErrorReadLine();
+            string stdout = process.StandardOutput.ReadToEnd();
+            process.WaitForExit();
 
-        return (process.ExitCode == 0, combined);
+            string stderr = stderrBuilder.ToString();
+            string combined = string.IsNullOrWhiteSpace(stderr)
+                ? stdout.TrimEnd()
+                : $"{stdout.TrimEnd()}\n{stderr.TrimEnd()}";
+
+            return (process.ExitCode == 0, combined);
+        }
     }
 
-    private static string EscapeXml(string value)
-        => SecurityElement.Escape(value) ?? value;
+    private static bool TryDeleteFile(string? path)
+    {
+        if (string.IsNullOrEmpty(path) || !File.Exists(path))
+        {
+            return true;
+        }
+
+        try
+        {
+            File.Delete(path);
+            return true;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private static bool TryDeleteDirectory(string? path)
+    {
+        if (string.IsNullOrEmpty(path) || !Directory.Exists(path))
+        {
+            return true;
+        }
+
+        try
+        {
+            Directory.Delete(path, recursive: true);
+            return true;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
 }

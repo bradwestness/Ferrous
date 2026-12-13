@@ -78,7 +78,9 @@ public static class FerrousCli
         stdout.WriteLine("  dotnet fe graph <path> [--format mermaid|text] [--write <file>]             Visualize [Typestate] state machine (or update Markdown)");
         stdout.WriteLine("  dotnet fe init [dir] [--strict] [--props] [--analyzers-only]                Configure .editorconfig (and Directory.Build.props with --strict/--props/--analyzers-only)");
         stdout.WriteLine("  dotnet fe check [path] [--pedantic] [--warn-only] [--embed-attributes]      Run Ferrous Roslyn analyzers on any project/solution without modifying .csproj");
-        stdout.WriteLine("                        [--sarif <file>] [-c <config>] [--no-restore]         Merge multi-project/multi-TFM SARIF 2.1.0 diagnostics into a single file");
+        stdout.WriteLine("                        [--sarif <file>] [--summary] [--baseline <sarif>]     Merge multi-project SARIF 2.1.0, group counts, and fail only on new issues");
+        stdout.WriteLine("                        [--rules <prefix|id,...>] [--format text|json]        Filter by FE* rule prefix/ID and emit machine-readable JSON for CI/agents");
+        stdout.WriteLine("                        [-c <config>] [--no-restore] [--no-relax-tests]       Configure build mode, restore behavior, and test-project relaxation");
         stdout.WriteLine("  dotnet fe audit [dir] [--packages] [--allow-licenses <SPDX>]                Audit build hygiene, pinned packages, and SPDX licenses");
         stdout.WriteLine("                        [--lockfile] [--semver] [--aot] [--cve]               Check lockfile, SemVer validation, NativeAOT, and CVEs");
         stdout.WriteLine("                        [--suppressions] [--format text|json|sarif]           Detect unjustified FE* suppressions; emit JSON or SARIF 2.1.0");
