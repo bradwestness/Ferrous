@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **`Ferrous.Concurrency` (Zero-Alloc Contended Async Locks):**
+  - Backed `AsyncMutex<T>` and `AsyncRwLock<T>` contended waiter queues with bounded per-lock pooled `IValueTaskSource<T>` recycling (`PooledWaiterState<TResult>`, `WaiterQueue<TNode>`, `WaiterPool<TNode>`) and intrusive wake lists—achieving **0.0 bytes/op** steady-state contended lock handoffs (verified via `AllocAssert.PerOperationAsync`) without shared static state across worlds/tests.
+  - Hardened contended handoffs against cancellation-callback ABA races, concurrent pending double-awaits, inline re-entrant `OnCompleted`, and throwing `SynchronizationContext.Post` / `TaskScheduler.QueueTask` callbacks (isolating failures per waiter and reclaiming orphaned lock permits so guard disposal never throws or deadlocks). Decomposed `AsyncRwLock.cs` below the 500-line ceiling and removed it from `scripts/file-size-baseline.txt`.
 - **Zero-Config GitHub Action & Code Scanning Integration (`action.yml`):**
   - Added a reusable composite GitHub Action (`uses: bradwestness/Ferrous@main`) wrapping `dotnet fe check --format json --sarif` with full support for `pedantic`, `warn-only`, `baseline`, `rules`, `configuration`, `no-restore`, `no-relax-tests`, and `embed-attributes`.
   - Automatically renders a Markdown triage table to `$GITHUB_STEP_SUMMARY`, uploads merged SARIF 2.1.0 to GitHub Code Scanning (`github/codeql-action/upload-sarif@v4`) before enforcing exit status so PR annotations appear even on failing builds, falls back to escaped workflow annotations when `upload-sarif: 'false'`, and exposes structured step outputs (`passed`, `exit-code`, `sarif-file`, `total`, `errors`, `warnings`, `new-count`, `baselined-count`, `resolved-count`).

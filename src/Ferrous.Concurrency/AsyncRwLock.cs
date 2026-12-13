@@ -5,19 +5,22 @@ namespace Ferrous.Concurrency;
 
 /// <summary>
 /// A writer-fair, async-capable data-owning reader-writer lock inspired by <c>tokio::sync::RwLock&lt;T&gt;</c>.
-/// Uses a zero-allocation fast path when uncontended, a single-allocation <see cref="IValueTaskSource{TResult}"/>
-/// intrusive FIFO waiter queue under contention (O(1) unlink on cancellation), acquisition-token-guarded
-/// <see cref="AsyncReadGuard{T}"/> and <see cref="AsyncWriteGuard{T}"/> release (preventing stale copied guards
-/// from breaking exclusion or corrupting reader counts), never blocks ThreadPool threads on release,
-/// and prevents writer starvation.
+/// Uses a zero-allocation fast path when uncontended, a bounded pooled <see cref="IValueTaskSource{TResult}"/>
+/// intrusive FIFO waiter queue for zero-allocation contended steady state (O(1) unlink on cancellation),
+/// acquisition-token-guarded <see cref="AsyncReadGuard{T}"/> and <see cref="AsyncWriteGuard{T}"/> release
+/// (preventing stale copied guards from breaking exclusion or corrupting reader counts), never blocks
+/// ThreadPool threads on release, and prevents writer starvation.
 /// Compiled with .NET 11 runtime async (<c>runtime-async=on</c>) on <c>net11.0</c>.
 /// </summary>
 /// <typeparam name="T">The type of the protected value.</typeparam>
 public sealed class AsyncRwLock<T> : IDisposable
 {
+    private const int MaxPooledWaiters = 32;
+
     private readonly Lock _gate = new();
-    private Waiter? _head;
-    private Waiter? _tail;
+    private WaiterQueue<AsyncRwLockWaiter<T>> _queue;
+    private WaiterPool<AsyncRwReadWaiter<T>> _readPool;
+    private WaiterPool<AsyncRwWriteWaiter<T>> _writePool;
     private int _state; // 0 = unlocked, >0 = active readers, -1 = active writer
     private ulong _nextToken;
     private ulong _writeToken;
@@ -41,22 +44,23 @@ public sealed class AsyncRwLock<T> : IDisposable
             return ValueTask.FromCanceled<AsyncReadGuard<T>>(cancellationToken);
         }
 
-        ReadWaiter waiter;
+        AsyncRwReadWaiter<T> waiter;
+        short leaseToken;
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            if (_state >= 0 && _head is null)
+            if (_state >= 0 && _queue.IsEmpty)
             {
                 ulong token = AcquireReadTokenLocked();
                 return ValueTask.FromResult(new AsyncReadGuard<T>(this, token));
             }
 
-            waiter = new ReadWaiter(this);
-            EnqueueLocked(waiter);
+            waiter = RentReadWaiterLocked(out leaseToken);
+            _queue.Enqueue(waiter);
         }
 
         RegisterCancellation(waiter, cancellationToken);
-        return waiter.AsValueTask();
+        return waiter.AsValueTask(leaseToken);
     }
 
     /// <summary>Asynchronously acquires exclusive write access.</summary>
@@ -68,11 +72,12 @@ public sealed class AsyncRwLock<T> : IDisposable
             return ValueTask.FromCanceled<AsyncWriteGuard<T>>(cancellationToken);
         }
 
-        WriteWaiter waiter;
+        AsyncRwWriteWaiter<T> waiter;
+        short leaseToken;
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            if (_state == 0 && _head is null)
+            if (_state == 0 && _queue.IsEmpty)
             {
                 _state = -1;
                 ulong token = ++_nextToken;
@@ -80,18 +85,19 @@ public sealed class AsyncRwLock<T> : IDisposable
                 return ValueTask.FromResult(new AsyncWriteGuard<T>(this, token));
             }
 
-            waiter = new WriteWaiter(this);
-            EnqueueLocked(waiter);
+            waiter = RentWriteWaiterLocked(out leaseToken);
+            _queue.Enqueue(waiter);
         }
 
         RegisterCancellation(waiter, cancellationToken);
-        return waiter.AsValueTask();
+        return waiter.AsValueTask(leaseToken);
     }
 
     /// <inheritdoc />
     public void Dispose()
     {
-        List<Waiter>? abandoned = null;
+        AsyncRwLockWaiter<T>? abandonedHead = null;
+        AsyncRwLockWaiter<T>? abandonedTail = null;
         lock (_gate)
         {
             if (_disposed)
@@ -100,26 +106,20 @@ public sealed class AsyncRwLock<T> : IDisposable
             }
 
             _disposed = true;
-            while (_head is { } waiter)
+            _readPool.Clear();
+            _writePool.Clear();
+
+            while (_queue.Head is { } waiter)
             {
-                RemoveLocked(waiter);
+                _queue.Remove(waiter);
                 if (!waiter.Done)
                 {
-                    waiter.Done = true;
-                    abandoned ??= [];
-                    abandoned.Add(waiter);
+                    waiter.PrepareForWake(ref abandonedHead, ref abandonedTail);
                 }
             }
         }
 
-        if (abandoned is not null)
-        {
-            foreach (Waiter waiter in abandoned)
-            {
-                _ = waiter.Registration.Unregister();
-                waiter.SetException(new ObjectDisposedException(nameof(AsyncRwLock<>)));
-            }
-        }
+        DrainWaiters(abandonedHead, faultAsDisposed: true);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -134,6 +134,68 @@ public sealed class AsyncRwLock<T> : IDisposable
     {
         ObjectDisposedException.ThrowIf(token == 0 || Volatile.Read(ref _writeToken) != token, typeof(AsyncWriteGuard<T>));
         return ref _value;
+    }
+
+    internal void ReleaseRead(ulong token)
+    {
+        AsyncRwLockWaiter<T>? wakeHead = null;
+        lock (_gate)
+        {
+            if (!TryReleaseReadTokenLocked(token))
+            {
+                return;
+            }
+
+            if (_state == 0 && !_disposed)
+            {
+                wakeHead = CollectReadyWaitersLocked();
+            }
+        }
+
+        DrainWaiters(wakeHead, faultAsDisposed: false);
+    }
+
+    internal void ReleaseWrite(ulong token)
+    {
+        AsyncRwLockWaiter<T>? wakeHead = null;
+        lock (_gate)
+        {
+            if (_state != -1 || _writeToken != token)
+            {
+                return;
+            }
+
+            _state = 0;
+            Volatile.Write(ref _writeToken, 0);
+            if (!_disposed)
+            {
+                wakeHead = CollectReadyWaitersLocked();
+            }
+        }
+
+        DrainWaiters(wakeHead, faultAsDisposed: false);
+    }
+
+    internal void ReturnReadWaiter(AsyncRwReadWaiter<T> waiter)
+    {
+        lock (_gate)
+        {
+            if (!_disposed)
+            {
+                _readPool.TryPush(waiter, MaxPooledWaiters);
+            }
+        }
+    }
+
+    internal void ReturnWriteWaiter(AsyncRwWriteWaiter<T> waiter)
+    {
+        lock (_gate)
+        {
+            if (!_disposed)
+            {
+                _writePool.TryPush(waiter, MaxPooledWaiters);
+            }
+        }
     }
 
     private bool IsReadTokenActive(ulong token)
@@ -156,44 +218,28 @@ public sealed class AsyncRwLock<T> : IDisposable
         }
     }
 
-    internal void ReleaseRead(ulong token)
+    private AsyncRwReadWaiter<T> RentReadWaiterLocked(out short leaseToken)
     {
-        List<Waiter>? toWake = null;
-        lock (_gate)
+        if (!_readPool.TryPop(out AsyncRwReadWaiter<T>? waiter) || waiter is null)
         {
-            if (!TryReleaseReadTokenLocked(token))
-            {
-                return;
-            }
-
-            if (_state == 0 && !_disposed)
-            {
-                toWake = CollectReadyWaitersLocked();
-            }
+            waiter = new AsyncRwReadWaiter<T>(this);
         }
 
-        CompleteWaiters(toWake);
+        waiter.ResetFields();
+        leaseToken = waiter.Activate();
+        return waiter;
     }
 
-    internal void ReleaseWrite(ulong token)
+    private AsyncRwWriteWaiter<T> RentWriteWaiterLocked(out short leaseToken)
     {
-        List<Waiter>? toWake = null;
-        lock (_gate)
+        if (!_writePool.TryPop(out AsyncRwWriteWaiter<T>? waiter) || waiter is null)
         {
-            if (_state != -1 || _writeToken != token)
-            {
-                return;
-            }
-
-            _state = 0;
-            Volatile.Write(ref _writeToken, 0);
-            if (!_disposed)
-            {
-                toWake = CollectReadyWaitersLocked();
-            }
+            waiter = new AsyncRwWriteWaiter<T>(this);
         }
 
-        CompleteWaiters(toWake);
+        waiter.ResetFields();
+        leaseToken = waiter.Activate();
+        return waiter;
     }
 
     private ulong AcquireReadTokenLocked()
@@ -241,58 +287,7 @@ public sealed class AsyncRwLock<T> : IDisposable
         return false;
     }
 
-    private void EnqueueLocked(Waiter waiter)
-    {
-        waiter.Prev = _tail;
-        waiter.Next = null;
-        waiter.InQueue = true;
-
-        if (_tail is not null)
-        {
-            _tail.Next = waiter;
-        }
-        else
-        {
-            _head = waiter;
-        }
-
-        _tail = waiter;
-    }
-
-    private void RemoveLocked(Waiter waiter)
-    {
-        if (!waiter.InQueue)
-        {
-            return;
-        }
-
-        Waiter? prev = waiter.Prev;
-        Waiter? next = waiter.Next;
-
-        if (prev is not null)
-        {
-            prev.Next = next;
-        }
-        else
-        {
-            _head = next;
-        }
-
-        if (next is not null)
-        {
-            next.Prev = prev;
-        }
-        else
-        {
-            _tail = prev;
-        }
-
-        waiter.Prev = null;
-        waiter.Next = null;
-        waiter.InQueue = false;
-    }
-
-    private void RegisterCancellation(Waiter waiter, CancellationToken cancellationToken)
+    private void RegisterCancellation(AsyncRwLockWaiter<T> waiter, CancellationToken cancellationToken)
     {
         if (!cancellationToken.CanBeCanceled)
         {
@@ -302,7 +297,7 @@ public sealed class AsyncRwLock<T> : IDisposable
         CancellationTokenRegistration reg = cancellationToken.UnsafeRegister(
             static (state, ct) =>
             {
-                if (state is Waiter w)
+                if (state is AsyncRwLockWaiter<T> w)
                 {
                     w.Owner.OnWaiterCanceled(w, ct);
                 }
@@ -316,51 +311,61 @@ public sealed class AsyncRwLock<T> : IDisposable
             if (!alreadyDone)
             {
                 waiter.Registration = reg;
+                waiter.HasRegistration = true;
             }
         }
 
-        if (alreadyDone)
+        if (alreadyDone && !reg.Unregister())
         {
-            _ = reg.Unregister();
+            waiter.DisablePooling();
         }
     }
 
-    private void OnWaiterCanceled(Waiter waiter, CancellationToken ct)
+    private void OnWaiterCanceled(AsyncRwLockWaiter<T> waiter, CancellationToken ct)
     {
         bool shouldCancel = false;
-        List<Waiter>? toWake = null;
+        AsyncRwLockWaiter<T>? wakeHead = null;
 
         lock (_gate)
         {
             if (!waiter.Done)
             {
                 waiter.Done = true;
-                RemoveLocked(waiter);
+                waiter.Registration = default;
+                waiter.HasRegistration = false;
+                _queue.Remove(waiter);
                 shouldCancel = true;
                 if (!_disposed)
                 {
-                    toWake = CollectReadyWaitersLocked();
+                    wakeHead = CollectReadyWaitersLocked();
                 }
             }
         }
 
-        if (shouldCancel)
+        try
         {
-            waiter.SetException(new OperationCanceledException(ct));
+            if (shouldCancel)
+            {
+                waiter.DisablePooling();
+                waiter.CompleteException(new OperationCanceledException(ct));
+            }
         }
-
-        CompleteWaiters(toWake);
+        finally
+        {
+            DrainWaiters(wakeHead, faultAsDisposed: false);
+        }
     }
 
-    private List<Waiter>? CollectReadyWaitersLocked()
+    private AsyncRwLockWaiter<T>? CollectReadyWaitersLocked()
     {
-        List<Waiter>? granted = null;
+        AsyncRwLockWaiter<T>? wakeHead = null;
+        AsyncRwLockWaiter<T>? wakeTail = null;
 
-        while (_head is { } head)
+        while (_queue.Head is { } head)
         {
             if (head.Done)
             {
-                RemoveLocked(head);
+                _queue.Remove(head);
                 continue;
             }
 
@@ -371,14 +376,12 @@ public sealed class AsyncRwLock<T> : IDisposable
                     break;
                 }
 
-                RemoveLocked(head);
-                head.Done = true;
+                _queue.Remove(head);
                 _state = -1;
                 ulong writeToken = ++_nextToken;
                 Volatile.Write(ref _writeToken, writeToken);
                 head.GrantedToken = writeToken;
-                granted ??= [];
-                granted.Add(head);
+                head.PrepareForWake(ref wakeHead, ref wakeTail);
                 break;
             }
 
@@ -387,178 +390,71 @@ public sealed class AsyncRwLock<T> : IDisposable
                 break;
             }
 
-            RemoveLocked(head);
-            head.Done = true;
+            _queue.Remove(head);
             head.GrantedToken = AcquireReadTokenLocked();
-            granted ??= [];
-            granted.Add(head);
+            head.PrepareForWake(ref wakeHead, ref wakeTail);
         }
 
-        return granted;
+        return wakeHead;
     }
 
-    private void CompleteWaiters(List<Waiter>? waiters)
+    private void DrainWaiters(AsyncRwLockWaiter<T>? wakeHead, bool faultAsDisposed)
     {
-        if (waiters is null)
+        AsyncRwLockWaiter<T>? current = wakeHead;
+        while (current is not null)
         {
-            return;
-        }
+            AsyncRwLockWaiter<T>? next = current.NextWake;
+            CancellationTokenRegistration reg = current.PendingRegistration;
+            bool hasReg = current.PendingHasRegistration;
+            ulong grantedToken = current.GrantedToken;
+            bool isWriter = current.IsWriter;
+            current.NextWake = null;
+            current.PendingRegistration = default;
+            current.PendingHasRegistration = false;
+            current.GrantedToken = 0;
 
-        foreach (Waiter waiter in waiters)
-        {
-            _ = waiter.Registration.Unregister();
-            waiter.Grant(this);
-        }
-    }
+            if (hasReg && !reg.Unregister())
+            {
+                current.DisablePooling();
+            }
 
-    private abstract class Waiter(AsyncRwLock<T> owner, bool isWriter)
-    {
-        public AsyncRwLock<T> Owner { get; } = owner;
+            if (faultAsDisposed)
+            {
+                current.CompleteException(new ObjectDisposedException(nameof(AsyncRwLock<>)));
+            }
+            else if (!current.Grant(this, grantedToken))
+            {
+                AsyncRwLockWaiter<T>? more = ReclaimFailedGrant(isWriter, grantedToken);
+                if (more is not null)
+                {
+                    next = AsyncRwLockWaiter<T>.AppendWakeList(next, more);
+                }
+            }
 
-        public bool IsWriter { get; } = isWriter;
-
-        public Waiter? Prev { get; set; }
-
-        public Waiter? Next { get; set; }
-
-        public bool InQueue { get; set; }
-
-        public bool Done { get; set; }
-
-        public ulong GrantedToken { get; set; }
-
-        public CancellationTokenRegistration Registration { get; set; }
-
-        public abstract void Grant(AsyncRwLock<T> owner);
-
-        public abstract void SetException(Exception exception);
-    }
-
-    private sealed class ReadWaiter(AsyncRwLock<T> owner) : Waiter(owner, isWriter: false), IValueTaskSource<AsyncReadGuard<T>>
-    {
-        private ManualResetValueTaskSourceCore<AsyncReadGuard<T>> _core = new()
-        {
-            RunContinuationsAsynchronously = true,
-        };
-
-        public ValueTask<AsyncReadGuard<T>> AsValueTask() => new(this, _core.Version);
-
-        public override void Grant(AsyncRwLock<T> owner) => _core.SetResult(new AsyncReadGuard<T>(owner, GrantedToken));
-
-        public override void SetException(Exception exception) => _core.SetException(exception);
-
-        AsyncReadGuard<T> IValueTaskSource<AsyncReadGuard<T>>.GetResult(short token) => _core.GetResult(token);
-
-        ValueTaskSourceStatus IValueTaskSource<AsyncReadGuard<T>>.GetStatus(short token) => _core.GetStatus(token);
-
-        void IValueTaskSource<AsyncReadGuard<T>>.OnCompleted(
-            Action<object?> continuation,
-            object? state,
-            short token,
-            ValueTaskSourceOnCompletedFlags flags) => _core.OnCompleted(continuation, state, token, flags);
-    }
-
-    private sealed class WriteWaiter(AsyncRwLock<T> owner) : Waiter(owner, isWriter: true), IValueTaskSource<AsyncWriteGuard<T>>
-    {
-        private ManualResetValueTaskSourceCore<AsyncWriteGuard<T>> _core = new()
-        {
-            RunContinuationsAsynchronously = true,
-        };
-
-        public ValueTask<AsyncWriteGuard<T>> AsValueTask() => new(this, _core.Version);
-
-        public override void Grant(AsyncRwLock<T> owner) => _core.SetResult(new AsyncWriteGuard<T>(owner, GrantedToken));
-
-        public override void SetException(Exception exception) => _core.SetException(exception);
-
-        AsyncWriteGuard<T> IValueTaskSource<AsyncWriteGuard<T>>.GetResult(short token) => _core.GetResult(token);
-
-        ValueTaskSourceStatus IValueTaskSource<AsyncWriteGuard<T>>.GetStatus(short token) => _core.GetStatus(token);
-
-        void IValueTaskSource<AsyncWriteGuard<T>>.OnCompleted(
-            Action<object?> continuation,
-            object? state,
-            short token,
-            ValueTaskSourceOnCompletedFlags flags) => _core.OnCompleted(continuation, state, token, flags);
-    }
-}
-
-/// <summary>
-/// Async shared read guard for <see cref="AsyncRwLock{T}"/>.
-/// Carries a unique acquisition token so disposing a stale copy can never decrement another reader's count.
-/// </summary>
-[MustUse("Dispose the AsyncReadGuard to release the read lock.")]
-public struct AsyncReadGuard<T> : IDisposable
-{
-    private AsyncRwLock<T>? _lock;
-    private readonly ulong _token;
-
-    internal AsyncReadGuard(AsyncRwLock<T> rwLock, ulong token)
-    {
-        _lock = rwLock;
-        _token = token;
-    }
-
-    /// <summary>Gets a read-only managed reference to the protected value.</summary>
-    public readonly ref readonly T Value
-    {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get
-        {
-            AsyncRwLock<T>? rw = _lock;
-            ObjectDisposedException.ThrowIf(rw is null, typeof(AsyncReadGuard<T>));
-            return ref rw.GetReadValueRef(_token);
+            current = next;
         }
     }
 
-    /// <summary>Releases the shared read lock.</summary>
-    public void Dispose()
+    private AsyncRwLockWaiter<T>? ReclaimFailedGrant(bool isWriter, ulong token)
     {
-        AsyncRwLock<T>? rw = _lock;
-        if (rw is not null)
+        lock (_gate)
         {
-            _lock = null;
-            rw.ReleaseRead(_token);
-        }
-    }
-}
+            if (isWriter)
+            {
+                if (_state != -1 || _writeToken != token)
+                {
+                    return null;
+                }
 
-/// <summary>
-/// Async exclusive write guard for <see cref="AsyncRwLock{T}"/>.
-/// Carries a unique acquisition token so disposing a stale copy can never release another writer's lock.
-/// </summary>
-[MustUse("Dispose the AsyncWriteGuard to release the write lock.")]
-public struct AsyncWriteGuard<T> : IDisposable
-{
-    private AsyncRwLock<T>? _lock;
-    private readonly ulong _token;
+                _state = 0;
+                Volatile.Write(ref _writeToken, 0);
+            }
+            else if (!TryReleaseReadTokenLocked(token))
+            {
+                return null;
+            }
 
-    internal AsyncWriteGuard(AsyncRwLock<T> rwLock, ulong token)
-    {
-        _lock = rwLock;
-        _token = token;
-    }
-
-    /// <summary>Gets a mutable managed reference to the protected value.</summary>
-    public readonly ref T Value
-    {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get
-        {
-            AsyncRwLock<T>? rw = _lock;
-            ObjectDisposedException.ThrowIf(rw is null, typeof(AsyncWriteGuard<T>));
-            return ref rw.GetWriteValueRef(_token);
-        }
-    }
-
-    /// <summary>Releases the exclusive write lock.</summary>
-    public void Dispose()
-    {
-        AsyncRwLock<T>? rw = _lock;
-        if (rw is not null)
-        {
-            _lock = null;
-            rw.ReleaseWrite(_token);
+            return _state == 0 && !_disposed ? CollectReadyWaitersLocked() : null;
         }
     }
 }
