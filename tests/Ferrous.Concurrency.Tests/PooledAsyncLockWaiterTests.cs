@@ -241,7 +241,7 @@ public sealed class PooledAsyncLockWaiterTests
             ValueTask<AsyncMutexGuard<int>> mWait = mutex.LockAsync(cts.Token);
 
             Task tCancel = Task.Run(cts.Cancel);
-            Task tRelease = Task.Run(mHolder.Dispose);
+            Task tRelease = Task.Run(() => mHolder.Dispose());
             await Task.WhenAll(tCancel, tRelease);
 
             try
@@ -268,7 +268,7 @@ public sealed class PooledAsyncLockWaiterTests
             ValueTask<AsyncWriteGuard<int>> wWait = rw.WriteAsync(rwCts.Token);
 
             Task rCancel = Task.Run(rwCts.Cancel);
-            Task rRelease = Task.Run(wHolder.Dispose);
+            Task rRelease = Task.Run(() => wHolder.Dispose());
             await Task.WhenAll(rCancel, rRelease);
 
             try
@@ -961,7 +961,7 @@ public sealed class PooledAsyncLockWaiterTests
                 }
             });
 
-            Task mRelease = Task.Run(mHolder.Dispose);
+            Task mRelease = Task.Run(() => mHolder.Dispose());
 
             Task mDoubleAwait = Task.Run(() =>
             {
@@ -1030,7 +1030,7 @@ public sealed class PooledAsyncLockWaiterTests
                 }
             });
 
-            Task wRelease = Task.Run(rHolder.Dispose);
+            Task wRelease = Task.Run(() => rHolder.Dispose());
 
             Task wDoubleAwait = Task.Run(() =>
             {

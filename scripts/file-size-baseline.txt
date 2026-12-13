@@ -11,7 +11,6 @@
 606 src/Ferrous.Pedantic/ArrayPoolSafetyAnalyzer.cs
 566 src/Ferrous.Concurrency.Analyzers/ValueTaskSafetyAnalyzer.cs
 562 src/Ferrous.Pedantic/Checkers/NoAllocOperationDetector.cs
-550 src/Ferrous.Guard/NativeArena.cs
 526 src/Ferrous.Pedantic/PedanticAnalyzer.cs
 516 src/Ferrous.Pedantic/UncheckedEnumCastAnalyzer.cs
 515 src/Ferrous.States/TypestateAnalyzer.cs

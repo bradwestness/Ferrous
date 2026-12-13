@@ -49,7 +49,9 @@ public sealed class NativeSlabMemorySimTests
                                 Memory<byte> mem = owner.Memory;
                                 mem.Span.Fill(marker);
                                 MemoryHandle h1 = mem.Pin();
+#pragma warning disable FE0205 // Intentionally testing runtime pin-token defense against copied MemoryHandle
                                 MemoryHandle h1Copy = h1;
+#pragma warning restore FE0205
                                 MemoryHandle h2 = mem.Slice(32, 32).Pin();
                                 bool ownerDisposed = false;
 
@@ -331,7 +333,7 @@ public sealed class NativeSlabMemorySimTests
         Assert.True(result.SchedulesExplored > 1);
     }
 
-    private static void AssertNativeBytes(MemoryHandle handle, int count, byte expected)
+    private static void AssertNativeBytes(in MemoryHandle handle, int count, byte expected)
     {
         // SAFETY: Caller holds an active MemoryHandle pin keeping the native slab block quarantined and live.
         unsafe

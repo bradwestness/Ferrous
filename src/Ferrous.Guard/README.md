@@ -42,6 +42,7 @@ var ring = new FixedRingBuffer<int>(stackalloc int[8]);
 // Generational off-heap bump arena & bounded native slab pool (zero GC scan)
 using var arena = new NativeArena(capacity: 64 * 1024);
 ArenaRef<long> entry = arena.Allocate(42L);
+ArenaSpan<int> batch = arena.AllocateSpan<int>(32, zeroMemory: true);
 arena.Reset(); // O(1) free + generation bump invalidating stale handles
 
 using var slabPool = new NativeSlabPool(blockSize: 4096, blockCount: 16);

@@ -297,6 +297,7 @@ public sealed class NativeSlabMemoryTests
     }
 
     [Fact]
+    [SuppressMessage("Ferrous.Ownership", FerrousDiagnostics.GuardStructCopied, Justification = "Intentionally verifying runtime pin-token defense against copied MemoryHandle disposal.")]
     public void NativeSlabPool_CopiedMemoryHandleAndDirectManagerUnpin_CannotStealActivePin()
     {
         var pool = new NativeSlabPool(blockSize: 64, blockCount: 1);
@@ -440,7 +441,7 @@ public sealed class NativeSlabMemoryTests
         Assert.Equal(4, pool.AvailableBlocks);
     }
 
-    private static nuint GetPointerAddress(MemoryHandle handle)
+    private static nuint GetPointerAddress(in MemoryHandle handle)
     {
         // SAFETY: Caller holds an active MemoryHandle pin over a live slab block.
         unsafe
@@ -449,7 +450,7 @@ public sealed class NativeSlabMemoryTests
         }
     }
 
-    private static bool HasNonNullPointer(MemoryHandle handle)
+    private static bool HasNonNullPointer(in MemoryHandle handle)
     {
         // SAFETY: Only inspects pointer non-nullness while handle is pinned.
         unsafe
@@ -458,7 +459,7 @@ public sealed class NativeSlabMemoryTests
         }
     }
 
-    private static void AssertAlignedAndReadable(MemoryHandle handle, nuint alignment, byte expectedByte)
+    private static void AssertAlignedAndReadable(in MemoryHandle handle, nuint alignment, byte expectedByte)
     {
         // SAFETY: Caller holds an active MemoryHandle pin over a live slab block.
         unsafe
@@ -470,7 +471,7 @@ public sealed class NativeSlabMemoryTests
         }
     }
 
-    private static void AssertPointerOffsetAndByte(MemoryHandle baseHandle, MemoryHandle sliceHandle, int expectedOffset, byte expectedByte)
+    private static void AssertPointerOffsetAndByte(in MemoryHandle baseHandle, in MemoryHandle sliceHandle, int expectedOffset, byte expectedByte)
     {
         // SAFETY: Both handles are pinned over the same live slab block.
         unsafe
@@ -482,7 +483,7 @@ public sealed class NativeSlabMemoryTests
         }
     }
 
-    private static void AssertPointerOffset(MemoryHandle baseHandle, MemoryHandle otherHandle, int expectedOffset)
+    private static void AssertPointerOffset(in MemoryHandle baseHandle, in MemoryHandle otherHandle, int expectedOffset)
     {
         // SAFETY: Compares pointer offsets within the same live slab block without dereferencing end pointer.
         unsafe
@@ -493,7 +494,7 @@ public sealed class NativeSlabMemoryTests
         }
     }
 
-    private static void AssertByteAtPointer(MemoryHandle handle, byte expectedByte)
+    private static void AssertByteAtPointer(in MemoryHandle handle, byte expectedByte)
     {
         // SAFETY: Caller holds an active MemoryHandle pin preventing slab recycling or freeing.
         unsafe
