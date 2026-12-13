@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Zero-Config GitHub Action & Code Scanning Integration (`action.yml`):**
+  - Added a reusable composite GitHub Action (`uses: bradwestness/Ferrous@main`) wrapping `dotnet fe check --format json --sarif` with full support for `pedantic`, `warn-only`, `baseline`, `rules`, `configuration`, `no-restore`, `no-relax-tests`, and `embed-attributes`.
+  - Automatically renders a Markdown triage table to `$GITHUB_STEP_SUMMARY`, uploads merged SARIF 2.1.0 to GitHub Code Scanning (`github/codeql-action/upload-sarif@v4`) before enforcing exit status so PR annotations appear even on failing builds, falls back to escaped workflow annotations when `upload-sarif: 'false'`, and exposes structured step outputs (`passed`, `exit-code`, `sarif-file`, `total`, `errors`, `warnings`, `new-count`, `baselined-count`, `resolved-count`).
 - **`Ferrous.Tool` (`dotnet fe check` Triage & Incremental Adoption):**
   - Added `--summary` to print grouped `FE*` diagnostic counts by rule and by project/TargetFramework from merged SARIF 2.1.0 runs.
   - Added `--baseline <sarif>` for incremental CI adoption on legacy multi-project repos—fails only on *new* diagnostics (and build compilation errors) using a 4-pass TFM-scoped multiset matcher that tolerates line-number shifts and cross-machine/cross-directory paths while pinpointing exact newly introduced duplicate lines and reporting resolved baseline counts.

@@ -1,0 +1,156 @@
+name: 'Ferrous Check'
+description: 'Run Rust-grade Ferrous Roslyn analyzers on any .NET solution or project with zero .csproj changes, PR triage summaries, and GitHub Code Scanning SARIF upload.'
+author: 'Brad Westness'
+
+branding:
+  icon: 'shield'
+  color: 'orange'
+
+inputs:
+  path:
+    description: 'Path to a .sln, .slnx, .csproj, or directory to analyze.'
+    required: false
+    default: '.'
+  pedantic:
+    description: 'Escalate Ferrous FE* warnings to errors (--pedantic).'
+    required: false
+    default: 'true'
+  warn-only:
+    description: 'Prevent warnings and FE* diagnostics from failing the check (--warn-only).'
+    required: false
+    default: 'false'
+  sarif-file:
+    description: 'Output path for the merged SARIF 2.1.0 report (--sarif).'
+    required: false
+    default: 'ferrous.sarif'
+  upload-sarif:
+    description: 'Upload the SARIF report to GitHub Code Scanning (requires security-events: write permission).'
+    required: false
+    default: 'true'
+  sarif-category:
+    description: 'Category identifier for GitHub Code Scanning SARIF upload.'
+    required: false
+    default: 'ferrous'
+  baseline:
+    description: 'Optional path to a SARIF baseline file (--baseline) so CI fails only on newly introduced diagnostics.'
+    required: false
+    default: ''
+  rules:
+    description: 'Optional comma-separated list of rule IDs or prefixes to filter (--rules, e.g. FE05,FE0407).'
+    required: false
+    default: ''
+  configuration:
+    description: 'Optional build configuration (-c, e.g. Release or Debug).'
+    required: false
+    default: ''
+  no-restore:
+    description: 'Skip implicit NuGet restore during dotnet build (--no-restore).'
+    required: false
+    default: 'false'
+  no-relax-tests:
+    description: 'Keep strict rules enabled in test projects (--no-relax-tests).'
+    required: false
+    default: 'false'
+  embed-attributes:
+    description: 'Inject internal Ferrous attributes without referencing Ferrous.Core (--embed-attributes).'
+    required: false
+    default: 'false'
+  tool-version:
+    description: 'Optional Ferrous.Tool NuGet version to install (defaults to latest stable).'
+    required: false
+    default: ''
+  tool-source:
+    description: 'Optional NuGet package source (URL or local directory) for installing Ferrous.Tool.'
+    required: false
+    default: ''
+  tool-command:
+    description: 'Optional pre-installed executable path for dotnet-fe (skips dotnet tool install when set).'
+    required: false
+    default: ''
+  write-summary:
+    description: 'Write a Markdown triage summary table to the GitHub Actions job summary.'
+    required: false
+    default: 'true'
+  annotations:
+    description: 'Emit GitHub Actions workflow annotations (auto = emit when upload-sarif is false, always, never).'
+    required: false
+    default: 'auto'
+  fail-on-error:
+    description: 'Fail the workflow step when dotnet fe check reports errors or new baseline diagnostics.'
+    required: false
+    default: 'true'
+
+outputs:
+  passed:
+    description: 'Whether dotnet fe check passed (true or false).'
+    value: ${{ steps.run.outputs.passed }}
+  exit-code:
+    description: 'Exit code returned by dotnet fe check.'
+    value: ${{ steps.run.outputs.exit-code }}
+  sarif-file:
+    description: 'Path to the merged SARIF 2.1.0 report.'
+    value: ${{ steps.run.outputs.sarif-file }}
+  total:
+    description: 'Total number of matching diagnostics found.'
+    value: ${{ steps.run.outputs.total }}
+  errors:
+    description: 'Number of error-level diagnostics found.'
+    value: ${{ steps.run.outputs.errors }}
+  warnings:
+    description: 'Number of warning-level diagnostics found.'
+    value: ${{ steps.run.outputs.warnings }}
+  new-count:
+    description: 'Number of new diagnostics compared to baseline (or total diagnostics when no baseline is provided).'
+    value: ${{ steps.run.outputs.new-count }}
+  baselined-count:
+    description: 'Number of diagnostics matched by the baseline file (0 when no baseline is provided).'
+    value: ${{ steps.run.outputs.baselined-count }}
+  resolved-count:
+    description: 'Number of baseline diagnostics resolved in the current run (0 when no baseline is provided).'
+    value: ${{ steps.run.outputs.resolved-count }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Run Ferrous Check
+      id: run
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        PYTHONUTF8: '1'
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_PEDANTIC: ${{ inputs.pedantic }}
+        INPUT_WARN_ONLY: ${{ inputs.warn-only }}
+        INPUT_SARIF_FILE: ${{ inputs.sarif-file }}
+        INPUT_UPLOAD_SARIF: ${{ inputs.upload-sarif }}
+        INPUT_BASELINE: ${{ inputs.baseline }}
+        INPUT_RULES: ${{ inputs.rules }}
+        INPUT_CONFIGURATION: ${{ inputs.configuration }}
+        INPUT_NO_RESTORE: ${{ inputs.no-restore }}
+        INPUT_NO_RELAX_TESTS: ${{ inputs.no-relax-tests }}
+        INPUT_EMBED_ATTRIBUTES: ${{ inputs.embed-attributes }}
+        INPUT_TOOL_VERSION: ${{ inputs.tool-version }}
+        INPUT_TOOL_SOURCE: ${{ inputs.tool-source }}
+        INPUT_TOOL_COMMAND: ${{ inputs.tool-command }}
+        INPUT_WRITE_SUMMARY: ${{ inputs.write-summary }}
+        INPUT_ANNOTATIONS: ${{ inputs.annotations }}
+        INPUT_FAIL_ON_ERROR: ${{ inputs.fail-on-error }}
+      run: |
+        PYTHON_BIN="$(command -v python3 || command -v python)"
+        "$PYTHON_BIN" "${ACTION_PATH}/scripts/ferrous-action.py"
+
+    - name: Upload SARIF to GitHub Code Scanning
+      if: steps.run.outputs.should-upload-sarif == 'true'
+      uses: github/codeql-action/upload-sarif@v4
+      with:
+        sarif_file: ${{ steps.run.outputs.sarif-file }}
+        category: ${{ inputs.sarif-category }}
+
+    - name: Enforce Ferrous Check Result
+      if: steps.run.outputs.should-fail == 'true'
+      shell: bash
+      env:
+        CHECK_EXIT_CODE: ${{ steps.run.outputs.exit-code }}
+      run: |
+        echo "Ferrous Check failed (exit code: ${CHECK_EXIT_CODE:-1}). See job summary or Code Scanning results for details." >&2
+        exit "${CHECK_EXIT_CODE:-1}"

@@ -211,3 +211,82 @@ jobs:
           PEDANTIC_OUT="$(dotnet build "$SMOKE_DIR/Smoke.csproj" --no-restore --no-incremental -p:FerrousPedantic=true 2>&1 || true)"
           echo "$PEDANTIC_OUT" | grep -q "error FE0001"
           echo "Transitive metapackage smoke test passed (Unions + FE0001 + FE0200 + FE0300 + FerrousPedantic preset)."
+
+      - name: GitHub Action Helper Unit Tests
+        shell: bash
+        run: python3 -m unittest scripts/test_ferrous_action.py -v
+
+      - name: Prepare GitHub Action Smoke Fixture
+        id: action_fixture
+        shell: bash
+        run: |
+          ACTION_DIR="$(mktemp -d)"
+          ARTIFACTS_DIR="$(pwd)/artifacts"
+          TOOL_VER="$(ls "$ARTIFACTS_DIR"/Ferrous.Tool.[0-9]*.nupkg | head -n 1 | sed -E 's/.*Ferrous\.Tool\.(.+)\.nupkg/\1/')"
+
+          cat > "$ACTION_DIR/ActionSmoke.csproj" << 'EOF'
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup>
+              <OutputType>Library</OutputType>
+              <TargetFramework>net10.0</TargetFramework>
+              <Nullable>enable</Nullable>
+              <ImplicitUsings>enable</ImplicitUsings>
+            </PropertyGroup>
+          </Project>
+          EOF
+
+          cat > "$ACTION_DIR/Worker.cs" << 'EOF'
+          public static class Worker
+          {
+              public static async Task<int> BadAsync(Task<int> input)
+              {
+                  await Task.Yield();
+                  return input.Result;
+              }
+          }
+          EOF
+
+          echo "dir=$ACTION_DIR" >> "$GITHUB_OUTPUT"
+          echo "tool_ver=$TOOL_VER" >> "$GITHUB_OUTPUT"
+          echo "artifacts_dir=$ARTIFACTS_DIR" >> "$GITHUB_OUTPUT"
+
+      - name: Smoke Test Ferrous GitHub Action (Detect Findings)
+        id: action_detect
+        uses: ./
+        with:
+          path: ${{ steps.action_fixture.outputs.dir }}/ActionSmoke.csproj
+          pedantic: 'true'
+          sarif-file: ${{ steps.action_fixture.outputs.dir }}/baseline.sarif
+          upload-sarif: 'false'
+          fail-on-error: 'false'
+          tool-version: ${{ steps.action_fixture.outputs.tool_ver }}
+          tool-source: ${{ steps.action_fixture.outputs.artifacts_dir }}
+
+      - name: Smoke Test Ferrous GitHub Action (Baseline Pass)
+        id: action_baseline
+        uses: ./
+        with:
+          path: ${{ steps.action_fixture.outputs.dir }}/ActionSmoke.csproj
+          pedantic: 'true'
+          baseline: ${{ steps.action_fixture.outputs.dir }}/baseline.sarif
+          sarif-file: ${{ steps.action_fixture.outputs.dir }}/after.sarif
+          upload-sarif: 'false'
+          fail-on-error: 'true'
+          tool-version: ${{ steps.action_fixture.outputs.tool_ver }}
+          tool-source: ${{ steps.action_fixture.outputs.artifacts_dir }}
+
+      - name: Verify Ferrous GitHub Action Outputs
+        shell: bash
+        env:
+          DETECT_PASSED: ${{ steps.action_detect.outputs.passed }}
+          DETECT_ERRORS: ${{ steps.action_detect.outputs.errors }}
+          BASELINE_PASSED: ${{ steps.action_baseline.outputs.passed }}
+          BASELINE_NEW: ${{ steps.action_baseline.outputs.new-count }}
+          BASELINE_MATCHED: ${{ steps.action_baseline.outputs.baselined-count }}
+        run: |
+          test "$DETECT_PASSED" = "false"
+          test "$DETECT_ERRORS" -ge 1
+          test "$BASELINE_PASSED" = "true"
+          test "$BASELINE_NEW" = "0"
+          test "$BASELINE_MATCHED" -ge 1
+          echo "GitHub Action end-to-end smoke test passed (detect errors=$DETECT_ERRORS, baseline matched=$BASELINE_MATCHED, new=$BASELINE_NEW)."
