@@ -8,8 +8,6 @@
 
 ## Now (Zero-Alloc Ergonomics, CI Adoption & Precision)
 
-- **Off-Heap Interop & Guard Coverage (`Ferrous.Guard` & `Ferrous.Ownership`):**
-  - Add typed `ArenaSpan<T>` slice helpers for `NativeArena` and evaluate `FE0205` coverage for mutable BCL guard structs such as `System.Buffers.MemoryHandle`.
 - **Ongoing External OSS Analyzer Sweeps:**
   - Expand the [16-repo Zero-Touch OSS Analyzer Sweep](docs/OSS-Analyzer-Sweep.md) (Polly, Markdig, Garnet, Npgsql, Orleans, Quartz.NET, Akka.NET, MassTransit, YARP, EF Core, Kestrel, gRPC, RabbitMQ, LiteDB, Azure Cosmos DB .NET SDK, FusionCache) using `dotnet fe check --warn-only --sarif --summary`, turning every edge case into exact-span regression tests.
 - **Real-World Precision, DST & Coverage Hardening:**

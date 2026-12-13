@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **`Ferrous.Guard` (`ArenaSpan<T>` Typed Off-Heap Slices):**
+  - Added generational `ArenaSpan<T>` (`where T : unmanaged`) with O(1) `.Slice(...)` and `.ElementAt(...) -> ArenaRef<T>`, plus `AllocateSpan<T>`, `TryAllocateSpan<T>`, `GetSpan<T>`, `GetReadOnlySpan<T>`, and `IsValid<T>` on `NativeArena` (including `ReadOnlySpan<T>` copy overloads, overflow-checked byte sizing, and `LayoutKind.Auto` alignment support).
+  - Decomposed `NativeArena` into `NativeArena.cs`, `NativeBumpBlock.cs`, `NativeLayout.cs`, and `ArenaSpan.cs`, dropping `NativeArena.cs` below the 500-line ceiling and removing it from `scripts/file-size-baseline.txt`.
+- **`Ferrous.Ownership` (`FE0205` Mutable BCL Guard Structs & Modern C# Copy Hardening):**
+  - Extended `FE0205` (`GuardStructCopyAnalyzer`) to flag by-value copies of mutable BCL guard structs (`System.Buffers.MemoryHandle`, `System.Threading.Lock.Scope`, `System.Threading.AsyncFlowControl`) while excluding idempotent/no-op structs (`CancellationTokenRegistration`, collection enumerators).
+  - Hardened `FE0205` across modern C# operations (`?:`, `??`, `??=`, `switch` expressions, `?.`, deconstruction assignments, positional/list/property subpatterns, `this`/`base` inside structs/ref structs, ref-returning methods, `[^1]` implicit indexers, `[InlineArray]` access, and `using`-managed guards returned or passed to `out`), decomposed cleanly into `GuardStructCopyAnalyzer`, `GuardStructClassifier`, `GuardOperationInspector`, and `GuardPatternInspector`.
 - **`Ferrous.Concurrency` (Zero-Alloc Contended Async Locks):**
   - Backed `AsyncMutex<T>` and `AsyncRwLock<T>` contended waiter queues with bounded per-lock pooled `IValueTaskSource<T>` recycling (`PooledWaiterState<TResult>`, `WaiterQueue<TNode>`, `WaiterPool<TNode>`) and intrusive wake lists—achieving **0.0 bytes/op** steady-state contended lock handoffs (verified via `AllocAssert.PerOperationAsync`) without shared static state across worlds/tests.
   - Hardened contended handoffs against cancellation-callback ABA races, concurrent pending double-awaits, inline re-entrant `OnCompleted`, and throwing `SynchronizationContext.Post` / `TaskScheduler.QueueTask` callbacks (isolating failures per waiter and reclaiming orphaned lock permits so guard disposal never throws or deadlocks). Decomposed `AsyncRwLock.cs` below the 500-line ceiling and removed it from `scripts/file-size-baseline.txt`.

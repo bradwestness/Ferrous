@@ -104,9 +104,9 @@ Consume(scratch.WrittenReadOnlySpan);
 
 For hot paths that need bounded, GC-invisible memory (parsers, protocol buffers, per-request/per-frame scratch space, and fixed-size I/O or cache buffers) without sacrificing safety:
 
-### `NativeArena` (`ArenaRef<T>` & `ArenaSlice`)
+### `NativeArena` (`ArenaRef<T>`, `ArenaSlice` & `ArenaSpan<T>`)
 
-A `[ThreadConfined]` fixed-capacity bump allocator backed by a single `NativeMemory.AlignedAlloc` block. Every allocation returns a generational handle (`ArenaRef<T>` for `where T : unmanaged`, or `ArenaSlice` for byte ranges); `Reset()` frees the entire block in O(1) and bumps `Generation` so stale handles fail fast instead of reading recycled memory:
+A `[ThreadConfined]` fixed-capacity bump allocator backed by a single `NativeMemory.AlignedAlloc` block. Every allocation returns a generational handle (`ArenaRef<T>` for `where T : unmanaged`, `ArenaSlice` for byte ranges, or `ArenaSpan<T>` for typed unmanaged arrays with O(1) `.Slice(...)` and `.ElementAt(...)`); `Reset()` frees the entire block in O(1) and bumps `Generation` so stale handles fail fast instead of reading recycled memory:
 
 ```csharp
 using Ferrous.Guard;
@@ -114,11 +114,13 @@ using Ferrous.Guard;
 using var arena = new NativeArena(capacity: 64 * 1024, alignment: 64);
 ArenaRef<long> counter = arena.Allocate(42L);
 ArenaSlice payload = arena.AllocateBytes(128, alignment: 16, zeroMemory: true);
+ArenaSpan<double> scores = arena.AllocateSpan<double>(16, zeroMemory: true);
 
 arena.GetRef(counter) += 1;
 arena.GetSpan(payload).Fill(0xAB);
+arena.GetSpan(scores.Slice(4, 4)).Fill(1.5);
 
-arena.Reset(); // O(1) free + bumps Generation; counter & payload are now stale and rejected!
+arena.Reset(); // O(1) free + bumps Generation; counter, payload & scores are now stale and rejected!
 ```
 
 ### `NativeSlabPool` (`SlabLease`, `IMemoryOwner<byte>` & `MemoryPool<byte>`)

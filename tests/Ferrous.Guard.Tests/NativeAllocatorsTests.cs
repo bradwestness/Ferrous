@@ -183,9 +183,178 @@ public sealed class NativeAllocatorsTests
         {
             ArenaRef<long> r = arena.Allocate(42L);
             ArenaSlice s = arena.AllocateBytes(64, alignment: 8);
+            ArenaSpan<int> typed = arena.AllocateSpan<int>(16, zeroMemory: true);
             arena.GetSpan(s)[0] = (byte)arena.GetRef(r);
+            arena.GetSpan(typed)[0] = 99;
             arena.Reset();
         }, warmupIterations: 4);
+    }
+
+    [StructLayout(LayoutKind.Auto)]
+    private struct AutoAlignedPair
+    {
+        public byte Tag;
+        public long Value;
+    }
+
+    [Fact]
+    public void NativeArena_ArenaSpan_TypedAllocationsSubSlicesElementAtAndGenerationalReset()
+    {
+        using var arena = new NativeArena(capacity: 4096, alignment: 64);
+
+        ArenaSpan<int> nullSpan = default;
+        Assert.True(nullSpan.IsNull);
+        Assert.True(nullSpan.IsEmpty);
+        Assert.False(arena.IsValid(nullSpan));
+        Assert.Equal(default, nullSpan.Slice(0, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => _ = nullSpan.Slice(1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => _ = nullSpan.ElementAt(0));
+        Assert.Throws<InvalidOperationException>(() => _ = arena.GetSpan(nullSpan));
+
+        // Zero-initialized typed span
+        ArenaSpan<long> longs = arena.AllocateSpan<long>(8, zeroMemory: true);
+        Assert.False(longs.IsNull);
+        Assert.False(longs.IsEmpty);
+        Assert.Equal(8, longs.Length);
+        Assert.Equal((nuint)0, longs.Offset % 8);
+        Assert.True(arena.IsValid(longs));
+
+        Span<long> writable = arena.GetSpan(longs);
+        Assert.All(writable.ToArray(), static v => Assert.Equal(0L, v));
+        for (int i = 0; i < writable.Length; i++)
+        {
+            writable[i] = (i + 1) * 100L;
+        }
+
+        // O(1) generational sub-slicing and ElementAt -> ArenaRef<T>
+        ArenaSpan<long> tail = longs.Slice(3);
+        Assert.Equal(5, tail.Length);
+        Assert.True(arena.IsValid(tail));
+        Assert.Equal([400L, 500L, 600L, 700L, 800L], arena.GetReadOnlySpan(tail).ToArray());
+
+        ArenaSpan<long> mid = longs.Slice(2, 3);
+        Assert.Equal([300L, 400L, 500L], arena.GetReadOnlySpan(mid).ToArray());
+        Assert.Throws<ArgumentOutOfRangeException>(() => _ = longs.Slice(-1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => _ = longs.Slice(9));
+        Assert.Throws<ArgumentOutOfRangeException>(() => _ = longs.Slice(6, 3));
+        Assert.Throws<ArgumentOutOfRangeException>(() => _ = longs.Slice(0, -1));
+
+        ArenaRef<long> elemRef = longs.ElementAt(4);
+        Assert.True(arena.IsValid(elemRef));
+        Assert.Equal(500L, arena.GetRef(elemRef));
+        arena.GetRef(elemRef) = 555L;
+        Assert.Equal(555L, arena.GetReadOnlySpan(longs)[4]);
+        Assert.Throws<ArgumentOutOfRangeException>(() => _ = longs.ElementAt(-1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => _ = longs.ElementAt(8));
+
+        // Copy-from-ReadOnlySpan overload (including self-copying from the same arena)
+        ArenaSpan<long> copy = arena.AllocateSpan(arena.GetReadOnlySpan(mid));
+        Assert.Equal([300L, 400L, 555L], arena.GetReadOnlySpan(copy).ToArray());
+
+        // Auto-layout struct alignment check
+        _ = arena.Allocate((byte)1);
+        ArenaSpan<AutoAlignedPair> pairs = arena.AllocateSpan<AutoAlignedPair>(4, zeroMemory: true);
+        Assert.Equal((nuint)0, pairs.Offset % 8);
+        arena.GetSpan(pairs)[2] = new AutoAlignedPair { Tag = 7, Value = 123456789L };
+        Assert.Equal(123456789L, arena.GetReadOnlySpan(pairs)[2].Value);
+
+        // Empty span
+        ArenaSpan<int> empty = arena.AllocateSpan<int>(0);
+        Assert.False(empty.IsNull);
+        Assert.True(empty.IsEmpty);
+        Assert.True(arena.IsValid(empty));
+        Assert.Equal(0, arena.GetSpan(empty).Length);
+
+        // Value equality
+        ArenaSpan<long> longsCopy = longs;
+        Assert.Equal(longs, longsCopy);
+        Assert.True(longs == longsCopy);
+        Assert.False(longs != longsCopy);
+        Assert.Equal(longs.GetHashCode(), longsCopy.GetHashCode());
+        Assert.True(longs.Equals((object)longsCopy));
+
+        // Cross-arena isolation
+        using var otherArena = new NativeArena(capacity: 256);
+        Assert.False(otherArena.IsValid(longs));
+        Assert.Throws<InvalidOperationException>(() => _ = otherArena.GetSpan(longs));
+        Assert.Throws<InvalidOperationException>(() => _ = otherArena.GetReadOnlySpan(longs));
+
+        // Reset invalidates parent span, sub-slices, and ElementAt refs in O(1)
+        arena.Reset(clearMemory: true);
+        Assert.False(arena.IsValid(longs));
+        Assert.False(arena.IsValid(mid));
+        Assert.False(arena.IsValid(elemRef));
+        Assert.Throws<InvalidOperationException>(() => _ = arena.GetSpan(longs));
+        Assert.Throws<InvalidOperationException>(() => _ = arena.GetSpan(mid));
+        Assert.Throws<InvalidOperationException>(() => _ = arena.GetRef(elemRef));
+
+        // Exhaustion, negative length, and overflow checks
+        Assert.Throws<ArgumentOutOfRangeException>(() => arena.AllocateSpan<int>(-1));
+        Assert.False(arena.TryAllocateSpan<long>(int.MaxValue, out ArenaSpan<long> overflowSpan));
+        Assert.True(overflowSpan.IsNull);
+        Assert.Throws<InvalidOperationException>(() => arena.AllocateSpan<long>(10_000));
+        Assert.Throws<InvalidOperationException>(() => arena.AllocateSpan<byte>(new byte[5000]));
+
+        // Base alignment smaller than element alignment throws InvalidOperationException
+        using var byteAlignedArena = new NativeArena(capacity: 64, alignment: 1);
+        Assert.Throws<InvalidOperationException>(() => byteAlignedArena.AllocateSpan<long>(2));
+    }
+
+    [Fact]
+    public void NativeArena_UnreferencedAllocationsAndClears_SurviveConcurrentFinalization()
+    {
+        ReadOnlySpan<long> payload = [11L, 22L, 33L, 44L, 55L, 66L, 77L, 88L];
+
+        for (int i = 0; i < 64; i++)
+        {
+            ArenaRef<long> r1 = AllocateZeroedFromTransientArena();
+            ArenaRef<long> r2 = AllocateValueFromTransientArena(i);
+            ArenaSpan<long> s1 = AllocateZeroedSpanFromTransientArena();
+            ArenaSpan<long> s2 = AllocateCopiedSpanFromTransientArena(payload);
+
+            Assert.False(r1.IsNull);
+            Assert.False(r2.IsNull);
+            Assert.Equal(16, s1.Length);
+            Assert.Equal(payload.Length, s2.Length);
+
+            if ((i & 7) == 7)
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+            }
+        }
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        static ArenaRef<long> AllocateZeroedFromTransientArena()
+        {
+            var arena = new NativeArena(capacity: 256);
+            Assert.True(arena.TryAllocate<long>(out ArenaRef<long> handle));
+            return handle;
+        }
+
+        static ArenaRef<long> AllocateValueFromTransientArena(long value)
+        {
+            var arena = new NativeArena(capacity: 256);
+            Assert.True(arena.TryAllocate(value, out ArenaRef<long> handle));
+            return handle;
+        }
+
+        static ArenaSpan<long> AllocateZeroedSpanFromTransientArena()
+        {
+            var arena = new NativeArena(capacity: 512);
+            Assert.True(arena.TryAllocateSpan<long>(16, out ArenaSpan<long> span, zeroMemory: true));
+            return span;
+        }
+
+        static ArenaSpan<long> AllocateCopiedSpanFromTransientArena(ReadOnlySpan<long> data)
+        {
+            var arena = new NativeArena(capacity: 512);
+            Assert.True(arena.TryAllocateSpan(data, out ArenaSpan<long> span));
+            return span;
+        }
     }
 
     [Fact]
