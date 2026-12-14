@@ -61,7 +61,7 @@ public sealed class ArrayPoolSafetyAnalyzer : DiagnosticAnalyzer
     {
         foreach (IOperation root in context.OperationBlocks)
         {
-            if (!ContainsArrayPoolRent(root, arrayPoolType))
+            if (!ArrayPoolSpanUseHelper.ContainsArrayPoolRent(root, arrayPoolType))
             {
                 continue;
             }
@@ -85,19 +85,6 @@ public sealed class ArrayPoolSafetyAnalyzer : DiagnosticAnalyzer
                 AnalyzeCfg(cfg, arrayPoolType, context);
             }
         }
-    }
-
-    private static bool ContainsArrayPoolRent(IOperation root, INamedTypeSymbol arrayPoolType)
-    {
-        foreach (IOperation op in root.DescendantsAndSelf())
-        {
-            if (op is IInvocationOperation inv && IsArrayPoolCall(inv.TargetMethod, arrayPoolType, "Rent"))
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private static void AnalyzeCfg(
@@ -285,16 +272,17 @@ public sealed class ArrayPoolSafetyAnalyzer : DiagnosticAnalyzer
 
         if (assign.Target is ILocalReferenceOperation targetLocal)
         {
-            IOperation rhs = Unwrap(assign.Value);
-            if (rhs is IInvocationOperation rentInv && IsArrayPoolCall(rentInv.TargetMethod, arrayPoolType, "Rent"))
+            IOperation rhs = ArrayPoolSpanUseHelper.Unwrap(assign.Value);
+            if (rhs is IInvocationOperation rentInv && ArrayPoolSpanUseHelper.IsArrayPoolCall(rentInv.TargetMethod, arrayPoolType, "Rent"))
             {
                 state[targetLocal.Local] = new BufferState(BufferStatus.Rented, targetLocal.Local, null);
                 return;
             }
 
-            if (TryExtractDerivedFromRented(rhs, state) is { } sourceBuffer)
+            if (ArrayPoolSpanUseHelper.TryGetDerivedSourceLocal(rhs) is { } derivedSource
+                && state.TryGetValue(derivedSource, out BufferState derivedState))
             {
-                state[targetLocal.Local] = new BufferState(state[sourceBuffer].Status, sourceBuffer, state[sourceBuffer].ReturnLocation);
+                state[targetLocal.Local] = new BufferState(derivedState.Status, derivedState.RootBuffer, derivedState.ReturnLocation);
                 return;
             }
 
@@ -315,9 +303,9 @@ public sealed class ArrayPoolSafetyAnalyzer : DiagnosticAnalyzer
         OperationBlockAnalysisContext context,
         HashSet<Location>? reported)
     {
-        if (IsArrayPoolCall(inv.TargetMethod, arrayPoolType, "Return")
+        if (ArrayPoolSpanUseHelper.IsArrayPoolCall(inv.TargetMethod, arrayPoolType, "Return")
             && inv.Arguments.Length > 0
-            && Unwrap(inv.Arguments[0].Value) is ILocalReferenceOperation returnedBuf
+            && ArrayPoolSpanUseHelper.Unwrap(inv.Arguments[0].Value) is ILocalReferenceOperation returnedBuf
             && state.TryGetValue(returnedBuf.Local, out BufferState bufState))
         {
             if (bufState.Status == BufferStatus.Returned && report && reported is not null && reported.Add(inv.Syntax.GetLocation()))
@@ -345,7 +333,7 @@ public sealed class ArrayPoolSafetyAnalyzer : DiagnosticAnalyzer
         foreach (IArgumentOperation arg in inv.Arguments)
         {
             if (arg.Parameter is not null
-                && Unwrap(arg.Value) is ILocalReferenceOperation passedBuf
+                && ArrayPoolSpanUseHelper.Unwrap(arg.Value) is ILocalReferenceOperation passedBuf
                 && state.TryGetValue(passedBuf.Local, out BufferState passedState)
                 && InterproceduralHelper.CalleeReturnsPooledArray(inv.TargetMethod, arg.Parameter.Ordinal, arrayPoolType, context.Compilation, context.CancellationToken))
             {
@@ -390,10 +378,10 @@ public sealed class ArrayPoolSafetyAnalyzer : DiagnosticAnalyzer
         if (inv.TargetMethod.Name is "AsSpan" or "AsMemory"
             && inv.TargetMethod.ContainingType?.ToDisplayString() == "System.MemoryExtensions"
             && inv.Arguments.Length == 1
-            && !Checkers.ArrayPoolSpanUseHelper.IsImmediatelySliced(inv)
-            && !Checkers.ArrayPoolSpanUseHelper.IsWriteOnlyReset(inv)
-            && !Checkers.ArrayPoolSpanUseHelper.IsMemoryMarshalGetReferenceOnly(inv, cfg)
-            && Unwrap(inv.Arguments[0].Value) is ILocalReferenceOperation unslicedBuf
+            && !ArrayPoolSpanUseHelper.IsImmediatelySliced(inv)
+            && !ArrayPoolSpanUseHelper.IsWriteOnlyReset(inv)
+            && !ArrayPoolSpanUseHelper.IsMemoryMarshalGetReferenceOnly(inv, cfg)
+            && ArrayPoolSpanUseHelper.Unwrap(inv.Arguments[0].Value) is ILocalReferenceOperation unslicedBuf
             && state.TryGetValue(unslicedBuf.Local, out BufferState unslicedState)
             && unslicedState.Status == BufferStatus.Rented
             && SymbolEqualityComparer.Default.Equals(unslicedState.RootBuffer, unslicedBuf.Local)
@@ -431,27 +419,6 @@ public sealed class ArrayPoolSafetyAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    private static ILocalSymbol? TryExtractDerivedFromRented(IOperation rhs, Dictionary<ILocalSymbol, BufferState> state)
-    {
-        if (rhs is IInvocationOperation inv
-            && inv.TargetMethod.Name is "AsSpan" or "AsMemory"
-            && inv.Arguments.Length >= 1
-            && Unwrap(inv.Arguments[0].Value) is ILocalReferenceOperation localRef
-            && state.TryGetValue(localRef.Local, out BufferState existing))
-        {
-            return existing.RootBuffer;
-        }
-
-        if (rhs is IObjectCreationOperation { Arguments.Length: >= 1 } creation
-            && creation.Type?.OriginalDefinition?.ToDisplayString() is "System.Span<T>" or "System.ReadOnlySpan<T>" or "System.Memory<T>" or "System.ReadOnlyMemory<T>"
-            && Unwrap(creation.Arguments[0].Value) is ILocalReferenceOperation ctorLocal
-            && state.TryGetValue(ctorLocal.Local, out BufferState ctorState))
-        {
-            return ctorState.RootBuffer;
-        }
-
-        return null;
-    }
     private static void MarkReturned(ILocalSymbol rootBuffer, Location returnLoc, Dictionary<ILocalSymbol, BufferState> state)
     {
         var toUpdate = new List<ILocalSymbol>();
@@ -467,24 +434,6 @@ public sealed class ArrayPoolSafetyAnalyzer : DiagnosticAnalyzer
         {
             state[key] = new BufferState(BufferStatus.Returned, rootBuffer, returnLoc);
         }
-    }
-
-    private static bool IsArrayPoolCall(IMethodSymbol method, INamedTypeSymbol arrayPoolType, string methodName)
-    {
-        return method.Name == methodName
-            && method.ContainingType is INamedTypeSymbol ct
-            && SymbolEqualityComparer.Default.Equals(ct.OriginalDefinition, arrayPoolType);
-    }
-
-    private static IOperation Unwrap(IOperation op)
-    {
-        IOperation current = op;
-        while (current is IConversionOperation conv)
-        {
-            current = conv.Operand;
-        }
-
-        return current;
     }
 
     private enum BufferStatus

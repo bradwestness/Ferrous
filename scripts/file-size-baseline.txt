@@ -3,10 +3,4 @@
 802 src/Ferrous.Ownership/OwnershipAnalyzer.cs
 627 src/Ferrous.Concurrency.Analyzers/LockAcrossAwaitAnalyzer.cs
 614 src/Ferrous.Ownership/CollectionMutationAnalyzer.cs
-613 src/Ferrous.Unions/StructUnionEmitter.cs
-606 src/Ferrous.Pedantic/ArrayPoolSafetyAnalyzer.cs
 566 src/Ferrous.Concurrency.Analyzers/ValueTaskSafetyAnalyzer.cs
-562 src/Ferrous.Pedantic/Checkers/NoAllocOperationDetector.cs
-526 src/Ferrous.Pedantic/PedanticAnalyzer.cs
-516 src/Ferrous.Pedantic/UncheckedEnumCastAnalyzer.cs
-515 src/Ferrous.States/TypestateAnalyzer.cs
