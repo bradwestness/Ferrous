@@ -41,7 +41,7 @@ The overall goal of **Ferrous** is to bring **full Rust-like compile-time safety
 3. **Formatting & Modularity:**
    - Enforced in CI via `dotnet format --verify-no-changes --no-restore` and `.editorconfig` (`IDE0055`, `IDE2000`–`IDE2006`).
    - Roslyn maintainability rules (`CA1502` cyclomatic complexity, `CA1505` maintainability index, `CA1506` class coupling) are enabled on `src/**/*.cs` via `src/CodeMetricsConfig.txt` and treated as errors.
-   - Keep classes cohesive and single-responsibility (`./scripts/check-file-sizes.sh` enforces a 500-line ceiling for new `src/**/*.cs` files and ratchets legacy files in `scripts/file-size-baseline.txt`). Never use `partial` classes purely to split a god class across files—instead decompose into focused collaborating classes (e.g., dedicated `*Command`, `*Emitter`, or `*Checker` types).
+   - Keep classes cohesive and single-responsibility (`./scripts/check-file-sizes.sh` enforces a strict 500-line ceiling on every `src/**/*.cs` file with zero baseline exceptions). Never use `partial` classes purely to split a god class across files—instead decompose into focused collaborating classes (e.g., dedicated `*Command`, `*Emitter`, or `*Checker` types).
 4. **Coverage floor:** CI enforces >= 90.0% line coverage per package.
 5. **Dogfooding policy:**
    - Production libraries (`Ferrous.Guard`, `Ferrous.Results`) and `Ferrous.Tool` dogfood `Ferrous.Annotations`, `Ferrous.Ownership`, `Ferrous.States`, and `Ferrous.Pedantic` as compile-time analyzers (`OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all"`).
