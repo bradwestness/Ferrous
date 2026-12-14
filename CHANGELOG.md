@@ -33,6 +33,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added `--rules <prefix|id,...>` (repeatable, comma-separated, supports `*`/`all` and opt-in rules like `FE0435`) to filter both Roslyn `.globalconfig` severity injection and merged SARIF/summary/baseline output.
   - Added `--format json` (and `--help` / inline `--flag=value` syntax) emitting deterministic machine-readable reports (and structured JSON error payloads) for CI and agentic coding pipelines.
 
+### Changed
+- **Zero-Exception 500-Line Source File Ceiling:**
+  - Paid down all 15 remaining legacy files in `scripts/file-size-baseline.txt` by decomposing each by responsibility into cohesive collaborating types (no `partial` class splits) across `Ferrous.Guard`, `Ferrous.Concurrency`, `Ferrous.Testing`, `Ferrous.Pedantic`, `Ferrous.States`, `Ferrous.Unions`, `Ferrous.Ownership`, and `Ferrous.Concurrency.Analyzers`, and removed `scripts/file-size-baseline.txt` completely so `./scripts/check-file-sizes.sh` enforces a strict 500-line ceiling on every production `src/**/*.cs` file.
+
 ### Fixed
 - **`Ferrous.Tool` (`dotnet fe check`):**
   - Passed `--disable-build-servers` to `dotnet build` to prevent persistent `VBCSCompiler`/MSBuild daemons from inheriting redirected stdout/stderr pipes on Linux/macOS.

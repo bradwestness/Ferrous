@@ -7,7 +7,6 @@ Shipped features live in [CHANGELOG.md](CHANGELOG.md).
 - **`Ferrous.CodeFixes` plain-C# quick-fixes** — Add automated code fixes for `FE0429` (unchecked enum cast), `FE0434` (undisposed field), `FE0444` (culture-dependent formatting), `FE0445` (ambient clock access), `FE0506` (`CancellationToken` propagation), and `FE0507` (`ValueTask` misuse).
 - **Nightly Faultline DST fuzzing workflow** — Run scheduled high-seed Faultline `2.0.0` (DPOR + PCT) fuzzing (`FAULTLINE_SEED_MULTIPLIER=50`) on `tests/Ferrous.Simulation.Tests` across `.NET 10` and `.NET 11` (`runtime-async=on`).
 - **External OSS analyzer sweeps** — Run `dotnet fe check --warn-only --sarif --summary` and `action.yml` against external .NET repositories ([OSS Analyzer Sweep](docs/OSS-Analyzer-Sweep.md)) and turn edge cases into exact-span (`CompileAssert.VerifySpans`) regression tests.
-- **File-size baseline paydown** — Refactor remaining legacy files in [`scripts/file-size-baseline.txt`](scripts/file-size-baseline.txt) below the 500-line ceiling while keeping ≥ 90% line coverage per package.
 
 ## Next
 

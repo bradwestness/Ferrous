@@ -1,6 +1,0 @@
-# Legacy production files exceeding the 500-line ceiling.
-# Recorded caps prevent growth and should be ratcheted down as modules are decomposed.
-802 src/Ferrous.Ownership/OwnershipAnalyzer.cs
-627 src/Ferrous.Concurrency.Analyzers/LockAcrossAwaitAnalyzer.cs
-614 src/Ferrous.Ownership/CollectionMutationAnalyzer.cs
-566 src/Ferrous.Concurrency.Analyzers/ValueTaskSafetyAnalyzer.cs

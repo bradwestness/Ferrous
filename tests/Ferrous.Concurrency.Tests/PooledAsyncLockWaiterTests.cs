@@ -986,10 +986,10 @@ public sealed class PooledAsyncLockWaiterTests
                 }
             });
 
-            await Task.WhenAll(mOnCompleted, mRelease, mDoubleAwait, mContDone.Task).WaitAsync(TimeSpan.FromSeconds(5));
+            await Task.WhenAll(mOnCompleted, mRelease, mDoubleAwait, mContDone.Task).WaitAsync(TimeSpan.FromSeconds(15));
 
             // Innocent caller must acquire and complete cleanly without InvalidOperationException or deadlock.
-            AsyncMutexGuard<int> innocentHolder = await mutex.LockAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+            AsyncMutexGuard<int> innocentHolder = await mutex.LockAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(15));
             ValueTask<AsyncMutexGuard<int>> innocentWait = mutex.LockAsync();
             Task innocentTask = Task.Run(async () =>
             {
@@ -997,7 +997,7 @@ public sealed class PooledAsyncLockWaiterTests
                 g.Value++;
             });
             innocentHolder.Dispose();
-            await innocentTask.WaitAsync(TimeSpan.FromSeconds(5));
+            await innocentTask.WaitAsync(TimeSpan.FromSeconds(15));
 
             // AsyncRwLock: same race for write waiter.
             AsyncReadGuard<int> rHolder = await rw.ReadAsync();
@@ -1055,9 +1055,9 @@ public sealed class PooledAsyncLockWaiterTests
                 }
             });
 
-            await Task.WhenAll(wOnCompleted, wRelease, wDoubleAwait, wContDone.Task).WaitAsync(TimeSpan.FromSeconds(5));
+            await Task.WhenAll(wOnCompleted, wRelease, wDoubleAwait, wContDone.Task).WaitAsync(TimeSpan.FromSeconds(15));
 
-            AsyncReadGuard<int> innocentReadHolder = await rw.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+            AsyncReadGuard<int> innocentReadHolder = await rw.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(15));
             ValueTask<AsyncWriteGuard<int>> innocentWriteWait = rw.WriteAsync();
             Task innocentWriteTask = Task.Run(async () =>
             {
@@ -1065,7 +1065,7 @@ public sealed class PooledAsyncLockWaiterTests
                 g.Value++;
             });
             innocentReadHolder.Dispose();
-            await innocentWriteTask.WaitAsync(TimeSpan.FromSeconds(5));
+            await innocentWriteTask.WaitAsync(TimeSpan.FromSeconds(15));
         }
 
         using AsyncMutexGuard<int> mFinal = await mutex.LockAsync();

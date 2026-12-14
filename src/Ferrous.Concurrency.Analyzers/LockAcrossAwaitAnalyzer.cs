@@ -58,7 +58,7 @@ public sealed class LockAcrossAwaitAnalyzer : DiagnosticAnalyzer
                 IMethodSymbol origMethod = method.OriginalDefinition;
                 foreach (IOperation root in blockContext.OperationBlocks)
                 {
-                    MethodLockEffect effect = ComputeMethodLockEffect(root);
+                    MethodLockEffect effect = LockEffectAnalyzer.ComputeMethodLockEffect(root);
                     if (!effect.IsEmpty)
                     {
                         effectMap[origMethod] = effect;
@@ -238,7 +238,7 @@ public sealed class LockAcrossAwaitAnalyzer : DiagnosticAnalyzer
         ConcurrentDictionary<IMethodSymbol, MethodLockEffect> effectMap)
     {
         if (operation is ISimpleAssignmentOperation assign
-            && ExtractSymbol(assign.Target) is { } assignedSym)
+            && LockEffectAnalyzer.ExtractSymbol(assign.Target) is { } assignedSym)
         {
             ImmutableArray<ISymbol> acquiredByRhs = ProcessRhsAndCollectAcquired(
                 assign.Value,
@@ -281,7 +281,7 @@ public sealed class LockAcrossAwaitAnalyzer : DiagnosticAnalyzer
         if (operation is IAwaitOperation awaitOp)
         {
             // If awaiting a lock acquire itself, report any OTHER held locks before acquiring this one.
-            ISymbol? acquiringSym = TryGetAcquireSymbol(awaitOp.Operation);
+            ISymbol? acquiringSym = LockEffectAnalyzer.TryGetAcquireSymbol(awaitOp.Operation);
 
             if (report && heldLocks.Count > 0)
             {
@@ -310,9 +310,9 @@ public sealed class LockAcrossAwaitAnalyzer : DiagnosticAnalyzer
             {
                 heldLocks[acquiringSym] = awaitOp.Syntax.GetLocation();
             }
-            else if (Unwrap(awaitOp.Operation) is IInvocationOperation awaitedInv)
+            else if (LockEffectAnalyzer.Unwrap(awaitOp.Operation) is IInvocationOperation awaitedInv)
             {
-                ApplyHelperEffect(awaitedInv, heldLocks, owningMethod, effectMap);
+                LockEffectAnalyzer.ApplyHelperEffect(awaitedInv, heldLocks, owningMethod, effectMap);
             }
 
             return;
@@ -320,13 +320,13 @@ public sealed class LockAcrossAwaitAnalyzer : DiagnosticAnalyzer
 
         if (operation is IInvocationOperation inv)
         {
-            if (TryGetAcquireSymbol(inv) is { } acq)
+            if (LockEffectAnalyzer.TryGetAcquireSymbol(inv) is { } acq)
             {
                 heldLocks[acq] = inv.Syntax.GetLocation();
                 return;
             }
 
-            if (TryGetReleaseSymbol(inv) is { } rel)
+            if (LockEffectAnalyzer.TryGetReleaseSymbol(inv) is { } rel)
             {
                 heldLocks.Remove(rel);
                 return;
@@ -339,11 +339,11 @@ public sealed class LockAcrossAwaitAnalyzer : DiagnosticAnalyzer
                 return;
             }
 
-            ApplyHelperEffect(inv, heldLocks, owningMethod, effectMap);
+            LockEffectAnalyzer.ApplyHelperEffect(inv, heldLocks, owningMethod, effectMap);
         }
         else if (operation is IObjectCreationOperation { Constructor: { } ctor } objCreate)
         {
-            ApplyMethodEffect(ctor.OriginalDefinition, objCreate.Syntax.GetLocation(), heldLocks, owningMethod, effectMap);
+            LockEffectAnalyzer.ApplyMethodEffect(ctor.OriginalDefinition, objCreate.Syntax.GetLocation(), heldLocks, owningMethod, effectMap);
         }
 
         foreach (IOperation child in operation.ChildOperations)
@@ -358,8 +358,8 @@ public sealed class LockAcrossAwaitAnalyzer : DiagnosticAnalyzer
         Dictionary<ISymbol, ImmutableArray<ISymbol>> leaseLocks,
         Dictionary<CaptureId, ImmutableArray<ISymbol>> leaseCaptures)
     {
-        IOperation unwrapped = Unwrap(instance);
-        if (ExtractSymbol(unwrapped) is { } disposedSym
+        IOperation unwrapped = LockEffectAnalyzer.Unwrap(instance);
+        if (LockEffectAnalyzer.ExtractSymbol(unwrapped) is { } disposedSym
             && leaseLocks.TryGetValue(disposedSym, out ImmutableArray<ISymbol> leasedBySym))
         {
             foreach (ISymbol lockSym in leasedBySym)
@@ -412,197 +412,6 @@ public sealed class LockAcrossAwaitAnalyzer : DiagnosticAnalyzer
         }
 
         return added.ToImmutable();
-    }
-
-    private static void ApplyHelperEffect(
-        IInvocationOperation inv,
-        Dictionary<ISymbol, Location> heldLocks,
-        IMethodSymbol owningMethod,
-        ConcurrentDictionary<IMethodSymbol, MethodLockEffect> effectMap)
-    {
-        IMethodSymbol callee = inv.TargetMethod.OriginalDefinition;
-        if (callee.Name == "ConfigureAwait" && inv.Instance is not null && Unwrap(inv.Instance) is IInvocationOperation innerInv)
-        {
-            callee = innerInv.TargetMethod.OriginalDefinition;
-        }
-
-        ApplyMethodEffect(callee, inv.Syntax.GetLocation(), heldLocks, owningMethod, effectMap);
-    }
-
-    private static void ApplyMethodEffect(
-        IMethodSymbol callee,
-        Location callLocation,
-        Dictionary<ISymbol, Location> heldLocks,
-        IMethodSymbol owningMethod,
-        ConcurrentDictionary<IMethodSymbol, MethodLockEffect> effectMap)
-    {
-        if (SymbolEqualityComparer.Default.Equals(callee, owningMethod)
-            || !effectMap.TryGetValue(callee, out MethodLockEffect? effect))
-        {
-            return;
-        }
-
-        foreach (ISymbol rel in effect.Released)
-        {
-            heldLocks.Remove(rel);
-        }
-
-        foreach (ISymbol acq in effect.Acquired)
-        {
-            heldLocks[acq] = callLocation;
-        }
-    }
-
-    private static MethodLockEffect ComputeMethodLockEffect(IOperation bodyOp)
-    {
-        var acquired = new List<ISymbol>();
-        var released = new List<ISymbol>();
-        foreach (IOperation op in bodyOp.DescendantsAndSelf())
-        {
-            if (op is IInvocationOperation inv)
-            {
-                if (TryGetAcquireSymbol(inv) is { } acq)
-                {
-                    if (!acquired.Contains(acq, SymbolEqualityComparer.Default))
-                    {
-                        acquired.Add(acq);
-                    }
-                }
-                else if (TryGetReleaseSymbol(inv) is { } rel)
-                {
-                    int idx = acquired.FindIndex(s => SymbolEqualityComparer.Default.Equals(s, rel));
-                    if (idx >= 0)
-                    {
-                        acquired.RemoveAt(idx);
-                    }
-                    else if (!released.Contains(rel, SymbolEqualityComparer.Default))
-                    {
-                        released.Add(rel);
-                    }
-                }
-            }
-        }
-
-        return acquired.Count == 0 && released.Count == 0
-            ? MethodLockEffect.Empty
-            : new MethodLockEffect(acquired.ToImmutableArray(), released.ToImmutableArray());
-    }
-
-    private sealed class MethodLockEffect(ImmutableArray<ISymbol> acquired, ImmutableArray<ISymbol> released)
-    {
-        public static readonly MethodLockEffect Empty = new([], []);
-
-        public ImmutableArray<ISymbol> Acquired { get; } = acquired;
-
-        public ImmutableArray<ISymbol> Released { get; } = released;
-
-        public bool IsEmpty => Acquired.IsEmpty && Released.IsEmpty;
-    }
-
-    private static ISymbol? TryGetAcquireSymbol(IOperation operation)
-    {
-        IOperation current = Unwrap(operation);
-        if (current is not IInvocationOperation inv)
-        {
-            return null;
-        }
-
-        // Handle ConfigureAwait(false) wrapping WaitAsync()
-        if (inv.TargetMethod.Name == "ConfigureAwait" && inv.Instance is not null)
-        {
-            return TryGetAcquireSymbol(inv.Instance);
-        }
-
-        string? typeName = inv.TargetMethod.ContainingType?.ToDisplayString();
-        string methodName = inv.TargetMethod.Name;
-
-        if (typeName == "System.Threading.ReaderWriterLockSlim"
-            && methodName is "EnterReadLock" or "EnterWriteLock" or "EnterUpgradeableReadLock"
-            && inv.Instance is not null)
-        {
-            return ExtractSymbol(inv.Instance);
-        }
-
-        if (typeName == "System.Threading.Monitor" && methodName == "Enter" && inv.Arguments.Length >= 1)
-        {
-            return ExtractSymbol(inv.Arguments[0].Value);
-        }
-
-        if (typeName == "System.Threading.SpinLock" && methodName == "Enter" && inv.Instance is not null)
-        {
-            return ExtractSymbol(inv.Instance);
-        }
-
-        if (methodName == "WaitOne"
-            && inv.Instance is not null
-            && inv.Instance.Type?.ToDisplayString() == "System.Threading.Mutex")
-        {
-            return ExtractSymbol(inv.Instance);
-        }
-
-        if (typeName == "System.Threading.Lock" && methodName == "Enter" && inv.Instance is not null)
-        {
-            return ExtractSymbol(inv.Instance);
-        }
-
-        return null;
-    }
-
-    private static ISymbol? TryGetReleaseSymbol(IInvocationOperation inv)
-    {
-        string? typeName = inv.TargetMethod.ContainingType?.ToDisplayString();
-        string methodName = inv.TargetMethod.Name;
-
-        if (typeName == "System.Threading.ReaderWriterLockSlim"
-            && methodName is "ExitReadLock" or "ExitWriteLock" or "ExitUpgradeableReadLock"
-            && inv.Instance is not null)
-        {
-            return ExtractSymbol(inv.Instance);
-        }
-
-        if (typeName == "System.Threading.Monitor" && methodName == "Exit" && inv.Arguments.Length >= 1)
-        {
-            return ExtractSymbol(inv.Arguments[0].Value);
-        }
-
-        if (typeName == "System.Threading.SpinLock" && methodName == "Exit" && inv.Instance is not null)
-        {
-            return ExtractSymbol(inv.Instance);
-        }
-
-        if (typeName == "System.Threading.Mutex" && methodName == "ReleaseMutex" && inv.Instance is not null)
-        {
-            return ExtractSymbol(inv.Instance);
-        }
-
-        if (typeName == "System.Threading.Lock" && methodName == "Exit" && inv.Instance is not null)
-        {
-            return ExtractSymbol(inv.Instance);
-        }
-
-        return null;
-    }
-
-    private static ISymbol? ExtractSymbol(IOperation operation)
-    {
-        return Unwrap(operation) switch
-        {
-            ILocalReferenceOperation local => local.Local,
-            IParameterReferenceOperation param => param.Parameter,
-            IFieldReferenceOperation field => field.Field,
-            _ => null,
-        };
-    }
-
-    private static IOperation Unwrap(IOperation operation)
-    {
-        IOperation current = operation;
-        while (current is IConversionOperation conv)
-        {
-            current = conv.Operand;
-        }
-
-        return current;
     }
 
     private static bool DictionaryKeysEqual(
