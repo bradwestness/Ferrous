@@ -215,6 +215,8 @@ public sealed class NativeSlabMemorySimTests
             },
             new SimScheduleExplorationOptions
             {
+                Strategy = SimScheduleExplorationStrategy.Hybrid,
+                PctBugDepth = 3,
                 MaxPreemptions = 2,
                 MaxSchedules = SimConfig.Seeds(64),
             });
@@ -326,6 +328,8 @@ public sealed class NativeSlabMemorySimTests
             },
             new SimScheduleExplorationOptions
             {
+                Strategy = SimScheduleExplorationStrategy.Hybrid,
+                PctBugDepth = 3,
                 MaxPreemptions = 2,
                 MaxSchedules = SimConfig.Seeds(64),
             });

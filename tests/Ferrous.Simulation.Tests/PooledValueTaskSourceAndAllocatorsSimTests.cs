@@ -199,6 +199,8 @@ public sealed class PooledValueTaskSourceAndAllocatorsSimTests
             },
             new SimScheduleExplorationOptions
             {
+                Strategy = SimScheduleExplorationStrategy.Hybrid,
+                PctBugDepth = 3,
                 MaxPreemptions = 2,
                 MaxSchedules = SimConfig.Seeds(64),
             });
@@ -258,6 +260,8 @@ public sealed class PooledValueTaskSourceAndAllocatorsSimTests
             },
             new SimScheduleExplorationOptions
             {
+                Strategy = SimScheduleExplorationStrategy.Hybrid,
+                PctBugDepth = 3,
                 MaxPreemptions = 2,
                 MaxSchedules = SimConfig.Seeds(64),
             });
@@ -596,6 +600,8 @@ public sealed class PooledValueTaskSourceAndAllocatorsSimTests
             },
             new SimScheduleExplorationOptions
             {
+                Strategy = SimScheduleExplorationStrategy.Hybrid,
+                PctBugDepth = 3,
                 MaxPreemptions = 2,
                 MaxSchedules = SimConfig.Seeds(64),
             });
@@ -610,9 +616,9 @@ public sealed class PooledValueTaskSourceAndAllocatorsSimTests
             seedCount: SimConfig.Seeds(25),
             async sim =>
             {
-                using var arena = new NativeArena(capacity: 2048, alignment: 64);
+                using var arena = new NativeArena(capacity: 4096, alignment: 64);
                 using var mutex = new AsyncMutex<NativeArena>(arena);
-                var recorded = new List<(ArenaRef<long> Ref, ArenaSlice Slice, long Expected, ulong Gen)>();
+                var recorded = new List<(ArenaRef<long> Ref, ArenaSlice Slice, ArenaSpan<long> Span, ArenaSpan<long> SubSlice, ArenaRef<long> ElemRef, long Expected, ulong Gen)>();
                 var recordGate = new Lock();
 
                 var workers = new Task[5];
@@ -628,7 +634,7 @@ public sealed class PooledValueTaskSourceAndAllocatorsSimTests
                             using AsyncMutexGuard<NativeArena> guard = await mutex.LockAsync();
                             NativeArena a = guard.Value;
 
-                            if (sim.Random.NextInt(0, 6) == 0 || a.BytesRemaining < 128)
+                            if (sim.Random.NextInt(0, 6) == 0 || a.BytesRemaining < 256)
                             {
                                 a.Reset(clearMemory: true);
                             }
@@ -637,11 +643,20 @@ public sealed class PooledValueTaskSourceAndAllocatorsSimTests
                             ArenaRef<long> refHandle = a.Allocate(expected);
                             ArenaSlice sliceHandle = a.AllocateBytes(16, alignment: 8);
                             a.GetSpan(sliceHandle).Fill((byte)(workerId + r + 1));
+                            ArenaSpan<long> spanHandle = a.AllocateSpan<long>(4, zeroMemory: true);
+                            Span<long> typed = a.GetSpan(spanHandle);
+                            for (int idx = 0; idx < typed.Length; idx++)
+                            {
+                                typed[idx] = expected + idx;
+                            }
+
+                            ArenaSpan<long> subSlice = spanHandle.Slice(1, 2);
+                            ArenaRef<long> elemRef = spanHandle.ElementAt(3);
                             ulong gen = a.Generation;
 
                             lock (recordGate)
                             {
-                                recorded.Add((refHandle, sliceHandle, expected, gen));
+                                recorded.Add((refHandle, sliceHandle, spanHandle, subSlice, elemRef, expected, gen));
 
                                 // Validate a random previously recorded handle against current generation
                                 int pick = sim.Random.NextInt(0, recorded.Count);
@@ -650,14 +665,25 @@ public sealed class PooledValueTaskSourceAndAllocatorsSimTests
                                 {
                                     Assert.True(a.IsValid(sample.Ref));
                                     Assert.True(a.IsValid(sample.Slice));
+                                    Assert.True(a.IsValid(sample.Span));
+                                    Assert.True(a.IsValid(sample.SubSlice));
+                                    Assert.True(a.IsValid(sample.ElemRef));
                                     Assert.Equal(sample.Expected, a.GetReadOnlyRef(sample.Ref));
+                                    Assert.Equal(sample.Expected + 1, a.GetReadOnlySpan(sample.SubSlice)[0]);
+                                    Assert.Equal(sample.Expected + 3, a.GetReadOnlyRef(sample.ElemRef));
                                 }
                                 else
                                 {
                                     Assert.False(a.IsValid(sample.Ref));
                                     Assert.False(a.IsValid(sample.Slice));
+                                    Assert.False(a.IsValid(sample.Span));
+                                    Assert.False(a.IsValid(sample.SubSlice));
+                                    Assert.False(a.IsValid(sample.ElemRef));
                                     Assert.Throws<InvalidOperationException>(() => _ = a.GetRef(sample.Ref));
                                     Assert.Throws<InvalidOperationException>(() => _ = a.GetSpan(sample.Slice));
+                                    Assert.Throws<InvalidOperationException>(() => _ = a.GetSpan(sample.Span));
+                                    Assert.Throws<InvalidOperationException>(() => _ = a.GetSpan(sample.SubSlice));
+                                    Assert.Throws<InvalidOperationException>(() => _ = a.GetRef(sample.ElemRef));
                                 }
                             }
                         }
@@ -681,6 +707,7 @@ public sealed class PooledValueTaskSourceAndAllocatorsSimTests
                 using var lockB = new AsyncMutex<NativeArena>(arenaB);
 
                 ArenaRef<long> lastRefA = default;
+                ArenaSpan<long> lastSpanA = default;
                 ArenaSlice lastSliceB = default;
                 var sharedGate = new Lock();
 
@@ -691,10 +718,13 @@ public sealed class PooledValueTaskSourceAndAllocatorsSimTests
                         await sim.YieldAsync();
                         using AsyncMutexGuard<NativeArena> g = await lockA.LockAsync();
                         ArenaRef<long> r = g.Value.Allocate(1000L + i);
+                        ArenaSpan<long> sp = g.Value.AllocateSpan<long>(2, zeroMemory: true);
+                        g.Value.GetSpan(sp)[1] = 2000L + i;
                         ArenaSlice foreignSlice;
                         lock (sharedGate)
                         {
                             lastRefA = r;
+                            lastSpanA = sp.Slice(1, 1);
                             foreignSlice = lastSliceB;
                         }
 
@@ -715,10 +745,12 @@ public sealed class PooledValueTaskSourceAndAllocatorsSimTests
                         ArenaSlice s = g.Value.AllocateBytes(16, alignment: 8, zeroMemory: true);
                         g.Value.GetSpan(s).Fill((byte)(i + 1));
                         ArenaRef<long> foreignRef;
+                        ArenaSpan<long> foreignSpan;
                         lock (sharedGate)
                         {
                             lastSliceB = s;
                             foreignRef = lastRefA;
+                            foreignSpan = lastSpanA;
                         }
 
                         if (!foreignRef.IsNull)
@@ -726,11 +758,113 @@ public sealed class PooledValueTaskSourceAndAllocatorsSimTests
                             Assert.False(g.Value.IsValid(foreignRef));
                             Assert.Throws<InvalidOperationException>(() => _ = g.Value.GetRef(foreignRef));
                         }
+
+                        if (!foreignSpan.IsNull)
+                        {
+                            Assert.False(g.Value.IsValid(foreignSpan));
+                            Assert.Throws<InvalidOperationException>(() => _ = g.Value.GetSpan(foreignSpan));
+                        }
                     }
                 });
 
                 await Task.WhenAll(workerA, workerB);
             });
+    }
+
+    [Fact]
+    public void NativeArena_ArenaSpan_ResetAndDisposeRace_HybridPct()
+    {
+        SimScheduleExplorationResult result = SimRunner.ExploreSchedules(
+            async sim =>
+            {
+                using var arena = new NativeArena(capacity: 512, alignment: 64);
+                using var mutex = new AsyncMutex<NativeArena>(arena);
+                ArenaSpan<int> published = default;
+                ulong publishedGen = 0;
+                var publishGate = new Lock();
+
+                Task producer = sim.Engine.StartHostTask(null, async () =>
+                {
+                    await sim.YieldAsync();
+                    using AsyncMutexGuard<NativeArena> g = await mutex.LockAsync();
+                    if (g.Value.IsDisposed)
+                    {
+                        return;
+                    }
+
+                    ArenaSpan<int> span = g.Value.AllocateSpan<int>([10, 20, 30, 40]);
+                    ArenaSpan<int> sub = span.Slice(1, 2);
+                    lock (publishGate)
+                    {
+                        published = sub;
+                        publishedGen = g.Value.Generation;
+                    }
+                });
+
+                Task reader = sim.Engine.StartHostTask(null, async () =>
+                {
+                    await sim.YieldAsync();
+                    ArenaSpan<int> local;
+                    ulong gen;
+                    lock (publishGate)
+                    {
+                        local = published;
+                        gen = publishedGen;
+                    }
+
+                    if (local.IsNull)
+                    {
+                        return;
+                    }
+
+                    using AsyncMutexGuard<NativeArena> g = await mutex.LockAsync();
+                    if (g.Value.IsDisposed)
+                    {
+                        Assert.False(g.Value.IsValid(local));
+                        Assert.Throws<ObjectDisposedException>(() => _ = g.Value.GetReadOnlySpan(local));
+                    }
+                    else if (g.Value.Generation == gen)
+                    {
+                        Assert.True(g.Value.IsValid(local));
+                        ReadOnlySpan<int> values = g.Value.GetReadOnlySpan(local);
+                        Assert.Equal(20, values[0]);
+                        Assert.Equal(30, values[1]);
+                    }
+                    else
+                    {
+                        Assert.False(g.Value.IsValid(local));
+                        Assert.Throws<InvalidOperationException>(() => _ = g.Value.GetReadOnlySpan(local));
+                    }
+                });
+
+                Task resetter = sim.Engine.StartHostTask(null, async () =>
+                {
+                    await sim.YieldAsync();
+                    using AsyncMutexGuard<NativeArena> g = await mutex.LockAsync();
+                    if (!g.Value.IsDisposed)
+                    {
+                        g.Value.Reset(clearMemory: true);
+                    }
+                });
+
+                Task disposer = sim.Engine.StartHostTask(null, async () =>
+                {
+                    await sim.YieldAsync();
+                    using AsyncMutexGuard<NativeArena> g = await mutex.LockAsync();
+                    g.Value.Dispose();
+                });
+
+                await Task.WhenAll(producer, reader, resetter, disposer);
+            },
+            new SimScheduleExplorationOptions
+            {
+                Strategy = SimScheduleExplorationStrategy.Hybrid,
+                PctBugDepth = 3,
+                MaxPreemptions = 2,
+                MaxSchedules = SimConfig.Seeds(48),
+            });
+
+        Assert.True(result.SchedulesExplored > 1);
     }
 
     [Fact]
