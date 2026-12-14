@@ -186,6 +186,8 @@ public sealed class NativeSlabCacheSimTests
             },
             new SimScheduleExplorationOptions
             {
+                Strategy = SimScheduleExplorationStrategy.Hybrid,
+                PctBugDepth = 3,
                 MaxPreemptions = 2,
                 MaxSchedules = SimConfig.Seeds(64),
             });

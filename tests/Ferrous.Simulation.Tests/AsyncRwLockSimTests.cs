@@ -433,7 +433,100 @@ public sealed class AsyncRwLockSimTests
             },
             new SimScheduleExplorationOptions
             {
+                Strategy = SimScheduleExplorationStrategy.Hybrid,
+                PctBugDepth = 3,
                 MaxPreemptions = 2,
+                MaxSchedules = SimConfig.Seeds(40),
+            });
+
+        Assert.True(result.SchedulesExplored > 0);
+    }
+
+    [Fact]
+    public void AsyncRwLock_PctDepth4_FourActorReadWriteCancelRecycleAba()
+    {
+        SimScheduleExplorationResult result = SimRunner.ExploreSchedules(
+            async sim =>
+            {
+                using var rw = new AsyncRwLock<int>(0);
+                int activeReaders = 0;
+                int activeWriters = 0;
+
+                for (int round = 0; round < 3; round++)
+                {
+                    AsyncWriteGuard<int> holder = await rw.WriteAsync();
+                    using var ctsW = new CancellationTokenSource();
+                    using var ctsR = new CancellationTokenSource();
+
+                    Task queuedWriter = sim.Engine.StartHostTask(null, async () =>
+                    {
+                        try
+                        {
+                            using AsyncWriteGuard<int> g = await rw.WriteAsync(ctsW.Token);
+                            Assert.Equal(1, Interlocked.Increment(ref activeWriters));
+                            Assert.Equal(0, Volatile.Read(ref activeReaders));
+                            g.Value++;
+                            await sim.Engine.YieldAsync();
+                            Interlocked.Decrement(ref activeWriters);
+                        }
+                        catch (OperationCanceledException)
+                        {
+                        }
+                    });
+
+                    Task queuedReaderA = sim.Engine.StartHostTask(null, async () =>
+                    {
+                        try
+                        {
+                            using AsyncReadGuard<int> g = await rw.ReadAsync(ctsR.Token);
+                            Interlocked.Increment(ref activeReaders);
+                            Assert.Equal(0, Volatile.Read(ref activeWriters));
+                            _ = g.Value;
+                            await sim.Engine.YieldAsync();
+                            Interlocked.Decrement(ref activeReaders);
+                        }
+                        catch (OperationCanceledException)
+                        {
+                        }
+                    });
+
+                    Task queuedReaderB = sim.Engine.StartHostTask(null, async () =>
+                    {
+                        using AsyncReadGuard<int> g = await rw.ReadAsync();
+                        Interlocked.Increment(ref activeReaders);
+                        Assert.Equal(0, Volatile.Read(ref activeWriters));
+                        _ = g.Value;
+                        await sim.Engine.YieldAsync();
+                        Interlocked.Decrement(ref activeReaders);
+                    });
+
+                    Task canceler = sim.Engine.StartHostTask(null, async () =>
+                    {
+                        await sim.Engine.YieldAsync();
+                        ctsW.Cancel();
+                        await sim.Engine.YieldAsync();
+                        ctsR.Cancel();
+                    });
+
+                    Task releaser = sim.Engine.StartHostTask(null, async () =>
+                    {
+                        await sim.Engine.YieldAsync();
+                        holder.Dispose();
+                    });
+
+                    await Task.WhenAll(queuedWriter, queuedReaderA, queuedReaderB, canceler, releaser);
+                }
+
+                Assert.Equal(0, activeReaders);
+                Assert.Equal(0, activeWriters);
+                ValueTask<AsyncWriteGuard<int>> probe = rw.WriteAsync();
+                Assert.True(probe.IsCompletedSuccessfully);
+                probe.Result.Dispose();
+            },
+            new SimScheduleExplorationOptions
+            {
+                Strategy = SimScheduleExplorationStrategy.Pct,
+                PctBugDepth = 4,
                 MaxSchedules = SimConfig.Seeds(40),
             });
 

@@ -293,7 +293,85 @@ public sealed class AsyncMutexSimTests
             },
             new SimScheduleExplorationOptions
             {
+                Strategy = SimScheduleExplorationStrategy.Hybrid,
+                PctBugDepth = 3,
                 MaxPreemptions = 2,
+                MaxSchedules = SimConfig.Seeds(40),
+            });
+
+        Assert.True(result.SchedulesExplored > 0);
+    }
+
+    [Fact]
+    public void AsyncMutex_PctDepth4_FourActorPooledWaiterRecyclingAndDisposeAba()
+    {
+        SimScheduleExplorationResult result = SimRunner.ExploreSchedules(
+            async sim =>
+            {
+                using var mutex = new AsyncMutex<int>(0);
+                int active = 0;
+
+                for (int round = 0; round < 3; round++)
+                {
+                    AsyncMutexGuard<int> holder = await mutex.LockAsync();
+                    using var ctsA = new CancellationTokenSource();
+                    using var ctsB = new CancellationTokenSource();
+
+                    Task waiterA = sim.Engine.StartHostTask(null, async () =>
+                    {
+                        try
+                        {
+                            using AsyncMutexGuard<int> g = await mutex.LockAsync(ctsA.Token);
+                            Assert.Equal(1, Interlocked.Increment(ref active));
+                            g.Value++;
+                            await sim.Engine.YieldAsync();
+                            Interlocked.Decrement(ref active);
+                        }
+                        catch (OperationCanceledException)
+                        {
+                        }
+                    });
+
+                    Task waiterB = sim.Engine.StartHostTask(null, async () =>
+                    {
+                        try
+                        {
+                            using AsyncMutexGuard<int> g = await mutex.LockAsync(ctsB.Token);
+                            Assert.Equal(1, Interlocked.Increment(ref active));
+                            g.Value++;
+                            await sim.Engine.YieldAsync();
+                            Interlocked.Decrement(ref active);
+                        }
+                        catch (OperationCanceledException)
+                        {
+                        }
+                    });
+
+                    Task canceler = sim.Engine.StartHostTask(null, async () =>
+                    {
+                        await sim.Engine.YieldAsync();
+                        ctsA.Cancel();
+                        await sim.Engine.YieldAsync();
+                        ctsB.Cancel();
+                    });
+
+                    Task releaser = sim.Engine.StartHostTask(null, async () =>
+                    {
+                        await sim.Engine.YieldAsync();
+                        holder.Dispose();
+                    });
+
+                    await Task.WhenAll(waiterA, waiterB, canceler, releaser);
+                }
+
+                Assert.Equal(0, active);
+                Assert.True(mutex.TryLock(out AsyncMutexGuard<int> probe));
+                probe.Dispose();
+            },
+            new SimScheduleExplorationOptions
+            {
+                Strategy = SimScheduleExplorationStrategy.Pct,
+                PctBugDepth = 4,
                 MaxSchedules = SimConfig.Seeds(40),
             });
 

@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Faultline `2.0.0` (DPOR + PCT) Upgrade & `ArenaSpan<T>` DST Coverage (`tests/Ferrous.Simulation.Tests`):**
+  - Upgraded `Faultline`, `Faultline.Analyzers`, `Faultline.AspNetCore`, `Faultline.Rewriter`, and `Faultline.Testing` to **`2.0.0`** in `Directory.Packages.props`.
+  - Upgraded all schedule-exploration suites (`AsyncMutex`, `AsyncRwLock`, `PooledValueTaskSource`, `NativeSlabPool`, `NativeSlabCache`, `NativeSlabMemory`, `ConcurrentClockCache`, `SpscRingBuffer`, `WatchChannel`, and `AdversarialFaultlineTests`) to Faultline `2.0.0` `SimScheduleExplorationStrategy.Hybrid` (DPOR-pruned bounded preemption + PCT depth 3), and added dedicated 4-actor `Pct` depth-4 pooled-waiter recycling & dispose-ABA tests for `AsyncMutex<T>` and `AsyncRwLock<T>`.
+  - Extended `PooledValueTaskSourceAndAllocatorsSimTests` to cover `ArenaSpan<T>` (`.Slice(...)`, `.ElementAt(...)`, cross-arena isolation, and `Hybrid` PCT reset/dispose races under `AsyncMutex<NativeArena>`).
 - **Expanded Faultline Deterministic Simulation Suite (`tests/Ferrous.Simulation.Tests`):**
   - Added `AspNetCoreKestrelSimTests` exercising `Ferrous.AspNetCore` (`FerrousResultEndpointFilter`, `Result`/`Option` → HTTP/RFC 7807 `ProblemDetails`) end-to-end over `Faultline.AspNetCore` virtual Kestrel transport (`AddFaultlineTransport`, `SimConnectionListenerFactory`, `SimConnectionContext` `IDuplexPipe`) and `Ferrous.Http` (`SimHttpMessageHandler`) under network partitions/heals, per-await `SweepCancellation`, and bit-for-bit deterministic replay (`AssertDeterministic`).
   - Added `AsyncRailwaySimTests` verifying `BindAsync`, `EnsureAsync`, `TapAsync`, `MapAsync`, `MapErrAsync`, LINQ `SelectMany`, and `Option<T>` async chains under multi-seed cancellation storms, `SweepCancellation`, `SweepException`, and deterministic replay across `.NET 10` and `.NET 11` (`runtime-async=on`).

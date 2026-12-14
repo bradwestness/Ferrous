@@ -1,36 +1,23 @@
 # Ferrous Roadmap
 
-**North Star:** Bring full Rust-grade compile-time safety, zero-allocation primitives, and self-explaining `rustc`-style diagnostics to .NET—**polyfilling on `.NET 10` and lighting up natively on `.NET 11+` / C# 15+** (`[Union]`, `closed` / `IsClosedTypeAttribute`, `runtime-async=on`). Built for strict `TreatWarningsAsErrors` CLI and **agentic coding loops**, where the compiler catches bugs and tells the author (human or AI) exactly how to fix them in one pass.
+Shipped features live in [CHANGELOG.md](CHANGELOG.md).
 
-`Ferrous` uses a forward-looking **Now / Next / Later** roadmap ordered by **value vs. effort**. For everything already shipped (through `v3.8.5` and the [Ferrous Music Store Case Study](https://ferrous.westness.cc/music-store/)), see [CHANGELOG.md](CHANGELOG.md).
+## Now
 
----
+- **`Ferrous.CodeFixes` plain-C# quick-fixes** — Add automated code fixes for `FE0429` (unchecked enum cast), `FE0434` (undisposed field), `FE0444` (culture-dependent formatting), `FE0445` (ambient clock access), `FE0506` (`CancellationToken` propagation), and `FE0507` (`ValueTask` misuse).
+- **Nightly Faultline DST fuzzing workflow** — Run scheduled high-seed Faultline `2.0.0` (DPOR + PCT) fuzzing (`FAULTLINE_SEED_MULTIPLIER=50`) on `tests/Ferrous.Simulation.Tests` across `.NET 10` and `.NET 11` (`runtime-async=on`).
+- **External OSS analyzer sweeps** — Run `dotnet fe check --warn-only --sarif --summary` and `action.yml` against external .NET repositories ([OSS Analyzer Sweep](docs/OSS-Analyzer-Sweep.md)) and turn edge cases into exact-span (`CompileAssert.VerifySpans`) regression tests.
+- **File-size baseline paydown** — Refactor remaining legacy files in [`scripts/file-size-baseline.txt`](scripts/file-size-baseline.txt) below the 500-line ceiling while keeping ≥ 90% line coverage per package.
 
-## Now (CI Adoption, Quick-Fixes & Real-World Precision)
+## Next
 
-- **Plain-C# Quick-Fixes in `Ferrous.CodeFixes` (Boosting `Ferrous.Analyzers`):**
-  - Add one-click IDE code fixes for high-frequency plain-C# rules (`FE0429` unchecked enum cast, `FE0434` undisposed field, `FE0444` culture-dependent formatting, `FE0445` ambient clock access, `FE0506` `CancellationToken` propagation, `FE0507` `ValueTask` misuse) so `Ferrous.Analyzers` users get automated fixes without requiring runtime types.
-- **Ongoing External OSS Analyzer Sweeps:**
-  - Expand the [16-repo Zero-Touch OSS Analyzer Sweep](docs/OSS-Analyzer-Sweep.md) (Polly, Markdig, Garnet, Npgsql, Orleans, Quartz.NET, Akka.NET, MassTransit, YARP, EF Core, Kestrel, gRPC, RabbitMQ, LiteDB, Azure Cosmos DB .NET SDK, FusionCache) using `dotnet fe check --warn-only --sarif --summary` and the reusable GitHub Action, turning every edge case into exact-span regression tests.
-- **Real-World Precision, Nightly DST Fuzzing & Coverage Hardening:**
-  - Add a scheduled higher-seed nightly Faultline fuzzing workflow (`FAULTLINE_SEED_MULTIPLIER=50` / `dotnet fl fuzz`) for [`tests/Ferrous.Simulation.Tests`](tests/Ferrous.Simulation.Tests/Ferrous.Simulation.Tests.csproj) across `.NET 10` and `.NET 11` (`runtime-async=on`).
-  - Stress-test the analyzer suite and runtime primitives against `FerrousMusicStore`, `samples/Ferrous.OrderBook`, and external production .NET codebases to eliminate edge-case false positives in agentic coding loops.
-  - Maintain ≥ 90% line coverage across every package with exact-span (`CompileAssert.VerifySpans`) tests, and continue paying down legacy file-size baseline caps in `scripts/file-size-baseline.txt`.
+- **GitHub Marketplace release for `action.yml`** — Publish the `Ferrous Check` composite action with moving major tags (e.g., `@v3`) synced to `Ferrous.Tool` releases.
+- **`.NET 12` / C# 16+ native light-ups** — Align `[NoDefault]` with non-defaultable value types (`csharplang#146`), `[Newtype]` with roles & extension members (`csharplang#5485` / `#5496`), and `[DiscriminatedUnion]` with inline struct union refinements.
+- **Ecosystem integrations** — Expand `Ferrous.AspNetCore`, `Ferrous.EntityFrameworkCore`, `Ferrous.Http`, `Ferrous.CodeFixes`, and `dotnet fe` based on production adoption feedback.
 
-## Next (External Ecosystem & Future C# / .NET Evolution)
+## Later (Blocked on C# / CLR)
 
-- **GitHub Marketplace Action Publishing & Versioned Tags:**
-  - Publish the `Ferrous Check` composite action (`action.yml`) to the GitHub Marketplace with moving major tags (e.g., `@v3`) aligned with `Ferrous.Tool` releases.
-- **Next-Gen C# / .NET Native Light-Up (Strategic / Ongoing):**
-  - Track evolving `.NET 12` / C# 16+ `csharplang` proposals—non-defaultable value types (`#146` ↔ `[NoDefault]`), roles & extension members (`#5485`/`#5496` ↔ `[Newtype]`), inline struct union refinements, and memory/`unsafe` safety models—so `Ferrous` continues polyfilling on LTS releases and lighting up natively on newer SDKs.
-- **Community & Ecosystem Feedback:**
-  - Expand `Ferrous.AspNetCore`, `Ferrous.EntityFrameworkCore`, `Ferrous.Http`, `Ferrous.CodeFixes`, and `dotnet fe` based on real-world production usage and community requests.
-
-## Later (Hard Language / CLR Wall — Tracking Future C# & Runtime Evolution)
-
-These four Rust guarantees currently sit beyond what Roslyn analyzers and libraries alone can enforce on .NET without compiler/runtime support; Ferrous tracks them so we can light up natively if future C# / CLR releases unlock them:
-
-- **Whole-Program Lifetime Parameters (`'a`) & Heap Alias-XOR-Mutability:** C# provides `ref struct` / `scoped` for stack lifetimes and Ferrous enforces `[Borrow]` / `[BorrowMut]` across annotated boundaries, but airtight heap-graph borrow checking requires native compiler support in `csc`.
-- **Runtime-Unbreakable Affine / Linear Types Across Unconstrained Generics & Reflection:** `[NoDefault]` and `[Typestate]` are verified statically by Roslyn, but preventing `default(T)` inside unconstrained generics or `Activator.CreateInstance` requires language/runtime non-defaultable value types (`csharplang#146`).
-- **First-Class `?` Error-Propagation Syntax:** Railway combinators and LINQ `SelectMany` bridge the gap ergonomically today; native early-return propagation for `Result<T, E>` / `Option<T>` requires C# language syntax.
-- **Deterministic GC-Free Heap Deallocation:** `ScopeGuard`, `FE0419`, `FE0434`, `FE0438`, and `FE0439` deliver Rust-grade RAII for handles, locks, pools, and transactions, while general heap memory remains managed by the .NET tracing GC.
+- **Whole-program heap lifetimes (`'a`) & alias-XOR-mutability** — Needs `csc` borrow checking beyond `ref struct` / `scoped` and `[Borrow]` / `[BorrowMut]`.
+- **Runtime-enforced non-defaultable types** — Preventing `default(T)` across unconstrained generics and reflection requires runtime support (`csharplang#146`).
+- **First-Class `?` error-propagation syntax** — Native early-return operator for `Result<T, E>` and `Option<T>`.
+- **Deterministic GC-free heap deallocation** — General heap lifetime management beyond RAII handles (`ScopeGuard`, `FE0419`, `FE0434`, `FE0438`, `FE0439`).

@@ -235,6 +235,8 @@ public sealed class AdversarialFaultlineTests
             },
             new SimScheduleExplorationOptions
             {
+                Strategy = SimScheduleExplorationStrategy.Hybrid,
+                PctBugDepth = 3,
                 MaxPreemptions = 2,
                 MaxSchedules = 250,
             });
@@ -364,6 +366,8 @@ public sealed class AdversarialFaultlineTests
             },
             new SimScheduleExplorationOptions
             {
+                Strategy = SimScheduleExplorationStrategy.Hybrid,
+                PctBugDepth = 3,
                 MaxPreemptions = 2,
                 MaxSchedules = 250,
             });
@@ -643,6 +647,8 @@ public sealed class AdversarialFaultlineTests
             },
             new SimScheduleExplorationOptions
             {
+                Strategy = SimScheduleExplorationStrategy.Hybrid,
+                PctBugDepth = 3,
                 MaxPreemptions = 2,
                 MaxSchedules = 250,
             });

@@ -130,7 +130,14 @@ public sealed class SpscRingBufferSimTests
 
                         int wrote = producer.TryWrite(chunk.AsSpan(0, n));
                         sent += wrote;
-                        await sim.YieldAsync();
+                        if (wrote == 0)
+                        {
+                            await sim.DelayAsync(TimeSpan.FromTicks(1));
+                        }
+                        else
+                        {
+                            await sim.YieldAsync();
+                        }
                     }
                 });
 
@@ -144,9 +151,12 @@ public sealed class SpscRingBufferSimTests
                             Assert.True(consumer.TryRead(out int actual));
                             Assert.Equal(received, actual);
                             received++;
+                            await sim.YieldAsync();
                         }
-
-                        await sim.YieldAsync();
+                        else
+                        {
+                            await sim.DelayAsync(TimeSpan.FromTicks(1));
+                        }
                     }
                 });
 
@@ -156,6 +166,8 @@ public sealed class SpscRingBufferSimTests
             },
             new SimScheduleExplorationOptions
             {
+                Strategy = SimScheduleExplorationStrategy.Hybrid,
+                PctBugDepth = 3,
                 MaxPreemptions = 2,
                 MaxSchedules = SimConfig.Seeds(64),
             });
