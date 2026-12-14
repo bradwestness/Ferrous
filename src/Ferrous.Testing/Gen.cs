@@ -4,67 +4,6 @@ using Ferrous.Results;
 namespace Ferrous.Testing;
 
 /// <summary>
-/// A composable, deterministic value generator with optional shrinking for property-based testing
-/// with <see cref="PropAssert"/> (inspired by Rust's <c>proptest</c>).
-/// </summary>
-/// <typeparam name="T">The generated value type.</typeparam>
-public sealed class Gen<T>
-{
-    private readonly Func<Random, T> _sample;
-    private readonly Func<T, IEnumerable<T>> _shrink;
-
-    /// <summary>
-    /// Initializes a new <see cref="Gen{T}"/> with a sampling function and optional shrinker.
-    /// </summary>
-    public Gen(Func<Random, T> sample, Func<T, IEnumerable<T>>? shrink = null)
-    {
-        _sample = sample ?? throw new ArgumentNullException(nameof(sample));
-        _shrink = shrink ?? (static _ => []);
-    }
-
-    /// <summary>Generates a single value using the supplied pseudo-random generator.</summary>
-    public T Sample(Random random)
-    {
-        ArgumentNullException.ThrowIfNull(random);
-        return _sample(random);
-    }
-
-    /// <summary>Yields simpler candidate values derived from <paramref name="value"/> for counterexample shrinking.</summary>
-    public IEnumerable<T> Shrink(T value) => _shrink(value);
-
-    /// <summary>Projects generated values into <typeparamref name="TResult"/>.</summary>
-    public Gen<TResult> Select<TResult>(Func<T, TResult> selector)
-    {
-        ArgumentNullException.ThrowIfNull(selector);
-        return new Gen<TResult>(rng => selector(_sample(rng)));
-    }
-
-    /// <summary>Filters generated and shrunk values to those satisfying <paramref name="predicate"/>.</summary>
-    public Gen<T> Where(Func<T, bool> predicate, int maxAttempts = 100)
-    {
-        ArgumentNullException.ThrowIfNull(predicate);
-        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(maxAttempts, 0);
-
-        return new Gen<T>(
-            rng =>
-            {
-                for (int i = 0; i < maxAttempts; i++)
-                {
-                    T candidate = _sample(rng);
-                    if (predicate(candidate))
-                    {
-                        return candidate;
-                    }
-                }
-
-                throw new FerrousAssertionException(
-                    $"Gen<{typeof(T).Name}>.Where could not produce a matching value after {maxAttempts} attempts.");
-            },
-            value => _shrink(value).Where(predicate));
-    }
-}
-
-/// <summary>
 /// Built-in <see cref="Gen{T}"/> factories for primitives, collections, and Ferrous types
 /// (<see cref="NonEmptyString"/>, <see cref="NonZero{T}"/>, <see cref="Option{T}"/>, <see cref="Result{T, TError}"/>).
 /// </summary>
@@ -85,9 +24,9 @@ public static class Gen
             rng =>
             {
                 long range = (long)max - min + 1L;
-                return (int)(min + (rng.NextInt64(0, range)));
+                return (int)(min + rng.NextInt64(0, range));
             },
-            value => ShrinkInt(value, min, max));
+            value => GenShrinkers.ShrinkInt(value, min, max));
     }
 
     /// <summary>Generates 64-bit integers in [<paramref name="min"/>, <paramref name="max"/>], shrinking toward 0.</summary>
@@ -100,7 +39,7 @@ public static class Gen
 
         return new Gen<long>(
             rng => max == long.MaxValue ? rng.NextInt64(min, max) : rng.NextInt64(min, max + 1),
-            value => ShrinkLong(value, min, max));
+            value => GenShrinkers.ShrinkLong(value, min, max));
     }
 
     /// <summary>Generates booleans, shrinking <see langword="true"/> to <see langword="false"/>.</summary>
@@ -121,7 +60,7 @@ public static class Gen
 
         return new Gen<double>(
             rng => min + (rng.NextDouble() * (max - min)),
-            value => ShrinkDouble(value, min, max));
+            value => GenShrinkers.ShrinkDouble(value, min, max));
     }
 
     /// <summary>Generates <see cref="decimal"/> values in [<paramref name="min"/>, <paramref name="max"/>], shrinking toward 0.</summary>
@@ -134,7 +73,7 @@ public static class Gen
 
         return new Gen<decimal>(
             rng => Math.Round(min + ((decimal)rng.NextDouble() * (max - min)), 2),
-            value => ShrinkDecimal(value, min, max));
+            value => GenShrinkers.ShrinkDecimal(value, min, max));
     }
 
     /// <summary>Generates deterministic <see cref="System.Guid"/> values from the RNG stream.</summary>
@@ -219,7 +158,7 @@ public static class Gen
 
                 return new string(chars);
             },
-            value => ShrinkString(value, minLength));
+            value => GenShrinkers.ShrinkString(value, minLength));
     }
 
     /// <summary>Generates guaranteed valid <see cref="Ferrous.Results.NonEmptyString"/> values.</summary>
@@ -241,7 +180,7 @@ public static class Gen
 
                 return Ferrous.Results.NonEmptyString.TryCreate(new string(chars)).Unwrap();
             },
-            value => ShrinkString(value.Value, minLength: 1)
+            value => GenShrinkers.ShrinkString(value.Value, minLength: 1)
                 .Select(Ferrous.Results.NonEmptyString.TryCreate)
                 .Where(static opt => opt.IsSome)
                 .Select(static opt => opt.Unwrap()));
@@ -271,7 +210,7 @@ public static class Gen
             rng => rng.NextDouble() < noneProbability
                 ? Ferrous.Results.Option.None<T>()
                 : Ferrous.Results.Option.Some(inner.Sample(rng)),
-            value => ShrinkOption(value, inner));
+            value => GenShrinkers.ShrinkOption(value, inner));
     }
 
     /// <summary>Generates <see cref="Result{T, TError}"/> values, shrinking both <c>Ok</c> and <c>Err</c> payloads.</summary>
@@ -287,7 +226,7 @@ public static class Gen
             rng => rng.NextDouble() < errProbability
                 ? Ferrous.Results.Result.Err<T, TError>(errGen.Sample(rng))
                 : Ferrous.Results.Result.Ok<T, TError>(okGen.Sample(rng)),
-            value => ShrinkResult(value, okGen, errGen));
+            value => GenShrinkers.ShrinkResult(value, okGen, errGen));
     }
 
     /// <summary>Picks uniformly from <paramref name="choices"/>, shrinking toward the first choice.</summary>
@@ -327,177 +266,6 @@ public static class Gen
 
                 return list;
             },
-            value => ShrinkList(value, elementGen, minCount));
-    }
-
-    private static IEnumerable<int> ShrinkInt(int value, int min, int max)
-    {
-        int target = min <= 0 && max >= 0 ? 0 : (Math.Abs((long)min) <= Math.Abs((long)max) ? min : max);
-        if (value == target)
-        {
-            yield break;
-        }
-
-        yield return target;
-        int current = value;
-        while (current != target)
-        {
-            int next = target + ((current - target) / 2);
-            if (next == current)
-            {
-                break;
-            }
-
-            if (next != target)
-            {
-                yield return next;
-            }
-
-            current = next;
-        }
-
-        int step = value > target ? value - 1 : value + 1;
-        if (step != target && step >= min && step <= max)
-        {
-            yield return step;
-        }
-    }
-
-    private static IEnumerable<long> ShrinkLong(long value, long min, long max)
-    {
-        long target = min <= 0 && max >= 0 ? 0 : min;
-        if (value == target)
-        {
-            yield break;
-        }
-
-        yield return target;
-        long half = target + ((value - target) / 2);
-        if (half != value && half != target)
-        {
-            yield return half;
-        }
-    }
-
-    private static IEnumerable<double> ShrinkDouble(double value, double min, double max)
-    {
-        double target = min <= 0.0 && max >= 0.0 ? 0.0 : min;
-        if (Math.Abs(value - target) < 1e-9)
-        {
-            yield break;
-        }
-
-        yield return target;
-        yield return target + ((value - target) / 2.0);
-    }
-
-    private static IEnumerable<decimal> ShrinkDecimal(decimal value, decimal min, decimal max)
-    {
-        decimal target = min <= 0m && max >= 0m ? 0m : min;
-        if (value == target)
-        {
-            yield break;
-        }
-
-        yield return target;
-        decimal half = Math.Round(target + ((value - target) / 2m), 2);
-        if (half != value && half != target)
-        {
-            yield return half;
-        }
-    }
-
-    private static IEnumerable<string> ShrinkString(string value, int minLength)
-    {
-        if (value.Length <= minLength)
-        {
-            yield break;
-        }
-
-        if (minLength == 0)
-        {
-            yield return string.Empty;
-        }
-
-        int half = Math.Max(minLength, value.Length / 2);
-        if (half < value.Length)
-        {
-            yield return value[..half];
-            yield return value[^half..];
-        }
-
-        for (int i = 0; i < value.Length; i++)
-        {
-            yield return value.Remove(i, 1);
-        }
-    }
-
-    private static IEnumerable<Option<T>> ShrinkOption<T>(Option<T> value, Gen<T> inner)
-    {
-        if (value.IsNone)
-        {
-            yield break;
-        }
-
-        yield return Ferrous.Results.Option.None<T>();
-        foreach (T shrunk in inner.Shrink(value.Unwrap()))
-        {
-            yield return Ferrous.Results.Option.Some(shrunk);
-        }
-    }
-
-    private static IEnumerable<Result<T, TError>> ShrinkResult<T, TError>(
-        Result<T, TError> value,
-        Gen<T> okGen,
-        Gen<TError> errGen)
-    {
-        if (value.IsOk)
-        {
-            foreach (T shrunk in okGen.Shrink(value.Unwrap()))
-            {
-                yield return Ferrous.Results.Result.Ok<T, TError>(shrunk);
-            }
-        }
-        else if (value.IsErr)
-        {
-            foreach (TError shrunk in errGen.Shrink(value.UnwrapErr()))
-            {
-                yield return Ferrous.Results.Result.Err<T, TError>(shrunk);
-            }
-        }
-    }
-
-    private static IEnumerable<List<T>> ShrinkList<T>(List<T> value, Gen<T> elementGen, int minCount)
-    {
-        if (value.Count > minCount)
-        {
-            if (minCount == 0)
-            {
-                yield return [];
-            }
-
-            int half = Math.Max(minCount, value.Count / 2);
-            if (half < value.Count)
-            {
-                yield return value.GetRange(0, half);
-                yield return value.GetRange(value.Count - half, half);
-            }
-
-            for (int i = 0; i < value.Count; i++)
-            {
-                var copy = new List<T>(value);
-                copy.RemoveAt(i);
-                yield return copy;
-            }
-        }
-
-        for (int i = 0; i < value.Count; i++)
-        {
-            foreach (T shrunkElem in elementGen.Shrink(value[i]))
-            {
-                var copy = new List<T>(value) { [i] = shrunkElem };
-                yield return copy;
-            }
-        }
+            value => GenShrinkers.ShrinkList(value, elementGen, minCount));
     }
 }

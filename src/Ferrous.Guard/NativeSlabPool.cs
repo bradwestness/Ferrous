@@ -1,6 +1,5 @@
 using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
-using System.Numerics;
 using System.Runtime.InteropServices;
 
 namespace Ferrous.Guard;
@@ -39,21 +38,8 @@ public sealed class NativeSlabPool : IDisposable
     public const int DefaultAlignment = 64;
 
     private readonly Lock _gate = new();
-    private readonly int[] _freeStack;
-    private readonly ulong[] _slotGenerations;
-    private readonly bool[] _slotInUse;
-    private readonly bool[] _slotOwnedByMemoryOwner;
-    private readonly int[] _slotPinCounts;
-    private readonly NativeSlabMemoryManager?[] _managers;
-    private readonly NativeSlabPinToken?[] _slotPinTokenHeads;
-    private readonly int _blockSize;
-    private readonly int _blockCount;
-    private readonly nuint _blockStride;
-    private readonly nuint _alignment;
-    private nint _basePtr;
-    private int _freeCount;
-    private int _activeLeaseCount;
-    private int _totalPinCount;
+    private NativeSlabBuffer _buffer;
+    private NativeSlabPoolSlots _slots;
     private bool _disposed;
 
     /// <summary>
@@ -65,52 +51,18 @@ public sealed class NativeSlabPool : IDisposable
     /// <param name="alignment">Per-block memory alignment in bytes (must be a power of two; defaults to 64).</param>
     public NativeSlabPool(int blockSize, int blockCount, int alignment = DefaultAlignment)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(blockSize, 0);
-        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(blockCount, 0);
-        if (alignment <= 0 || !BitOperations.IsPow2(alignment))
-        {
-            throw new ArgumentOutOfRangeException(nameof(alignment), "Alignment must be a positive power of two.");
-        }
-
-        _blockSize = blockSize;
-        _blockCount = blockCount;
-        _alignment = checked((nuint)alignment);
-
-        nuint rawBlockSize = checked((nuint)blockSize);
-        nuint mask = _alignment - 1;
-        _blockStride = checked(rawBlockSize + mask) & ~mask;
-        nuint totalBytes = checked(_blockStride * checked((nuint)blockCount));
-
-        _freeStack = new int[blockCount];
-        _slotGenerations = new ulong[blockCount];
-        _slotInUse = new bool[blockCount];
-        _slotOwnedByMemoryOwner = new bool[blockCount];
-        _slotPinCounts = new int[blockCount];
-        _managers = new NativeSlabMemoryManager?[blockCount];
-        _slotPinTokenHeads = new NativeSlabPinToken?[blockCount];
-        for (int i = 0; i < blockCount; i++)
-        {
-            _freeStack[i] = blockCount - 1 - i;
-            _slotGenerations[i] = 1;
-        }
-
-        _freeCount = blockCount;
-
-        // SAFETY: totalBytes > 0 and _alignment is a positive power of two; freed once all leases and pins finish after Dispose().
-        unsafe
-        {
-            _basePtr = (nint)NativeMemory.AlignedAlloc(totalBytes, _alignment);
-        }
+        _buffer = new NativeSlabBuffer(blockSize, blockCount, alignment);
+        _slots = new NativeSlabPoolSlots(blockCount);
     }
 
     /// <summary>Gets the logical byte size of each block in this pool.</summary>
-    public int BlockSize => _blockSize;
+    public int BlockSize => _buffer.BlockSize;
 
     /// <summary>Gets the total number of blocks pre-allocated by this pool.</summary>
-    public int TotalBlocks => _blockCount;
+    public int TotalBlocks => _buffer.BlockCount;
 
     /// <summary>Gets the per-block memory alignment in bytes.</summary>
-    public nuint Alignment => _alignment;
+    public nuint Alignment => _buffer.Alignment;
 
     /// <summary>Gets the number of blocks currently available for rent.</summary>
     public int AvailableBlocks
@@ -119,7 +71,7 @@ public sealed class NativeSlabPool : IDisposable
         {
             lock (_gate)
             {
-                return _disposed ? 0 : _freeCount;
+                return _disposed ? 0 : _slots.FreeCount;
             }
         }
     }
@@ -131,7 +83,7 @@ public sealed class NativeSlabPool : IDisposable
         {
             lock (_gate)
             {
-                return _activeLeaseCount;
+                return _slots.ActiveLeaseCount;
             }
         }
     }
@@ -143,7 +95,7 @@ public sealed class NativeSlabPool : IDisposable
         {
             lock (_gate)
             {
-                return _totalPinCount;
+                return _slots.TotalPinCount;
             }
         }
     }
@@ -172,7 +124,7 @@ public sealed class NativeSlabPool : IDisposable
     {
         if (!TryRent(out SlabLease lease, clearBlock))
         {
-            throw new InvalidOperationException($"NativeSlabPool exhausted: all {_blockCount} blocks ({_blockSize} bytes each) are currently checked out or pinned.");
+            throw new InvalidOperationException($"NativeSlabPool exhausted: all {_buffer.BlockCount} blocks ({_buffer.BlockSize} bytes each) are currently checked out or pinned.");
         }
 
         return lease;
@@ -195,27 +147,21 @@ public sealed class NativeSlabPool : IDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
 
-            if (_freeCount == 0)
+            if (!_slots.TryRentLeaseSlot(clearBlock, out slotIndex, out generation))
             {
                 lease = default;
                 return false;
             }
 
-            _freeCount--;
-            slotIndex = _freeStack[_freeCount];
-            _slotInUse[slotIndex] = !clearBlock;
-            _slotOwnedByMemoryOwner[slotIndex] = false;
-            generation = _slotGenerations[slotIndex];
-            _activeLeaseCount++;
-            basePtr = _basePtr;
+            basePtr = _buffer.BasePointer;
         }
 
         if (clearBlock)
         {
-            GetBlockSpanUnchecked(basePtr, slotIndex).Clear();
+            _buffer.GetBlockSpan(basePtr, slotIndex).Clear();
             lock (_gate)
             {
-                _slotInUse[slotIndex] = true;
+                _slots.MarkClearedSlotLive(slotIndex, ownedByMemoryOwner: false);
             }
         }
 
@@ -252,7 +198,7 @@ public sealed class NativeSlabPool : IDisposable
     {
         if (!TryRentMemory(out IMemoryOwner<byte>? owner, clearBlock))
         {
-            throw new InvalidOperationException($"NativeSlabPool exhausted: all {_blockCount} blocks ({_blockSize} bytes each) are currently checked out or pinned.");
+            throw new InvalidOperationException($"NativeSlabPool exhausted: all {_buffer.BlockCount} blocks ({_buffer.BlockSize} bytes each) are currently checked out or pinned.");
         }
 
         return owner;
@@ -271,33 +217,26 @@ public sealed class NativeSlabPool : IDisposable
     {
         int slotIndex;
         nint basePtr;
-        NativeSlabMemoryManager manager;
+        NativeSlabMemoryManager? manager;
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
 
-            if (_freeCount == 0)
+            if (!_slots.TryRentMemorySlot(this, clearBlock, out slotIndex, out manager))
             {
                 owner = null;
                 return false;
             }
 
-            slotIndex = _freeStack[_freeCount - 1];
-            manager = _managers[slotIndex] ??= new NativeSlabMemoryManager(this, slotIndex);
-            _freeCount--;
-            _slotInUse[slotIndex] = !clearBlock;
-            _slotOwnedByMemoryOwner[slotIndex] = !clearBlock;
-            _activeLeaseCount++;
-            basePtr = _basePtr;
+            basePtr = _buffer.BasePointer;
         }
 
         if (clearBlock)
         {
-            GetBlockSpanUnchecked(basePtr, slotIndex).Clear();
+            _buffer.GetBlockSpan(basePtr, slotIndex).Clear();
             lock (_gate)
             {
-                _slotInUse[slotIndex] = true;
-                _slotOwnedByMemoryOwner[slotIndex] = true;
+                _slots.MarkClearedSlotLive(slotIndex, ownedByMemoryOwner: true);
             }
         }
 
@@ -339,8 +278,8 @@ public sealed class NativeSlabPool : IDisposable
             }
 
             _disposed = true;
-            _freeCount = 0;
-            if (_activeLeaseCount == 0 && _totalPinCount == 0)
+            _slots.ClearFreeList();
+            if (!_slots.HasActiveReferences)
             {
                 ptrToFree = DetachNativeMemoryLocked();
             }
@@ -348,7 +287,7 @@ public sealed class NativeSlabPool : IDisposable
 
         if (ptrToFree != 0)
         {
-            FreeNativeMemory(ptrToFree);
+            NativeSlabBuffer.Free(ptrToFree);
             GC.SuppressFinalize(this);
         }
     }
@@ -357,7 +296,7 @@ public sealed class NativeSlabPool : IDisposable
     {
         lock (_gate)
         {
-            return IsLeaseLiveLocked(slotIndex, generation);
+            return _slots.IsLeaseLive(_buffer.IsLive, slotIndex, generation);
         }
     }
 
@@ -366,11 +305,11 @@ public sealed class NativeSlabPool : IDisposable
         nint basePtr;
         lock (_gate)
         {
-            ObjectDisposedException.ThrowIf(!IsLeaseLiveLocked(slotIndex, generation), typeof(SlabLease));
-            basePtr = _basePtr;
+            ObjectDisposedException.ThrowIf(!_slots.IsLeaseLive(_buffer.IsLive, slotIndex, generation), typeof(SlabLease));
+            basePtr = _buffer.BasePointer;
         }
 
-        return GetBlockSpanUnchecked(basePtr, slotIndex);
+        return _buffer.GetBlockSpan(basePtr, slotIndex);
     }
 
     internal Memory<byte> GetLeaseMemory(int slotIndex, ulong generation)
@@ -378,8 +317,8 @@ public sealed class NativeSlabPool : IDisposable
         NativeSlabMemoryManager manager;
         lock (_gate)
         {
-            ObjectDisposedException.ThrowIf(!IsLeaseLiveLocked(slotIndex, generation), typeof(SlabLease));
-            manager = _managers[slotIndex] ??= new NativeSlabMemoryManager(this, slotIndex);
+            ObjectDisposedException.ThrowIf(!_slots.IsLeaseLive(_buffer.IsLive, slotIndex, generation), typeof(SlabLease));
+            manager = _slots.GetOrCreateManager(this, slotIndex);
         }
 
         return manager.CreateBlockMemory();
@@ -389,7 +328,7 @@ public sealed class NativeSlabPool : IDisposable
     {
         lock (_gate)
         {
-            ObjectDisposedException.ThrowIf(!IsSlotLiveLocked(slotIndex), typeof(NativeSlabMemoryManager));
+            ObjectDisposedException.ThrowIf(!_slots.IsSlotLive(_buffer.IsLive, slotIndex), typeof(NativeSlabMemoryManager));
         }
     }
 
@@ -398,42 +337,28 @@ public sealed class NativeSlabPool : IDisposable
         nint basePtr;
         lock (_gate)
         {
-            ObjectDisposedException.ThrowIf(!IsSlotLiveLocked(slotIndex), typeof(NativeSlabMemoryManager));
-            basePtr = _basePtr;
+            ObjectDisposedException.ThrowIf(!_slots.IsSlotLive(_buffer.IsLive, slotIndex), typeof(NativeSlabMemoryManager));
+            basePtr = _buffer.BasePointer;
         }
 
-        return GetBlockSpanUnchecked(basePtr, slotIndex);
+        return _buffer.GetBlockSpan(basePtr, slotIndex);
     }
 
     internal MemoryHandle PinSlot(int slotIndex, int elementIndex)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(elementIndex);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(elementIndex, _blockSize);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(elementIndex, _buffer.BlockSize);
 
         nint basePtr;
         NativeSlabPinToken token;
         lock (_gate)
         {
-            ObjectDisposedException.ThrowIf(!IsSlotLiveLocked(slotIndex), typeof(NativeSlabMemoryManager));
-
-            if (_slotPinCounts[slotIndex] == int.MaxValue || _totalPinCount == int.MaxValue)
-            {
-                throw new InvalidOperationException("Maximum concurrent pin count reached for this NativeSlabPool.");
-            }
-
-            token = AcquirePinTokenLocked(slotIndex);
-            _slotPinCounts[slotIndex]++;
-            _totalPinCount++;
-            basePtr = _basePtr;
+            ObjectDisposedException.ThrowIf(!_slots.IsSlotLive(_buffer.IsLive, slotIndex), typeof(NativeSlabMemoryManager));
+            token = _slots.AcquirePinToken(this, slotIndex);
+            basePtr = _buffer.BasePointer;
         }
 
-        nuint offset = ComputeBlockOffset(slotIndex, elementIndex);
-
-        // SAFETY: Slot was verified live under _gate and _slotPinCounts[slotIndex] > 0 prevents recycling or freeing the native slab until token.Unpin() runs.
-        unsafe
-        {
-            return new MemoryHandle((byte*)basePtr + offset, handle: default, pinnable: token);
-        }
+        return _buffer.CreatePinnedHandle(basePtr, slotIndex, elementIndex, token);
     }
 
     internal void UnpinToken(int slotIndex, NativeSlabPinToken token)
@@ -441,25 +366,13 @@ public sealed class NativeSlabPool : IDisposable
         nint ptrToFree = 0;
         lock (_gate)
         {
-            if (slotIndex < 0 || slotIndex >= _blockCount || !token.IsActive || _slotPinCounts[slotIndex] == 0)
-            {
-                return;
-            }
-
-            token.IsActive = false;
-            token.NextFree = _slotPinTokenHeads[slotIndex];
-            _slotPinTokenHeads[slotIndex] = token;
-
-            _slotPinCounts[slotIndex]--;
-            _totalPinCount--;
-
-            if (_slotPinCounts[slotIndex] == 0 && !_slotInUse[slotIndex])
+            if (_slots.TryUnpinToken(slotIndex, token, out bool readyToRecycle) && readyToRecycle)
             {
                 RecycleOrDetachSlotLocked(slotIndex, out ptrToFree);
             }
         }
 
-        FreeNativeMemory(ptrToFree);
+        NativeSlabBuffer.Free(ptrToFree);
     }
 
     internal void Return(int slotIndex, ulong generation)
@@ -467,19 +380,13 @@ public sealed class NativeSlabPool : IDisposable
         nint ptrToFree = 0;
         lock (_gate)
         {
-            if (slotIndex < 0
-                || slotIndex >= _blockCount
-                || !_slotInUse[slotIndex]
-                || _slotOwnedByMemoryOwner[slotIndex]
-                || _slotGenerations[slotIndex] != generation)
+            if (_slots.TryReleaseLease(slotIndex, generation, out bool readyToRecycle) && readyToRecycle)
             {
-                return;
+                RecycleOrDetachSlotLocked(slotIndex, out ptrToFree);
             }
-
-            ReleaseSlotLocked(slotIndex, out ptrToFree);
         }
 
-        FreeNativeMemory(ptrToFree);
+        NativeSlabBuffer.Free(ptrToFree);
     }
 
     internal void ReturnMemoryOwner(int slotIndex)
@@ -487,62 +394,13 @@ public sealed class NativeSlabPool : IDisposable
         nint ptrToFree = 0;
         lock (_gate)
         {
-            if (slotIndex < 0
-                || slotIndex >= _blockCount
-                || !_slotInUse[slotIndex]
-                || !_slotOwnedByMemoryOwner[slotIndex])
+            if (_slots.TryReleaseMemoryOwner(slotIndex, out bool readyToRecycle) && readyToRecycle)
             {
-                return;
+                RecycleOrDetachSlotLocked(slotIndex, out ptrToFree);
             }
-
-            ReleaseSlotLocked(slotIndex, out ptrToFree);
         }
 
-        FreeNativeMemory(ptrToFree);
-    }
-
-    private bool IsSlotLiveLocked(int slotIndex)
-    {
-        return _basePtr != 0
-            && slotIndex >= 0
-            && slotIndex < _blockCount
-            && _slotInUse[slotIndex];
-    }
-
-    private bool IsLeaseLiveLocked(int slotIndex, ulong generation)
-    {
-        return IsSlotLiveLocked(slotIndex)
-            && _slotGenerations[slotIndex] == generation;
-    }
-
-    private NativeSlabPinToken AcquirePinTokenLocked(int slotIndex)
-    {
-        NativeSlabPinToken? head = _slotPinTokenHeads[slotIndex];
-        if (head is not null)
-        {
-            _slotPinTokenHeads[slotIndex] = head.NextFree;
-            head.NextFree = null;
-            head.IsActive = true;
-            return head;
-        }
-
-        return new NativeSlabPinToken(this, slotIndex) { IsActive = true };
-    }
-
-    private void ReleaseSlotLocked(int slotIndex, out nint ptrToFree)
-    {
-        ptrToFree = 0;
-        _slotInUse[slotIndex] = false;
-        _slotOwnedByMemoryOwner[slotIndex] = false;
-        _slotGenerations[slotIndex] = checked(_slotGenerations[slotIndex] + 1);
-        _activeLeaseCount--;
-
-        if (_slotPinCounts[slotIndex] > 0)
-        {
-            return;
-        }
-
-        RecycleOrDetachSlotLocked(slotIndex, out ptrToFree);
+        NativeSlabBuffer.Free(ptrToFree);
     }
 
     private void RecycleOrDetachSlotLocked(int slotIndex, out nint ptrToFree)
@@ -550,31 +408,14 @@ public sealed class NativeSlabPool : IDisposable
         ptrToFree = 0;
         if (_disposed)
         {
-            if (_activeLeaseCount == 0 && _totalPinCount == 0)
+            if (!_slots.HasActiveReferences)
             {
                 ptrToFree = DetachNativeMemoryLocked();
             }
         }
         else
         {
-            _freeStack[_freeCount] = slotIndex;
-            _freeCount++;
-        }
-    }
-
-    private nuint ComputeBlockOffset(int slotIndex, int elementIndex = 0)
-    {
-        return checked(((nuint)slotIndex * _blockStride) + (nuint)elementIndex);
-    }
-
-    private Span<byte> GetBlockSpanUnchecked(nint basePtr, int slotIndex)
-    {
-        nuint offset = ComputeBlockOffset(slotIndex);
-
-        // SAFETY: Caller verified slot ownership or holds _activeLeaseCount > 0, preventing native memory from being freed.
-        unsafe
-        {
-            return new Span<byte>((byte*)basePtr + offset, _blockSize);
+            _slots.ReturnToFreeList(slotIndex);
         }
     }
 
@@ -582,28 +423,12 @@ public sealed class NativeSlabPool : IDisposable
     [SuppressMessage("Faultline", "FL0006", Justification = "Safety-net unmanaged memory cleanup only when Dispose() was omitted; deterministic paths call Dispose() and GC.SuppressFinalize(this).")]
     ~NativeSlabPool()
     {
-        FreeNativeMemory(Interlocked.Exchange(ref _basePtr, 0));
+        NativeSlabBuffer.Free(_buffer.Detach());
     }
 
     private nint DetachNativeMemoryLocked()
     {
-        for (int i = 0; i < _blockCount; i++)
-        {
-            _slotGenerations[i] = checked(_slotGenerations[i] + 1);
-        }
-
-        return Interlocked.Exchange(ref _basePtr, 0);
-    }
-
-    private static void FreeNativeMemory(nint ptr)
-    {
-        if (ptr != 0)
-        {
-            // SAFETY: ptr was allocated by NativeMemory.AlignedAlloc and detached once _activeLeaseCount and _totalPinCount reached 0.
-            unsafe
-            {
-                NativeMemory.AlignedFree((void*)ptr);
-            }
-        }
+        _slots.BumpAllGenerations();
+        return _buffer.Detach();
     }
 }

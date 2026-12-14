@@ -1,5 +1,4 @@
 using System.Diagnostics.CodeAnalysis;
-using System.Numerics;
 using System.Runtime.InteropServices;
 
 namespace Ferrous.Guard;
@@ -31,27 +30,13 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
     /// <summary>Default per-block alignment in bytes (64-byte cache line).</summary>
     public const int DefaultAlignment = 64;
 
-    private const int StateEmpty = 0;
-    private const int StateResident = 1;
-    private const int StateDetached = 2;
-
     private static readonly bool KeyCanBeNull = default(TKey) is null;
 
     private readonly Lock _gate = new();
-    private readonly SlotMeta[] _slots;
-    private readonly int[] _index;
-    private readonly int _indexMask;
-    private readonly int[] _freeStack;
     private readonly IEqualityComparer<TKey> _comparer;
-    private readonly int _blockSize;
-    private readonly int _blockCount;
-    private readonly nuint _blockStride;
-    private readonly nuint _alignment;
-    private nint _basePtr;
-    private int _freeCount;
-    private int _residentCount;
+    private NativeSlabBuffer _buffer;
+    private NativeSlabCacheTable<TKey> _table;
     private int _totalActivePins;
-    private int _clockHand;
     private ulong _nextOverflowToken;
     private bool _disposed;
 
@@ -69,53 +54,19 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
         int alignment = DefaultAlignment,
         IEqualityComparer<TKey>? comparer = null)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(blockSize, 0);
-        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(blockCount, 0);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(blockCount, 1 << 29);
-        if (alignment <= 0 || !BitOperations.IsPow2(alignment))
-        {
-            throw new ArgumentOutOfRangeException(nameof(alignment), "Alignment must be a positive power of two.");
-        }
-
-        _blockSize = blockSize;
-        _blockCount = blockCount;
-        _alignment = checked((nuint)alignment);
+        _buffer = new NativeSlabBuffer(blockSize, blockCount, alignment, maxBlockCount: 1 << 29);
         _comparer = comparer ?? EqualityComparer<TKey>.Default;
-
-        nuint rawBlockSize = checked((nuint)blockSize);
-        nuint mask = _alignment - 1;
-        _blockStride = checked(rawBlockSize + mask) & ~mask;
-        nuint totalBytes = checked(_blockStride * checked((nuint)blockCount));
-
-        _slots = new SlotMeta[blockCount];
-        _freeStack = new int[blockCount];
-        for (int i = 0; i < blockCount; i++)
-        {
-            _slots[i].Generation = 1;
-            _freeStack[i] = blockCount - 1 - i;
-        }
-
-        _freeCount = blockCount;
-
-        int indexSize = ComputeIndexSize(blockCount);
-        _index = new int[indexSize];
-        _indexMask = indexSize - 1;
-
-        // SAFETY: totalBytes > 0 and _alignment is a positive power of two; freed once all pins finish after Dispose().
-        unsafe
-        {
-            _basePtr = (nint)NativeMemory.AlignedAlloc(totalBytes, _alignment);
-        }
+        _table = new NativeSlabCacheTable<TKey>(blockCount);
     }
 
     /// <summary>Gets the maximum byte size of each cached block.</summary>
-    public int BlockSize => _blockSize;
+    public int BlockSize => _buffer.BlockSize;
 
     /// <summary>Gets the total fixed number of off-heap blocks in this cache.</summary>
-    public int Capacity => _blockCount;
+    public int Capacity => _buffer.BlockCount;
 
     /// <summary>Gets the per-block alignment in bytes.</summary>
-    public nuint Alignment => _alignment;
+    public nuint Alignment => _buffer.Alignment;
 
     /// <summary>Gets the number of currently resident keys in the cache.</summary>
     public int Count
@@ -124,7 +75,7 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
         {
             lock (_gate)
             {
-                return _residentCount;
+                return _table.ResidentCount;
             }
         }
     }
@@ -169,15 +120,15 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
 
-            int tablePos = FindInIndexLocked(key, hash);
+            int tablePos = _table.Find(key, hash, _comparer);
             if (tablePos < 0)
             {
                 pin = default;
                 return false;
             }
 
-            int slotIdx = _index[tablePos] - 1;
-            ref SlotMeta slot = ref _slots[slotIdx];
+            int slotIdx = _table.GetSlotIndex(tablePos);
+            ref NativeSlabCacheSlot<TKey> slot = ref _table.GetSlot(slotIdx);
             if (slot.PinCount == int.MaxValue || _totalActivePins == int.MaxValue)
             {
                 throw new InvalidOperationException("Maximum concurrent pin count reached for this NativeSlabCache.");
@@ -185,7 +136,7 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
 
             slot.Referenced = true;
 
-            (ulong pinMask, ulong overflowToken) = AcquirePinIdentityLocked(ref slot);
+            (ulong pinMask, ulong overflowToken) = slot.AcquirePinIdentity(ref _nextOverflowToken);
             slot.PinCount++;
             _totalActivePins++;
 
@@ -205,7 +156,7 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            return FindInIndexLocked(key, hash) >= 0;
+            return _table.Find(key, hash, _comparer) >= 0;
         }
     }
 
@@ -221,7 +172,7 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
     {
         if (!TrySet(key, data))
         {
-            throw new InvalidOperationException($"NativeSlabCache cannot store key: all {_blockCount} off-heap blocks are currently pinned.");
+            throw new InvalidOperationException($"NativeSlabCache cannot store key: all {_buffer.BlockCount} off-heap blocks are currently pinned.");
         }
     }
 
@@ -252,11 +203,11 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
         [MaybeNull] out TKey evictedKey)
     {
         ThrowIfKeyNull(key);
-        if (data.Length > _blockSize)
+        if (data.Length > _buffer.BlockSize)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(data),
-                $"Payload length ({data.Length}) exceeds NativeSlabCache BlockSize ({_blockSize}).");
+                $"Payload length ({data.Length}) exceeds NativeSlabCache BlockSize ({_buffer.BlockSize}).");
         }
 
         int hash = _comparer.GetHashCode(key);
@@ -267,46 +218,38 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
 
-            int existingPos = FindInIndexLocked(key, hash);
+            int existingPos = _table.Find(key, hash, _comparer);
             if (existingPos >= 0)
             {
-                int existingSlot = _index[existingPos] - 1;
-                if (_slots[existingSlot].PinCount == 0)
+                int existingSlot = _table.GetSlotIndex(existingPos);
+                ref NativeSlabCacheSlot<TKey> existing = ref _table.GetSlot(existingSlot);
+                if (existing.PinCount == 0)
                 {
-                    WriteSlotBytesLocked(existingSlot, data);
-                    _slots[existingSlot].PayloadLength = data.Length;
-                    _slots[existingSlot].Referenced = true;
+                    _buffer.WriteSlotBytes(existingSlot, data);
+                    existing.PayloadLength = data.Length;
+                    existing.Referenced = true;
                     return true;
                 }
 
                 // Existing slot is pinned by active readers: allocate/evict a fresh slot for copy-on-write!
-                if (!TryAcquireWritableSlotLocked(out int newSlot, out evicted, out evictedKey))
+                if (!_table.TryAcquireWritableSlot(out int newSlot, out evicted, out evictedKey))
                 {
                     return false;
                 }
 
-                // Re-locate existingSlot by slot identity: CLOCK eviction above may have backward-shifted
-                // _index and moved existingSlot to an earlier probe position.
-                int currentPos = FindSlotInIndexLocked(existingSlot, hash);
-                if (currentPos >= 0)
-                {
-                    RemoveFromIndexLocked(currentPos);
-                }
-
-                // Detach old pinned slot (its memory stays live until last reader unpins it)
-                _slots[existingSlot].State = StateDetached;
-                _residentCount--;
-
-                PopulateResidentSlotLocked(newSlot, key, hash, data);
+                _table.DetachExistingSlotByIdentity(existingSlot, hash);
+                _buffer.WriteSlotBytes(newSlot, data);
+                _table.PopulateResident(newSlot, key, hash, data.Length);
                 return true;
             }
 
-            if (!TryAcquireWritableSlotLocked(out int slotIdx, out evicted, out evictedKey))
+            if (!_table.TryAcquireWritableSlot(out int slotIdx, out evicted, out evictedKey))
             {
                 return false;
             }
 
-            PopulateResidentSlotLocked(slotIdx, key, hash, data);
+            _buffer.WriteSlotBytes(slotIdx, data);
+            _table.PopulateResident(slotIdx, key, hash, data.Length);
             return true;
         }
     }
@@ -325,16 +268,13 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
 
-            int tablePos = FindInIndexLocked(key, hash);
+            int tablePos = _table.Find(key, hash, _comparer);
             if (tablePos < 0)
             {
                 return false;
             }
 
-            int slotIdx = _index[tablePos] - 1;
-            RemoveFromIndexLocked(tablePos);
-            _residentCount--;
-            DetachOrReclaimSlotLocked(slotIdx);
+            _table.RemoveAt(tablePos, _disposed);
             return true;
         }
     }
@@ -348,21 +288,7 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            if (_residentCount == 0)
-            {
-                return;
-            }
-
-            Array.Clear(_index, 0, _index.Length);
-            _residentCount = 0;
-
-            for (int i = 0; i < _blockCount; i++)
-            {
-                if (_slots[i].State == StateResident)
-                {
-                    DetachOrReclaimSlotLocked(i);
-                }
-            }
+            _table.ClearResident(_disposed);
         }
     }
 
@@ -382,18 +308,7 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
             }
 
             _disposed = true;
-            Array.Clear(_index, 0, _index.Length);
-            _residentCount = 0;
-            _freeCount = 0;
-
-            for (int i = 0; i < _blockCount; i++)
-            {
-                if (_slots[i].State == StateResident)
-                {
-                    _slots[i].State = _slots[i].PinCount > 0 ? StateDetached : StateEmpty;
-                }
-            }
-
+            _table.MarkAllDisposed();
             if (_totalActivePins == 0)
             {
                 ptrToFree = DetachNativeMemoryLocked();
@@ -402,7 +317,7 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
 
         if (ptrToFree != 0)
         {
-            FreeNativeMemory(ptrToFree);
+            NativeSlabBuffer.Free(ptrToFree);
             GC.SuppressFinalize(this);
         }
     }
@@ -411,7 +326,7 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
     {
         lock (_gate)
         {
-            return IsPinValidLocked(slotIndex, generation, pinMask, overflowToken);
+            return _table.IsPinValid(_buffer.IsLive, slotIndex, generation, pinMask, overflowToken);
         }
     }
 
@@ -420,17 +335,13 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
         nint basePtr;
         lock (_gate)
         {
-            ObjectDisposedException.ThrowIf(!IsPinValidLocked(slotIndex, generation, pinMask, overflowToken), typeof(SlabCachePin));
-            basePtr = _basePtr;
+            ObjectDisposedException.ThrowIf(
+                !_table.IsPinValid(_buffer.IsLive, slotIndex, generation, pinMask, overflowToken),
+                typeof(SlabCachePin));
+            basePtr = _buffer.BasePointer;
         }
 
-        nuint offset = checked((nuint)slotIndex) * _blockStride;
-
-        // SAFETY: Pin was verified active under _gate; native slab cannot be freed or overwritten while PinCount > 0.
-        unsafe
-        {
-            return new ReadOnlySpan<byte>((byte*)basePtr + offset, payloadLength);
-        }
+        return _buffer.GetBlockReadOnlySpan(basePtr, slotIndex, payloadLength);
     }
 
     void INativeSlabCacheOwner.Unpin(int slotIndex, ulong generation, ulong pinMask, ulong overflowToken)
@@ -438,48 +349,28 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
         nint ptrToFree = 0;
         lock (_gate)
         {
-            if (slotIndex < 0 || slotIndex >= _blockCount)
+            if (slotIndex < 0 || slotIndex >= _buffer.BlockCount)
             {
                 return;
             }
 
-            ref SlotMeta slot = ref _slots[slotIndex];
-            if (slot.Generation != generation || slot.PinCount <= 0)
+            ref NativeSlabCacheSlot<TKey> slot = ref _table.GetSlot(slotIndex);
+            if (!slot.TryConsumePin(generation, pinMask, overflowToken))
             {
                 return;
             }
 
-            if (pinMask != 0)
-            {
-                if ((slot.ActivePinMask & pinMask) == 0)
-                {
-                    return;
-                }
-
-                slot.ActivePinMask &= ~pinMask;
-            }
-            else if (overflowToken == 0 || slot.OverflowTokens is null || !slot.OverflowTokens.Remove(overflowToken))
-            {
-                return;
-            }
-
-            slot.PinCount--;
             _totalActivePins--;
 
             if (slot.PinCount == 0)
             {
-                if (slot.State == StateDetached)
+                if (slot.State == NativeSlabCacheSlot<TKey>.StateDetached)
                 {
-                    ReclaimUnpinnedSlotLocked(slotIndex);
+                    _table.ReclaimUnpinned(slotIndex, _disposed);
                 }
                 else
                 {
-                    // Bump generation and reset issued mask whenever the pin epoch drains to zero,
-                    // ensuring no stale pin copy from an earlier epoch can ever collide with future pins.
-                    slot.Generation = checked(slot.Generation + 1);
-                    slot.IssuedPinMask = 0;
-                    slot.ActivePinMask = 0;
-                    slot.OverflowTokens?.Clear();
+                    slot.ResetPinEpoch();
                 }
             }
 
@@ -489,154 +380,7 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
             }
         }
 
-        FreeNativeMemory(ptrToFree);
-    }
-
-    private bool IsPinValidLocked(int slotIndex, ulong generation, ulong pinMask, ulong overflowToken)
-    {
-        if (_basePtr == 0 || slotIndex < 0 || slotIndex >= _blockCount)
-        {
-            return false;
-        }
-
-        ref SlotMeta slot = ref _slots[slotIndex];
-        if (slot.Generation != generation || slot.PinCount <= 0)
-        {
-            return false;
-        }
-
-        return pinMask != 0
-            ? (slot.ActivePinMask & pinMask) != 0
-            : overflowToken != 0 && slot.OverflowTokens is { } tokens && tokens.Contains(overflowToken);
-    }
-
-    private (ulong PinMask, ulong OverflowToken) AcquirePinIdentityLocked(ref SlotMeta slot)
-    {
-        if (slot.IssuedPinMask != ulong.MaxValue)
-        {
-            int bit = BitOperations.TrailingZeroCount(~slot.IssuedPinMask);
-            ulong mask = 1UL << bit;
-            slot.IssuedPinMask |= mask;
-            slot.ActivePinMask |= mask;
-            return (mask, 0);
-        }
-
-        ulong token = checked(++_nextOverflowToken);
-        slot.OverflowTokens ??= [];
-        slot.OverflowTokens.Add(token);
-        return (0, token);
-    }
-
-    private bool TryAcquireWritableSlotLocked(
-        out int slotIdx,
-        out bool evicted,
-        [MaybeNull] out TKey evictedKey)
-    {
-        evicted = false;
-        evictedKey = default;
-
-        if (_freeCount > 0)
-        {
-            _freeCount--;
-            slotIdx = _freeStack[_freeCount];
-            return true;
-        }
-
-        // CLOCK eviction over unpinned resident slots (at most 2 full sweeps)
-        int maxScans = _blockCount * 2;
-        for (int scanned = 0; scanned < maxScans; scanned++)
-        {
-            int candidate = _clockHand;
-            _clockHand = candidate + 1 == _blockCount ? 0 : candidate + 1;
-
-            ref SlotMeta slot = ref _slots[candidate];
-            if (slot.State != StateResident || slot.PinCount > 0)
-            {
-                continue;
-            }
-
-            if (slot.Referenced)
-            {
-                slot.Referenced = false;
-                continue;
-            }
-
-            // Found unpinned, unreferenced victim — locate by slot identity (safe even for non-reflexive keys like NaN)
-            int tablePos = FindSlotInIndexLocked(candidate, slot.HashCode);
-            if (tablePos >= 0)
-            {
-                RemoveFromIndexLocked(tablePos);
-            }
-
-            evicted = true;
-            evictedKey = slot.Key;
-            _residentCount--;
-            ulong nextGen = checked(slot.Generation + 1);
-            slot = new SlotMeta { Generation = nextGen, State = StateEmpty };
-            slotIdx = candidate;
-            return true;
-        }
-
-        slotIdx = -1;
-        return false;
-    }
-
-    private void PopulateResidentSlotLocked(int slotIdx, TKey key, int hash, ReadOnlySpan<byte> data)
-    {
-        WriteSlotBytesLocked(slotIdx, data);
-        ref SlotMeta slot = ref _slots[slotIdx];
-        slot.Key = key;
-        slot.HashCode = hash;
-        slot.PayloadLength = data.Length;
-        slot.State = StateResident;
-        slot.Referenced = true;
-        slot.PinCount = 0;
-        slot.IssuedPinMask = 0;
-        slot.ActivePinMask = 0;
-        slot.OverflowTokens?.Clear();
-
-        InsertIntoIndexLocked(slotIdx, hash);
-        _residentCount++;
-    }
-
-    private void DetachOrReclaimSlotLocked(int slotIdx)
-    {
-        if (_slots[slotIdx].PinCount > 0)
-        {
-            _slots[slotIdx].State = StateDetached;
-        }
-        else
-        {
-            ReclaimUnpinnedSlotLocked(slotIdx);
-        }
-    }
-
-    private void ReclaimUnpinnedSlotLocked(int slotIdx)
-    {
-        ref SlotMeta slot = ref _slots[slotIdx];
-        ulong nextGen = checked(slot.Generation + 1);
-        slot = new SlotMeta { Generation = nextGen, State = StateEmpty };
-        if (!_disposed)
-        {
-            _freeStack[_freeCount] = slotIdx;
-            _freeCount++;
-        }
-    }
-
-    private void WriteSlotBytesLocked(int slotIdx, ReadOnlySpan<byte> data)
-    {
-        if (data.IsEmpty)
-        {
-            return;
-        }
-
-        nuint offset = checked((nuint)slotIdx) * _blockStride;
-
-        // SAFETY: Caller verified _basePtr is live, slotIdx is owned/unpinned, and data.Length <= _blockSize.
-        unsafe
-        {
-            data.CopyTo(new Span<byte>((byte*)_basePtr + offset, _blockSize));
-        }
+        NativeSlabBuffer.Free(ptrToFree);
     }
 
     private static void ThrowIfKeyNull(TKey key)
@@ -647,134 +391,16 @@ public sealed class NativeSlabCache<TKey> : INativeSlabCacheOwner, IDisposable
         }
     }
 
-    private int FindInIndexLocked(TKey key, int hash)
-    {
-        int pos = hash & _indexMask;
-        for (int probed = 0; probed < _index.Length; probed++)
-        {
-            int entry = _index[pos];
-            if (entry == 0)
-            {
-                return -1;
-            }
-
-            int slotIdx = entry - 1;
-            if (_slots[slotIdx].HashCode == hash && _comparer.Equals(_slots[slotIdx].Key, key))
-            {
-                return pos;
-            }
-
-            pos = (pos + 1) & _indexMask;
-        }
-
-        return -1;
-    }
-
-    private int FindSlotInIndexLocked(int slotIdx, int hash)
-    {
-        int targetEntry = slotIdx + 1;
-        int pos = hash & _indexMask;
-        for (int probed = 0; probed < _index.Length; probed++)
-        {
-            int entry = _index[pos];
-            if (entry == 0)
-            {
-                return -1;
-            }
-
-            if (entry == targetEntry)
-            {
-                return pos;
-            }
-
-            pos = (pos + 1) & _indexMask;
-        }
-
-        return -1;
-    }
-
-    private void InsertIntoIndexLocked(int slotIdx, int hash)
-    {
-        int pos = hash & _indexMask;
-        while (_index[pos] != 0)
-        {
-            pos = (pos + 1) & _indexMask;
-        }
-
-        _index[pos] = slotIdx + 1;
-    }
-
-    private void RemoveFromIndexLocked(int hole)
-    {
-        int curr = (hole + 1) & _indexMask;
-        while (_index[curr] != 0)
-        {
-            int slotIdx = _index[curr] - 1;
-            int ideal = _slots[slotIdx].HashCode & _indexMask;
-            if (((curr - ideal) & _indexMask) >= ((curr - hole) & _indexMask))
-            {
-                _index[hole] = _index[curr];
-                hole = curr;
-            }
-
-            curr = (curr + 1) & _indexMask;
-        }
-
-        _index[hole] = 0;
-    }
-
     /// <summary>Finalizer ensuring unmanaged slab memory is freed if the cache is abandoned without disposal.</summary>
     [SuppressMessage("Faultline", "FL0006", Justification = "Safety-net unmanaged memory cleanup only when Dispose() was omitted; deterministic paths call Dispose() and GC.SuppressFinalize(this).")]
     ~NativeSlabCache()
     {
-        FreeNativeMemory(Interlocked.Exchange(ref _basePtr, 0));
+        NativeSlabBuffer.Free(_buffer.Detach());
     }
 
     private nint DetachNativeMemoryLocked()
     {
-        for (int i = 0; i < _blockCount; i++)
-        {
-            _slots[i].Generation = checked(_slots[i].Generation + 1);
-        }
-
-        return Interlocked.Exchange(ref _basePtr, 0);
-    }
-
-    private static void FreeNativeMemory(nint ptr)
-    {
-        if (ptr != 0)
-        {
-            // SAFETY: ptr was allocated by NativeMemory.AlignedAlloc and detached once _totalActivePins reached 0.
-            unsafe
-            {
-                NativeMemory.AlignedFree((void*)ptr);
-            }
-        }
-    }
-
-    private static int ComputeIndexSize(int blockCount)
-    {
-        ulong doubled = checked((ulong)blockCount * 2UL);
-        if (doubled > (ulong)(1 << 30))
-        {
-            return 1 << 30;
-        }
-
-        uint pow2 = BitOperations.RoundUpToPowerOf2(checked((uint)Math.Max(2UL, doubled)));
-        return checked((int)pow2);
-    }
-
-    private struct SlotMeta
-    {
-        public TKey Key;
-        public int HashCode;
-        public int PayloadLength;
-        public int State;
-        public int PinCount;
-        public ulong Generation;
-        public ulong IssuedPinMask;
-        public ulong ActivePinMask;
-        public HashSet<ulong>? OverflowTokens;
-        public bool Referenced;
+        _table.BumpAllGenerations();
+        return _buffer.Detach();
     }
 }
