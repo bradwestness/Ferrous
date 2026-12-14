@@ -11,6 +11,57 @@ namespace Ferrous.Pedantic.Checkers;
 /// </summary>
 internal static class ArrayPoolSpanUseHelper
 {
+    internal static bool ContainsArrayPoolRent(IOperation root, INamedTypeSymbol arrayPoolType)
+    {
+        foreach (IOperation op in root.DescendantsAndSelf())
+        {
+            if (op is IInvocationOperation inv && IsArrayPoolCall(inv.TargetMethod, arrayPoolType, "Rent"))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    internal static bool IsArrayPoolCall(IMethodSymbol method, INamedTypeSymbol arrayPoolType, string methodName)
+    {
+        return method.Name == methodName
+            && method.ContainingType is INamedTypeSymbol ct
+            && SymbolEqualityComparer.Default.Equals(ct.OriginalDefinition, arrayPoolType);
+    }
+
+    internal static IOperation Unwrap(IOperation op)
+    {
+        IOperation current = op;
+        while (current is IConversionOperation conv)
+        {
+            current = conv.Operand;
+        }
+
+        return current;
+    }
+
+    internal static ILocalSymbol? TryGetDerivedSourceLocal(IOperation rhs)
+    {
+        if (rhs is IInvocationOperation inv
+            && inv.TargetMethod.Name is "AsSpan" or "AsMemory"
+            && inv.Arguments.Length >= 1
+            && Unwrap(inv.Arguments[0].Value) is ILocalReferenceOperation localRef)
+        {
+            return localRef.Local;
+        }
+
+        if (rhs is IObjectCreationOperation { Arguments.Length: >= 1 } creation
+            && creation.Type?.OriginalDefinition?.ToDisplayString() is "System.Span<T>" or "System.ReadOnlySpan<T>" or "System.Memory<T>" or "System.ReadOnlyMemory<T>"
+            && Unwrap(creation.Arguments[0].Value) is ILocalReferenceOperation ctorLocal)
+        {
+            return ctorLocal.Local;
+        }
+
+        return null;
+    }
+
     internal static bool IsImmediatelySliced(IInvocationOperation inv)
     {
         IOperation? parent = UnwrapParent(inv);
