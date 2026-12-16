@@ -8,8 +8,8 @@
   <meta name="description" content="Rust-grade compile-time safety, zero-allocation &amp; off-heap primitives, lock-free concurrency, and rustc-style Roslyn analyzers for strict .NET 10 &amp; .NET 11 builds and AI coding agents." />
   <meta name="author" content="Brad Westness" />
   <link rel="canonical" href="https://ferrous.westness.cc/" />
-  <meta name="theme-color" content="#0d1117" media="(prefers-color-scheme: dark)" />
-  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#111418" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#e7e3da" media="(prefers-color-scheme: light)" />
 
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Ferrous" />
@@ -68,6 +68,7 @@
       <a class="brand" href="./">
         <img src="assets/icon.png" alt="Ferrous" width="28" height="28" />
         <span>Ferrous</span>
+        <span class="brand-stamp">Fe&middot;26</span>
       </a>
       <nav class="nav">
         <a href="api/">API Docs</a>
@@ -76,40 +77,159 @@
         <a href="https://www.nuget.org/packages/Ferrous/">NuGet</a>
         <a href="https://github.com/bradwestness/Ferrous">GitHub</a>
         <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Toggle color theme" title="Toggle color theme">
-          <svg class="icon-sun" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
-          <svg class="icon-moon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+          <svg class="icon-sun" xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+          <svg class="icon-moon" xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
         </button>
       </nav>
     </div>
   </header>
 
+  <div class="temper-strip" aria-hidden="true"></div>
+
   <main>
     <section class="hero">
-      <div class="container hero-inner">
-        <img class="hero-logo" src="assets/logo.png" alt="Ferrous Logo" width="112" height="112" />
-        <h1>Rust-grade compile-time safety for .NET</h1>
-        <p class="subtitle">
-          Zero-allocation <code>Result&lt;T, E&gt;</code> &amp; <code>Option&lt;T&gt;</code>, off-heap
-          <code>NativeArena</code> / <code>NativeSlabPool</code> / <code>NativeSlabCache</code>, data-owning
-          <code>Mutex&lt;T&gt;</code>, lock-free <code>ConcurrentClockCache</code> &amp; <code>SpscRingBuffer</code>,
-          zero-boxing <code>[DiscriminatedUnion]</code> &amp; <code>[Newtype]</code> generators, and
-          <strong><code>rustc</code>-style Roslyn analyzers (<code>FE*</code>)</strong> that turn
-          <code>dotnet build</code> into a deterministic guardrail for humans and <strong>AI coding agents</strong>—polyfilling
-          on <strong>.NET 10</strong> and lighting up natively on <strong>.NET 11 / C# 15</strong>.
-        </p>
+      <div class="container">
+        <div class="hero-bench">
+          <!-- Top-down machinist's steel vernier caliper resting on the left side of the bench -->
+          <svg class="bench-prop bench-prop-left" viewBox="0 0 96 320" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <defs>
+              <linearGradient id="steelBeam" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stop-color="#3b434f"/>
+                <stop offset="32%" stop-color="#697585"/>
+                <stop offset="68%" stop-color="#485260"/>
+                <stop offset="100%" stop-color="#282e37"/>
+              </linearGradient>
+              <linearGradient id="brassAccent" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#e3bc6e"/>
+                <stop offset="55%" stop-color="#b48332"/>
+                <stop offset="100%" stop-color="#6f4c15"/>
+              </linearGradient>
+            </defs>
+            <!-- Fixed upper measuring jaw -->
+            <path d="M20 16 H68 C74 16 78 21 78 27 L58 54 H20 Z" fill="url(#steelBeam)" stroke="#929fae" stroke-opacity="0.4" stroke-width="1"/>
+            <!-- Main graduated caliper beam -->
+            <rect x="20" y="16" width="24" height="288" rx="3" fill="url(#steelBeam)" stroke="#929fae" stroke-opacity="0.35" stroke-width="1"/>
+            <!-- Engraved scale ticks along beam -->
+            <g stroke="#d5dde8" stroke-opacity="0.48" stroke-width="1">
+              <line x1="21" y1="36" x2="31" y2="36"/><line x1="21" y1="44" x2="27" y2="44"/><line x1="21" y1="52" x2="27" y2="52"/>
+              <line x1="21" y1="60" x2="33" y2="60"/><line x1="21" y1="68" x2="27" y2="68"/><line x1="21" y1="76" x2="27" y2="76"/>
+              <line x1="21" y1="84" x2="31" y2="84"/><line x1="21" y1="92" x2="27" y2="92"/><line x1="21" y1="100" x2="27" y2="100"/>
+              <line x1="21" y1="108" x2="33" y2="108"/><line x1="21" y1="184" x2="33" y2="184"/><line x1="21" y1="192" x2="27" y2="192"/>
+              <line x1="21" y1="200" x2="27" y2="200"/><line x1="21" y1="208" x2="31" y2="208"/><line x1="21" y1="216" x2="27" y2="216"/>
+              <line x1="21" y1="224" x2="27" y2="224"/><line x1="21" y1="232" x2="33" y2="232"/><line x1="21" y1="240" x2="27" y2="240"/>
+              <line x1="21" y1="248" x2="27" y2="248"/><line x1="21" y1="256" x2="31" y2="256"/><line x1="21" y1="264" x2="27" y2="264"/>
+              <line x1="21" y1="272" x2="27" y2="272"/><line x1="21" y1="280" x2="33" y2="280"/><line x1="21" y1="288" x2="27" y2="288"/>
+            </g>
+            <!-- Sliding vernier carriage & lower jaw -->
+            <path d="M14 108 H66 L76 124 C78 128 74 134 68 134 H50 V168 H14 Z" fill="url(#steelBeam)" stroke="#b3c0cf" stroke-opacity="0.45" stroke-width="1"/>
+            <!-- Vernier window -->
+            <rect x="20" y="122" width="24" height="32" rx="2" fill="#12161c" stroke="#8592a2" stroke-opacity="0.45" stroke-width="1"/>
+            <line x1="22" y1="138" x2="42" y2="138" stroke="#e06c38" stroke-width="1.2"/>
+            <!-- Brass thumb lock screw & knurled wheel -->
+            <circle cx="52" cy="116" r="6" fill="url(#brassAccent)" stroke="#1b150b" stroke-width="1"/>
+            <line x1="49" y1="113" x2="55" y2="119" stroke="#3a280b" stroke-width="1.2"/>
+            <rect x="46" y="144" width="12" height="18" rx="3" fill="url(#brassAccent)" stroke="#1b150b" stroke-width="1"/>
+            <line x1="46" y1="149" x2="58" y2="149" stroke="#47320e" stroke-opacity="0.55" stroke-width="1"/>
+            <line x1="46" y1="153" x2="58" y2="153" stroke="#47320e" stroke-opacity="0.55" stroke-width="1"/>
+            <line x1="46" y1="157" x2="58" y2="157" stroke="#47320e" stroke-opacity="0.55" stroke-width="1"/>
+          </svg>
 
-        <div class="install-box">
-          <code>dotnet tool install -g Ferrous.Tool &amp;&amp; dotnet fe check --pedantic</code>
-        </div>
-        <p class="subtitle" style="font-size: 0.92rem; margin-top: -10px; margin-bottom: 24px;">
-          Then add IDE squiggles with zero runtime deps: <code>dotnet add package Ferrous.Analyzers</code>
-          &middot; Or adopt the full suite: <code>dotnet add package Ferrous</code>
-        </p>
+          <!-- Top-down stamped Fe-26 assay billet & dial gauge resting on the right side of the bench -->
+          <svg class="bench-prop bench-prop-right" viewBox="0 0 100 310" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <defs>
+              <linearGradient id="copperIngot" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#e78654"/>
+                <stop offset="50%" stop-color="#b74d1e"/>
+                <stop offset="100%" stop-color="#68270c"/>
+              </linearGradient>
+              <linearGradient id="dialRim" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#8b98a8"/>
+                <stop offset="45%" stop-color="#47515f"/>
+                <stop offset="100%" stop-color="#222830"/>
+              </linearGradient>
+            </defs>
+            <!-- Top-down precision dial gauge -->
+            <g transform="translate(50 74)">
+              <rect x="-5" y="34" width="10" height="32" rx="2" fill="url(#dialRim)" stroke="#9aa7b8" stroke-opacity="0.35" stroke-width="1"/>
+              <circle cx="0" cy="0" r="36" fill="url(#dialRim)" stroke="#aeb9c7" stroke-opacity="0.45" stroke-width="1.2"/>
+              <circle cx="0" cy="0" r="29" fill="#131820" stroke="#4e5968" stroke-width="1"/>
+              <!-- Dial face ticks -->
+              <g stroke="#cdd6e0" stroke-opacity="0.55" stroke-width="1.2" stroke-linecap="round">
+                <line x1="0" y1="-25" x2="0" y2="-19"/><line x1="25" y1="0" x2="19" y2="0"/>
+                <line x1="0" y1="25" x2="0" y2="19"/><line x1="-25" y1="0" x2="-19" y2="0"/>
+                <line x1="17.6" y1="-17.6" x2="14" y2="-14"/><line x1="17.6" y1="17.6" x2="14" y2="14"/>
+                <line x1="-17.6" y1="17.6" x2="-14" y2="14"/><line x1="-17.6" y1="-17.6" x2="-14" y2="-14"/>
+              </g>
+              <!-- Zero-alloc gauge needle pointing to 0 -->
+              <line x1="0" y1="8" x2="12" y2="-17" stroke="#f07842" stroke-width="1.9" stroke-linecap="round"/>
+              <circle cx="0" cy="0" r="3.6" fill="#e0b868" stroke="#1b150b" stroke-width="1"/>
+              <text x="0" y="16" text-anchor="middle" fill="#b4bfcc" font-family="ui-monospace, monospace" font-size="6.4" font-weight="600" letter-spacing="0.6">0 ALLOC</text>
+              <!-- Watchmaker's mineral glass arc highlight -->
+              <path d="M-21 -14 A25 25 0 0 1 18 -18" stroke="#ffffff" stroke-opacity="0.24" stroke-width="2" stroke-linecap="round"/>
+            </g>
 
-        <div class="cta-row">
-          <a class="btn btn-primary" href="api/"><span>Browse API Reference</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
-          <a class="btn btn-secondary" href="https://github.com/bradwestness/Ferrous/wiki/Getting-Started">Get Started</a>
-          <a class="btn btn-secondary" href="https://github.com/bradwestness/Ferrous">View on GitHub</a>
+            <!-- Top-down stamped copper-iron assay ingot bar -->
+            <g transform="translate(18 168) rotate(-4 32 56)">
+              <rect x="0" y="0" width="64" height="112" rx="8" fill="url(#copperIngot)" stroke="#f5b38c" stroke-opacity="0.52" stroke-width="1.2"/>
+              <rect x="7" y="7" width="50" height="98" rx="4" fill="none" stroke="#421706" stroke-opacity="0.55" stroke-width="1.2"/>
+              <path d="M8 10 L56 10 L56 20 L8 34 Z" fill="#ffffff" fill-opacity="0.1"/>
+              <text x="32" y="34" text-anchor="middle" fill="#ffe4d1" fill-opacity="0.9" font-family="ui-monospace, monospace" font-size="9" font-weight="700" letter-spacing="1.2">NO. 26</text>
+              <text x="32" y="64" text-anchor="middle" fill="#fff3ea" fill-opacity="0.96" font-family="-apple-system, sans-serif" font-size="24" font-weight="800">Fe</text>
+              <line x1="16" y1="76" x2="48" y2="76" stroke="#421706" stroke-opacity="0.58" stroke-width="1"/>
+              <text x="32" y="92" text-anchor="middle" fill="#ffe4d1" fill-opacity="0.82" font-family="ui-monospace, monospace" font-size="8" letter-spacing="0.8">55.845</text>
+            </g>
+          </svg>
+
+          <div class="bench-datum" aria-hidden="true">
+            <span>DATUM A // SURFACE PLATE 00</span>
+            <span>TOLERANCE &plusmn;0.000 B ALLOC</span>
+          </div>
+
+          <div class="hero-inner">
+            <div class="bench-telemetry">
+              <span><strong>FE-26</strong> ASSAY BENCH</span>
+              <span class="sep">&middot;</span>
+              <span>.NET 10 &amp; .NET 11</span>
+              <span class="sep">&middot;</span>
+              <span>ZERO-ALLOC</span>
+            </div>
+
+            <div>
+              <div class="hero-logo-mount">
+                <img class="hero-logo" src="assets/logo.png" alt="Ferrous Logo" width="108" height="108" />
+              </div>
+            </div>
+
+            <h1>Rust-grade compile-time safety for .NET</h1>
+            <p class="subtitle">
+              Zero-allocation <code>Result&lt;T, E&gt;</code> &amp; <code>Option&lt;T&gt;</code>, off-heap
+              <code>NativeArena</code> / <code>NativeSlabPool</code> / <code>NativeSlabCache</code>, data-owning
+              <code>Mutex&lt;T&gt;</code>, lock-free <code>ConcurrentClockCache</code> &amp; <code>SpscRingBuffer</code>,
+              zero-boxing <code>[DiscriminatedUnion]</code> &amp; <code>[Newtype]</code> generators, and
+              <strong><code>rustc</code>-style Roslyn analyzers (<code>FE*</code>)</strong> that turn
+              <code>dotnet build</code> into a deterministic guardrail for humans and <strong>AI coding agents</strong>—polyfilling
+              on <strong>.NET 10</strong> and lighting up natively on <strong>.NET 11 / C# 15</strong>.
+            </p>
+
+            <div class="install-box">
+              <span class="install-prompt" aria-hidden="true">$</span>
+              <code id="install-cmd">dotnet tool install -g Ferrous.Tool &amp;&amp; dotnet fe check --pedantic</code>
+              <button id="copy-install" class="copy-btn" type="button" aria-label="Copy install command" title="Copy install command">
+                <svg class="icon-copy" xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                <svg class="icon-check" xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+              </button>
+            </div>
+            <p class="install-sub">
+              Then add IDE squiggles with zero runtime deps: <code>dotnet add package Ferrous.Analyzers</code>
+              &middot; Or adopt the full suite: <code>dotnet add package Ferrous</code>
+            </p>
+
+            <div class="cta-row">
+              <a class="btn btn-primary" href="api/"><span>Browse API Reference</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
+              <a class="btn btn-secondary" href="https://github.com/bradwestness/Ferrous/wiki/Getting-Started">Get Started</a>
+              <a class="btn btn-secondary" href="https://github.com/bradwestness/Ferrous">View on GitHub</a>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -117,6 +237,7 @@
     <section id="contributed-to" class="section section-alt oss-section">
       <div class="container">
         <div class="oss-header">
+          <span class="section-stamp">Assay Record // Upstream Proofs</span>
           <h2>Contributed To</h2>
           <p class="oss-lead">
             Real bugs surfaced by Ferrous&rsquo;s zero-touch Roslyn analyzers and merged upstream into .NET open-source projects.
@@ -125,7 +246,7 @@
         <div class="oss-wall">
           <div class="oss-tile">
             <a class="oss-logo-link" href="https://github.com/confluentinc/confluent-kafka-dotnet" aria-label="Confluent Kafka .NET on GitHub">
-              <img class="oss-logo oss-logo-invert-dark" src="assets/oss/confluent.png" alt="Confluent Kafka .NET logo" width="32" height="32" />
+              <img class="oss-logo oss-logo-invert-dark" src="assets/oss/confluent.png" alt="Confluent Kafka .NET logo" width="26" height="26" />
             </a>
             <div class="oss-meta">
               <a class="oss-name" href="https://github.com/confluentinc/confluent-kafka-dotnet">Confluent Kafka .NET</a>
@@ -137,7 +258,7 @@
 
           <div class="oss-tile">
             <a class="oss-logo-link" href="https://github.com/ZiggyCreatures/FusionCache" aria-label="FusionCache on GitHub">
-              <img class="oss-logo" src="assets/oss/fusioncache.png" alt="FusionCache logo" width="32" height="32" />
+              <img class="oss-logo" src="assets/oss/fusioncache.png" alt="FusionCache logo" width="26" height="26" />
             </a>
             <div class="oss-meta">
               <a class="oss-name" href="https://github.com/ZiggyCreatures/FusionCache">FusionCache</a>
@@ -151,7 +272,7 @@
 
           <div class="oss-tile">
             <a class="oss-logo-link" href="https://github.com/microsoft/garnet" aria-label="Microsoft Garnet on GitHub">
-              <img class="oss-logo" src="assets/oss/garnet.png" alt="Microsoft Garnet logo" width="32" height="32" />
+              <img class="oss-logo" src="assets/oss/garnet.png" alt="Microsoft Garnet logo" width="26" height="26" />
             </a>
             <div class="oss-meta">
               <a class="oss-name" href="https://github.com/microsoft/garnet">Microsoft Garnet</a>
@@ -163,7 +284,7 @@
 
           <div class="oss-tile">
             <a class="oss-logo-link" href="https://github.com/seredis/StackExchange.Redis" aria-label="StackExchange.Redis on GitHub">
-              <img class="oss-logo" src="assets/oss/seredis.svg" alt="StackExchange.Redis logo" width="32" height="32" />
+              <img class="oss-logo" src="assets/oss/seredis.svg" alt="StackExchange.Redis logo" width="26" height="26" />
             </a>
             <div class="oss-meta">
               <a class="oss-name" href="https://github.com/seredis/StackExchange.Redis">StackExchange.Redis</a>
@@ -182,9 +303,13 @@
 
     <section class="section">
       <div class="container">
-        <h2>Core Pillars</h2>
+        <div class="section-head">
+          <span class="section-stamp">Specification Plates // Six Pillars</span>
+          <h2>Core Pillars</h2>
+        </div>
         <div class="grid">
           <article class="card">
+            <div class="plate-meta"><span class="plate-index">PLATE 01</span><span>MEMORY &amp; OFF-HEAP</span></div>
             <h3>Zero-Allocation &amp; Off-Heap Primitives</h3>
             <p>
               Stack-only <code>Result&lt;T, TError&gt;</code>, <code>Option&lt;T&gt;</code>,
@@ -195,6 +320,7 @@
           </article>
 
           <article class="card">
+            <div class="plate-meta"><span class="plate-index">PLATE 02</span><span>SOURCE GENERATORS</span></div>
             <h3>Unions, Newtypes &amp; Tracing</h3>
             <p>
               Source-generated zero-boxing <code>[DiscriminatedUnion]</code> (with .NET 11 <code>[Union]</code>
@@ -203,6 +329,7 @@
           </article>
 
           <article class="card">
+            <div class="plate-meta"><span class="plate-index">PLATE 03</span><span>STATIC CFG</span></div>
             <h3>Ownership &amp; Typestates</h3>
             <p>
               CFG-based Roslyn analyzers (<code>FE0200</code>–<code>FE0205</code>) enforcing move semantics
@@ -212,6 +339,7 @@
           </article>
 
           <article class="card">
+            <div class="plate-meta"><span class="plate-index">PLATE 04</span><span>LOCK-FREE &amp; SYNC</span></div>
             <h3>Fearless Concurrency</h3>
             <p>
               Data-owning <code>Mutex&lt;T&gt;</code>, <code>AsyncMutex&lt;T&gt;</code>, <code>RwLock&lt;T&gt;</code>,
@@ -222,6 +350,7 @@
           </article>
 
           <article class="card">
+            <div class="plate-meta"><span class="plate-index">PLATE 05</span><span>ECOSYSTEM</span></div>
             <h3>Web, Data &amp; HTTP Integrations</h3>
             <p>
               Opt-in <code>Ferrous.AspNetCore</code> (<code>ProblemDetails</code>, <code>.WithFerrousResults()</code>,
@@ -231,6 +360,7 @@
           </article>
 
           <article class="card">
+            <div class="plate-meta"><span class="plate-index">PLATE 06</span><span>TOOLING &amp; CI</span></div>
             <h3>Agentic Coding &amp; Strict CI</h3>
             <p>
               <code>&lt;FerrousPedantic&gt;true&lt;/FerrousPedantic&gt;</code> turns all <code>FE*</code> rules into build errors with
@@ -246,17 +376,23 @@
 
     <section class="section section-alt">
       <div class="container">
-        <h2>Explore</h2>
+        <div class="section-head">
+          <span class="section-stamp">Shop Manuals // Reference Folios</span>
+          <h2>Explore</h2>
+        </div>
         <div class="grid grid-3">
           <a class="link-card" href="api/">
+            <span class="folio-label">Manual 01 // API Spec</span>
             <h3><span>API Reference</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></h3>
             <p>Searchable, zero-config static HTML API docs generated by <code>dotnet fe doc</code> with Roslyn syntax highlighting and Mermaid typestate graphs.</p>
           </a>
-          <a class="link-card" href="https://github.com/bradwestness/Ferrous/wiki">
+          <a class="link-card folio-brass" href="https://github.com/bradwestness/Ferrous/wiki">
+            <span class="folio-label">Manual 02 // Field Guide</span>
             <h3><span>Guides &amp; Wiki</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></h3>
             <p>Deep-dive documentation covering every runtime primitive, source generator, diagnostic rule (<code>FE*</code>), and CLI command.</p>
           </a>
-          <a class="link-card" href="music-store/">
+          <a class="link-card folio-indigo" href="music-store/">
+            <span class="folio-label">Manual 03 // Case Study</span>
             <h3><span>Music Store Case Study</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></h3>
             <p>A chapter-by-chapter real-world case study porting MVC Music Store to Ferrous—with its own live <code>dotnet fe doc</code> API site and Mermaid <code>[Typestate]</code> graphs.</p>
           </a>
@@ -308,6 +444,21 @@
             root.removeAttribute("data-theme");
             save(null);
           }
+        });
+      }
+
+      var copyBtn = document.getElementById("copy-install");
+      var installCmd = document.getElementById("install-cmd");
+      var copyTimer = null;
+      if (copyBtn && installCmd && navigator.clipboard) {
+        copyBtn.addEventListener("click", function () {
+          navigator.clipboard.writeText(installCmd.textContent || "").then(function () {
+            copyBtn.classList.add("is-copied");
+            if (copyTimer) clearTimeout(copyTimer);
+            copyTimer = setTimeout(function () {
+              copyBtn.classList.remove("is-copied");
+            }, 1800);
+          }).catch(function () {});
         });
       }
     })();

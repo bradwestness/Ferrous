@@ -9,10 +9,14 @@
 .guide-toc {
   position: sticky;
   top: 76px;
-  background: var(--surface);
+  background: linear-gradient(180deg, var(--surface-hi) 0%, var(--surface) 45%, var(--surface-lo) 100%);
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 18px;
+  box-shadow:
+    inset 0 1px 0 var(--border-hi),
+    inset 0 -1px 0 var(--border-lo),
+    var(--shadow-plate);
 }
 
 .guide-toc h2 {
@@ -140,11 +144,14 @@
 }
 
 .code-block {
-  background: var(--surface);
+  background: linear-gradient(180deg, var(--surface) 0%, var(--surface-lo) 100%);
   border: 1px solid var(--border);
   border-radius: 10px;
   overflow: hidden;
   margin: 16px 0;
+  box-shadow:
+    inset 0 1px 0 var(--border-hi),
+    var(--shadow-plate);
 }
 
 .code-pair .code-block {
@@ -232,6 +239,9 @@
   border-radius: 10px;
   background: var(--surface);
   overflow: hidden;
+  box-shadow:
+    inset 0 1px 0 var(--border-hi),
+    var(--shadow-plate);
 }
 
 .diff-details > summary {
@@ -358,7 +368,8 @@
   border-radius: 8px;
   border: 1px solid var(--border);
   border-left: 4px solid var(--accent);
-  background: var(--bg-alt);
+  background: linear-gradient(180deg, var(--surface-hi) 0%, var(--surface-lo) 100%);
+  box-shadow: inset 0 1px 0 var(--border-hi), var(--shadow-plate);
 }
 
 .callout-title {
@@ -402,6 +413,7 @@
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface);
+  box-shadow: inset 0 1px 0 var(--border-hi), var(--shadow-plate);
   text-align: center;
   overflow-x: auto;
 }
