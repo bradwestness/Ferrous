@@ -58,7 +58,7 @@ AI coding agents write C# fast—and subtle .NET footguns slip past a default `d
 >
 > **Deterministic Simulation Testing:** Ferrous's concurrency, off-heap slab/cache, `Instant`, and `Ferrous.Http` primitives are battle-tested across `.NET 10` & `.NET 11` (`runtime-async=on`) using sister project **[Faultline](https://faultline.westness.cc/)**—read **[Simulation Testing with Faultline](https://github.com/bradwestness/Ferrous/wiki/Simulation-Testing-with-Faultline)** for the real bugs and `.NET 11` runtime-async subtleties it uncovered.
 >
-> **Proven on Production .NET OSS:** Zero-touch `dotnet fe check` sweeps across 15+ major open-source .NET repositories (including Kestrel, EF Core, Orleans, YARP, Npgsql, and more) run with 0 analyzer crashes—see the **[OSS Analyzer Sweep](https://github.com/bradwestness/Ferrous/wiki/OSS-Analyzer-Sweep)**.
+> **Proven on Production .NET OSS:** Zero-touch `dotnet fe check` sweeps across 21 major open-source .NET repositories (including Kestrel, EF Core, Orleans, YARP, Npgsql, and more) run with 0 analyzer crashes—see the **[OSS Analyzer Sweep](https://github.com/bradwestness/Ferrous/wiki/OSS-Analyzer-Sweep)**.
 
 ## Packages
 
