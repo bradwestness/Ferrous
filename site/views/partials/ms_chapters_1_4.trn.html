@@ -1,0 +1,252 @@
+<!-- @params diff_open: raw, diff_close: raw -->
+      <article id="chapter-1" class="chapter">
+        <div class="chapter-header">
+          <div>
+            <div class="chapter-eyebrow">Chapter 1</div>
+            <h2>The Vanilla C# Baseline</h2>
+          </div>
+          <a class="tag-pill" href="https://github.com/bradwestness/FerrousMusicStore/tree/chapter-01-vanilla">chapter-01-vanilla</a>
+        </div>
+
+        <p>
+          Every real-world .NET codebase starts somewhere familiar. In <code>chapter-01-vanilla</code>, our Music Store
+          looks clean and idiomatic: EF Core with SQLite, ASP.NET Core Minimal APIs, and xUnit tests—all compiling
+          with <code>&lt;Nullable&gt;enable&lt;/Nullable&gt;</code> and <code>TreatWarningsAsErrors</code>.
+        </p>
+
+        <p>Yet hiding inside this perfectly "clean" C# are classic production failure modes that the default C# compiler cannot see:</p>
+        <ul>
+          <li><strong>Primitive obsession:</strong> <code>Album.Id</code>, <code>ArtistId</code>, <code>GenreId</code>, and <code>Order.Id</code> are all raw <code>int</code>. Swapping two arguments compiles silently.</li>
+          <li><strong>Unvalidated strings &amp; quantities:</strong> <code>CustomerEmail</code> is any <code>string</code>, <code>Quantity</code> can be <code>0</code> or <code>-5</code>, and <code>Title</code> can be whitespace.</li>
+          <li><strong>Exception-driven control flow:</strong> <code>CheckoutAsync</code> throws <code>ArgumentException</code>, <code>KeyNotFoundException</code>, and <code>InvalidOperationException</code>—none of which appear in its return type <code>Task&lt;Order&gt;</code>.</li>
+          <li><strong>Nullable ambiguity:</strong> <code>FindAlbumAsync</code> returns <code>Task&lt;Album?&gt;</code>, pushing ad-hoc <code>null</code> checks onto every caller.</li>
+          <li><strong>Detached locking:</strong> <code>InventoryCache</code> keeps a <code>Lock _gate</code> <em>next to</em> its dictionary, so nothing stops a later edit from reading <code>_stock</code> without taking the lock.</li>
+          <li><strong>Unenforced order lifecycle:</strong> <code>Order.Status</code> is a mutable enum. Nothing prevents charging a draft order without reserving stock, or charging the same order twice.</li>
+        </ul>
+
+        <div class="code-block">
+          <div class="code-label before">Vanilla C# — StoreService.cs (chapter-01-vanilla)</div>
+          <pre class="language-csharp"><code>public async Task&lt;Order&gt; CheckoutAsync(CheckoutRequest request, CancellationToken ct = default)
+{
+    if (request.Quantity &lt;= 0)
+        throw new ArgumentException("Quantity must be positive.", nameof(request));
+
+    Album? album = await db.Albums.FirstOrDefaultAsync(a =&gt; a.Id == request.AlbumId, ct);
+    if (album is null)
+        throw new KeyNotFoundException($"Album {request.AlbumId} was not found.");
+
+    if (album.Stock &lt; request.Quantity)
+        throw new InvalidOperationException($"Album '{album.Title}' only has {album.Stock} left.");
+    ...
+}</code></pre>
+        </div>
+
+        <h3>Step 1: Zero-Touch Baseline Scan (<code>dotnet fe check</code>)</h3>
+        <p>
+          Before adding a single Ferrous NuGet package or editing any <code>.csproj</code>, you can run the
+          <code>dotnet fe</code> CLI directly against the untouched baseline to see what Ferrous's Roslyn analyzers
+          catch on plain C#:
+        </p>
+
+        <div class="code-block">
+          <div class="code-label before">Terminal — zero-touch scan on chapter-01-vanilla (no Ferrous packages installed)</div>
+          <pre class="language-bash"><code>$ dotnet fe check --pedantic
+
+src/MusicStore.Api/Program.cs(9,5): error FE0419: disposable local 'keepAliveConnection' of type 'SqliteConnection?' may leave scope without being disposed; help: declare it with 'using var' or ensure 'Dispose()' runs on all exit paths
+
+Build FAILED. (1 Error, 1.94s)</code></pre>
+        </div>
+
+        <p>
+          Even in a tiny, freshly written baseline that already compiles cleanly under <code>&lt;Nullable&gt;enable&lt;/Nullable&gt;</code>
+          and <code>TreatWarningsAsErrors</code>, <code>dotnet fe check</code> immediately surfaces a real
+          <code>SqliteConnection</code> resource leak (<code>FE0419</code>). If you only want that compile-time safety
+          net without shipping any Ferrous runtime assemblies (e.g. in a NuGet library), you can stop here with
+          <code>dotnet fe check</code> in CI or add the zero-dependency <code>Ferrous.Analyzers</code> package.
+          To eliminate the deeper <em>structural</em> hazards above—primitive obsession, hidden exceptions, detached
+          locks, and invalid order transitions—we'll progressively introduce Ferrous's zero-allocation types and
+          source generators in Chapters 2–12.
+        </p>
+
+        <div class="callout">
+          <div class="callout-title">How Every Chapter Works</div>
+          <p>
+            From Chapter 2 onward, each chapter introduces a realistic Music Store feature or refactor, explains the
+            underlying .NET footgun, fixes it with Ferrous, and adds <code>CompileAssert.Fails</code> tests in
+            <code>MusicStore.Tests</code> that <em>prove</em> the broken antipattern is rejected at compile time.
+          </p>
+        </div>
+      </article>
+
+      <article id="chapter-2" class="chapter">
+        <div class="chapter-header">
+          <div>
+            <div class="chapter-eyebrow">Chapter 2</div>
+            <h2>Ownership, Moves &amp; Borrowing</h2>
+          </div>
+          <a class="tag-pill" href="https://github.com/bradwestness/FerrousMusicStore/tree/chapter-02-ownership-borrowing">chapter-02-ownership-borrowing</a>
+        </div>
+
+        <h3>The Problem</h3>
+        <p>
+          In vanilla C#, every object reference is freely shared and mutable forever. When you hand a pooled audio
+          buffer or packet to a background streaming pipeline, the caller still holds a live reference to it—mutating
+          that buffer afterward silently corrupts data another component thinks it owns. Similarly, passing the same
+          buffer as both <code>source</code> and <code>destination</code> to a mixer causes subtle aliasing bugs, and
+          mutating a <code>List&lt;T&gt;</code> while iterating or holding a <code>CollectionsMarshal.AsSpan</code> view
+          crashes or corrupts memory at runtime.
+        </p>
+
+        <h3>How Ferrous Addresses It</h3>
+        <p>
+          We add an audio preview streaming pipeline (<code>AudioPreviewChunk</code> and
+          <code>AudioPreviewPipeline</code>) annotated with <code>[Consuming]</code>, <code>[Borrow]</code>, and
+          <code>[BorrowMut]</code>. <code>Ferrous.Ownership</code> runs a control-flow graph (CFG) analysis during
+          <code>dotnet build</code> to enforce affine move semantics and aliasing-XOR-mutability:
+        </p>
+        <ul>
+          <li><code>[Consuming]</code> transfers ownership to <code>Publish</code>—any subsequent read or mutation of the caller's variable fails with <code>FE0200</code> (or <code>FE0201</code> if moved on only one branch of an <code>if</code>).</li>
+          <li><code>[Borrow]</code> and <code>[BorrowMut]</code> let <code>MixInto</code> lend buffers temporarily while rejecting aliased mutable borrows (<code>FE0202</code>) and preventing borrowed parameters from escaping into fields or return values (<code>FE0203</code>).</li>
+          <li>Mutating a collection while a <code>foreach</code> enumerator or live span borrow is active is caught by <code>FE0204</code>.</li>
+        </ul>
+
+        <div class="code-pair">
+          <div class="code-block">
+            <div class="code-label before">Antipattern — Use-After-Move &amp; Aliasing</div>
+            <pre class="language-csharp"><code>var packet = new PreviewPacket();
+EnqueueAndOwn(packet);
+packet.Gain = 50; // FE0200: use of moved value!
+
+Mix(buf, buf);    // FE0202: aliased mutable borrow!
+_stashed = buf;   // FE0203: borrow escapes into field!</code></pre>
+          </div>
+          <div class="code-block">
+            <div class="code-label after">Ferrous — AudioPreviewPipeline.cs</div>
+            <pre class="language-csharp"><code>public void Publish([Consuming] AudioPreviewChunk chunk)
+    =&gt; _published.Add(chunk);
+
+public static void MixInto(
+    [Borrow] AudioPreviewChunk source,
+    [BorrowMut] AudioPreviewChunk destination)
+{
+    int len = Math.Min(source.Samples.Length, destination.Samples.Length);
+    for (int i = 0; i &lt; len; i++)
+        destination.Samples[i] = checked((byte)((source.Samples[i] + destination.Samples[i]) / 2));
+}</code></pre>
+          </div>
+        </div>
+
+        @raw(diff_open)chapter-02@raw(diff_close)
+      </article>
+
+      <article id="chapter-3" class="chapter">
+        <div class="chapter-header">
+          <div>
+            <div class="chapter-eyebrow">Chapter 3</div>
+            <h2>Structs, Newtypes &amp; Typed Builders</h2>
+          </div>
+          <a class="tag-pill" href="https://github.com/bradwestness/FerrousMusicStore/tree/chapter-03-structs-newtypes-builders">chapter-03-structs-newtypes-builders</a>
+        </div>
+
+        <h3>The Problem</h3>
+        <p>
+          When <code>AlbumId</code>, <code>ArtistId</code>, <code>GenreId</code>, and <code>OrderId</code> are all
+          <code>int</code>, the compiler happily lets you pass an <code>artistId</code> where an <code>albumId</code> is
+          expected. Even if you wrap them in custom structs, C# always allows <code>default(AlbumId)</code>—which can
+          silently bypass validation on a struct like <code>CustomerEmail</code>. And on multi-field DTOs like a
+          shipping request, traditional fluent builders only discover missing required fields at runtime when
+          <code>Build()</code> throws.
+        </p>
+
+        <h3>How Ferrous Addresses It</h3>
+        <p>
+          We introduce source-generated, zero-allocation <code>[Newtype]</code> structs (<code>AlbumId</code>,
+          <code>ArtistId</code>, <code>GenreId</code>, <code>OrderId</code>, validated <code>CustomerEmail</code>, and
+          <code>PromoCode</code>) alongside refined primitives (<code>NonEmptyString</code>, <code>NonZero&lt;int&gt;</code>):
+        </p>
+        <ul>
+          <li><strong>Zero-boilerplate EF Core persistence:</strong> <code>UseFerrousConventions().UseFerrousNewtypes&lt;AlbumId&gt;()</code> registers SQLite <code>ValueConverter</code>s automatically.</li>
+          <li><strong>No uninitialized structs (<code>FE0404</code>):</strong> Generated newtypes carry <code>[NoDefault]</code>, so <code>default(AlbumId)</code> or <code>new CustomerEmail()</code> is a compile error.</li>
+          <li><strong>Compile-time typestate builders (<code>[TypedBuilder]</code>):</strong> On <code>ShipmentRequest</code>, the generator emits a zero-allocation stage chain where <code>Build()</code> literally does not exist on the type until every required field has been supplied (<code>CS1061</code>).</li>
+        </ul>
+
+        <div class="code-pair">
+          <div class="code-block">
+            <div class="code-label before">Antipattern — Default &amp; Incomplete DTOs</div>
+            <pre class="language-csharp"><code>AlbumId empty = default; // FE0404: [NoDefault] forbidden!
+
+// CS1061: Build() is uncallable until Address is set!
+Shipment.CreateBuilder()
+    .WithOrderId(1)
+    .Build();</code></pre>
+          </div>
+          <div class="code-block">
+            <div class="code-label after">Ferrous — Ids.cs &amp; ShipmentRequest.cs</div>
+            <pre class="language-csharp"><code>[Newtype(typeof(string))]
+public readonly partial struct CustomerEmail
+{
+    private static bool TryValidate(string value, out string error) { ... }
+}
+
+[TypedBuilder]
+public sealed partial record ShipmentRequest(
+    OrderId OrderId,
+    CustomerEmail RecipientEmail,
+    string DestinationAddress,
+    bool RequireSignature = false);</code></pre>
+          </div>
+        </div>
+
+        @raw(diff_open)chapter-03@raw(diff_close)
+      </article>
+
+      <article id="chapter-4" class="chapter">
+        <div class="chapter-header">
+          <div>
+            <div class="chapter-eyebrow">Chapter 4</div>
+            <h2>Enums &amp; Exhaustive Pattern Matching</h2>
+          </div>
+          <a class="tag-pill" href="https://github.com/bradwestness/FerrousMusicStore/tree/chapter-04-enums-matching">chapter-04-enums-matching</a>
+        </div>
+
+        <h3>The Problem</h3>
+        <p>
+          Standard C# <code>enum</code>s can only hold a single integer—they cannot carry variant-specific payloads like
+          <code>OutOfStock(title, available, requested)</code>. Worse, C# allows unchecked casts like
+          <code>(ShippingTier)99</code> without error, lets you forget a newly added enum member in a
+          <code>switch</code>, and lets callers silence nullable warnings with the null-forgiving <code>!</code>
+          operator (deferring a <code>NullReferenceException</code> to production).
+        </p>
+
+        <h3>How Ferrous Addresses It</h3>
+        <p>
+          We model every domain failure as a zero-boxing <code>[DiscriminatedUnion]</code> struct
+          (<code>StoreError</code>) with <code>[ErrorMessage]</code> formatting templates, replace
+          <code>Task&lt;Album?&gt;</code> with <code>Task&lt;Option&lt;Album&gt;&gt;</code> via EF Core's
+          <code>FirstOrOptionAsync</code>, and add a <code>[TryFromEnum]</code> <code>ShippingTier</code> enum:
+        </p>
+        <ul>
+          <li><strong>Exhaustive matching (<code>FE0400</code>):</strong> Adding a new variant to <code>StoreError</code> or <code>ShippingTier</code> immediately flags every <code>Match</code> or <code>switch</code> that hasn't handled it.</li>
+          <li><strong>Safe wire parsing (<code>FE0429</code> + <code>[TryFromEnum]</code>):</strong> Unchecked <code>(ShippingTier)rawByte</code> casts fail to compile; <code>ShippingTierTryFrom.TryFrom(rawByte)</code> returns a zero-allocation <code>Result&lt;ShippingTier, byte&gt;</code>.</li>
+          <li><strong>No <code>!</code> loopholes (<code>FE0406</code>):</strong> The null-forgiving operator is banned in favor of explicit <code>Option&lt;T&gt;</code> matching.</li>
+        </ul>
+
+        <div class="code-block">
+          <div class="code-label after">Ferrous — StoreError.cs &amp; ShippingTier.cs</div>
+          <pre class="language-csharp"><code>[DiscriminatedUnion]
+public readonly partial struct StoreError
+{
+    [ErrorMessage("Album {id} was not found.")]
+    public static partial StoreError AlbumNotFound(AlbumId id);
+
+    [ErrorMessage("Album '{title}' only has {available} copies left in stock (requested {requested}).")]
+    public static partial StoreError OutOfStock(string title, int available, int requested);
+    ...
+}
+
+[TryFromEnum]
+public enum ShippingTier : byte { Standard = 1, Express = 2, Overnight = 3 }</code></pre>
+        </div>
+
+        @raw(diff_open)chapter-04@raw(diff_close)
+      </article>

@@ -229,8 +229,8 @@
 .tok-ty { color: var(--tok-ty); }
 .tok-str { color: var(--tok-str); }
 .tok-num { color: var(--tok-num); }
-.tok-com { color: var(--tok-com); font-style: italic; }
-.tok-attr { color: var(--tok-attr); }
+.tok-com, .tok-cm { color: var(--tok-com); font-style: italic; }
+.tok-attr, .tok-ct { color: var(--tok-attr); }
 
 /* Collapsible full-chapter git diff viewer */
 .diff-details {
@@ -416,6 +416,48 @@
   box-shadow: inset 0 1px 0 var(--border-hi), var(--shadow-plate);
   text-align: center;
   overflow-x: auto;
+}
+
+.diagram-svg {
+  display: block;
+  margin: 0 auto;
+  max-width: 100%;
+  height: auto;
+  color: var(--muted);
+}
+
+.diagram-node rect {
+  fill: var(--surface-hi);
+  stroke: var(--border);
+  stroke-width: 1.5;
+}
+
+.diagram-terminal-node rect {
+  stroke: var(--accent);
+}
+
+.diagram-node text {
+  fill: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.diagram-labels text {
+  fill: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11.5px;
+}
+
+.diagram-start,
+.diagram-end circle:last-child,
+.diagram-end circle:nth-child(2) {
+  fill: var(--accent);
+}
+
+.diagram-end circle:nth-child(1),
+.diagram-end circle:nth-child(3) {
+  stroke: var(--accent);
 }
 
 .summary-table {

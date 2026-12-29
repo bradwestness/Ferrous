@@ -35,6 +35,12 @@ jobs:
           path: music-store-src
           fetch-depth: 0
 
+      - name: Install Z3 & Terrane
+        run: |
+          sudo apt-get update && sudo apt-get install -y z3
+          curl -fsSL https://raw.githubusercontent.com/bradwestness/terrane/main/install.sh | sh
+          echo "$HOME/.terrane/bin" >> "$GITHUB_PATH"
+
       - name: Setup .NET
         uses: actions/setup-dotnet@v6
         with:
@@ -49,11 +55,18 @@ jobs:
           FERROUS_VERSION=$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//' || echo "1.0.0")
           dotnet build src/Ferrous.Tool/Ferrous.Tool.csproj --configuration Release -f net10.0 -p:Version="$FERROUS_VERSION"
 
+      - name: Verify & Build Slipform Site + Browser Wasm
+        run: |
+          terrane verify site
+          terrane verify site/client
+          mkdir -p ./.terrane ./site-dist/wasm ./site-dist/music-store ./site-dist/assets/oss
+          terrane build site/client -o ./site-dist/wasm/site.wasm
+          terrane build site --native -o ./.terrane/site-builder
+          ./.terrane/site-builder site-dist
+
       - name: Assemble Site & Generate API Docs
         run: |
           mkdir -p ./site-dist/assets ./site-dist/music-store/assets
-          cp -r ./site/* ./site-dist/
-          rm -f ./site-dist/music-store/inject-diffs.py
           python3 ./site/music-store/inject-diffs.py ./music-store-src ./site-dist/music-store/index.html
           cp ./assets/logo.png ./assets/icon.png ./site-dist/assets/
           cp ./music-store-src/assets/logo.png ./music-store-src/assets/icon.png ./site-dist/music-store/assets/

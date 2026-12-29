@@ -1,0 +1,94 @@
+@extends('layouts/base.trn.html')
+@slot('title')Ferrous — Rust-Grade Compile-Time Safety for .NET@endslot
+@slot('head_extra')
+  <meta name="description" content="Rust-grade compile-time safety, zero-allocation &amp; off-heap primitives, lock-free concurrency, and rustc-style Roslyn analyzers for strict .NET 10 &amp; .NET 11 builds and AI coding agents." />
+  <meta name="author" content="Brad Westness" />
+  <link rel="canonical" href="https://ferrous.westness.cc/" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Ferrous" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:title" content="Ferrous — Rust-Grade Compile-Time Safety for .NET" />
+  <meta property="og:description" content="Zero-allocation Result &amp; Option, off-heap arenas, fearless concurrency, typestates, and rustc-style Roslyn analyzers for .NET 10 &amp; .NET 11." />
+  <meta property="og:url" content="https://ferrous.westness.cc/" />
+  <meta property="og:image" content="https://ferrous.westness.cc/og-image.png" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Ferrous — Rust-grade compile-time safety, zero-allocation primitives, and Roslyn analyzers for .NET 10 and .NET 11." />
+
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Ferrous — Rust-Grade Compile-Time Safety for .NET" />
+  <meta name="twitter:description" content="Zero-allocation Result &amp; Option, off-heap arenas, fearless concurrency, typestates, and rustc-style Roslyn analyzers for .NET 10 &amp; .NET 11." />
+  <meta name="twitter:image" content="https://ferrous.westness.cc/og-image.png" />
+  <meta name="twitter:image:alt" content="Ferrous — Rust-grade compile-time safety, zero-allocation primitives, and Roslyn analyzers for .NET 10 and .NET 11." />
+
+  <link rel="icon" href="assets/icon.png" type="image/png" />
+  <link rel="apple-touch-icon" href="assets/logo.png" />
+  <link rel="stylesheet" href="styles.css" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareSourceCode",
+    "name": "Ferrous",
+    "url": "https://ferrous.westness.cc/",
+    "image": "https://ferrous.westness.cc/og-image.png",
+    "codeRepository": "https://github.com/bradwestness/Ferrous",
+    "programmingLanguage": "C#",
+    "runtimePlatform": ".NET 10, .NET 11",
+    "license": "https://opensource.org/licenses/MIT",
+    "description": "Rust-grade compile-time safety, zero-allocation & off-heap primitives, lock-free concurrency, typestates, and rustc-style Roslyn analyzers for .NET 10 & .NET 11.",
+    "author": {
+      "@type": "Person",
+      "name": "Brad Westness",
+      "url": "https://brad.westness.cc/about/"
+    }
+  }
+  </script>
+@endslot
+@slot('header')
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="./">
+        <img src="assets/icon.png" alt="Ferrous" width="28" height="28" />
+        <span>Ferrous</span>
+        <span class="brand-stamp">Fe&middot;26</span>
+      </a>
+      <nav class="nav">
+        <a href="api/">API Docs</a>
+        <a href="music-store/">Music Store</a>
+        <a href="https://github.com/bradwestness/Ferrous/wiki">Wiki</a>
+        <a href="https://www.nuget.org/packages/Ferrous/">NuGet</a>
+        <a href="https://westness.cc/discord" title="Join #ferrous on the westness.cc Discord">Discord</a>
+        <a href="https://github.com/bradwestness/Ferrous">GitHub</a>
+        <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Toggle color theme" title="Toggle color theme">
+          <svg class="icon-sun" xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+          <svg class="icon-moon" xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        </button>
+      </nav>
+    </div>
+  </header>
+@endslot
+@slot('content')
+  <main>
+    @include('partials/hero_bench.trn.html')
+    @include('partials/oss_wall.trn.html')
+    @include('partials/pillars_and_explore.trn.html')
+  </main>
+@endslot
+@slot('footer')
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>MIT Licensed &middot; Built for .NET 10 &amp; .NET 11 &middot; by <a href="https://westness.cc">Brad Westness</a> &middot; Built with <a href="https://terrane.westness.cc/docs/Slipform.html">Slipform</a></span>
+      <span>
+        <a href="api/">API Docs</a> &middot;
+        <a href="https://github.com/bradwestness/Ferrous/blob/main/CHANGELOG.md">Changelog</a> &middot;
+        <a href="https://westness.cc/discord" title="Join #ferrous on the westness.cc Discord">Discord (#ferrous)</a> &middot;
+        <a href="https://github.com/bradwestness/Ferrous">GitHub</a>
+      </span>
+    </div>
+  </footer>
+@endslot
+@slot('scripts')
+  <script type="module" src="terrane.boot.mjs" data-wasm="wasm/site.wasm"></script>
+@endslot

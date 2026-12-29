@@ -1,0 +1,140 @@
+<!-- @params diff_open: raw, diff_close: raw -->
+@extends('layouts/base.trn.html')
+@slot('title')Ferrous Music Store — Chapter-by-Chapter Case Study@endslot
+@slot('head_extra')
+  <meta name="description" content="A standalone, chapter-by-chapter guide porting the classic .NET Music Store from vanilla C# to Rust-grade compile-time safety with Ferrous." />
+  <meta name="author" content="Brad Westness" />
+  <link rel="canonical" href="https://ferrous.westness.cc/music-store/" />
+
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="Ferrous" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:title" content="Ferrous Music Store — Chapter-by-Chapter Case Study" />
+  <meta property="og:description" content="Porting the classic ASP.NET Core Music Store from vanilla C# to Rust-grade compile-time safety with Ferrous, one git tag at a time." />
+  <meta property="og:url" content="https://ferrous.westness.cc/music-store/" />
+  <meta property="og:image" content="https://ferrous.westness.cc/music-store/og-image.png" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Ferrous Music Store — A 12-chapter case study porting ASP.NET Core Music Store from vanilla C# to Ferrous." />
+
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Ferrous Music Store — Chapter-by-Chapter Case Study" />
+  <meta name="twitter:description" content="Porting the classic ASP.NET Core Music Store from vanilla C# to Rust-grade compile-time safety with Ferrous, one git tag at a time." />
+  <meta name="twitter:image" content="https://ferrous.westness.cc/music-store/og-image.png" />
+  <meta name="twitter:image:alt" content="Ferrous Music Store — A 12-chapter case study porting ASP.NET Core Music Store from vanilla C# to Ferrous." />
+
+  <link rel="icon" href="assets/icon.png" type="image/png" />
+  <link rel="apple-touch-icon" href="assets/logo.png" />
+  <link rel="stylesheet" href="../styles.css" />
+  <link rel="stylesheet" href="guide.css" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "TechArticle",
+    "headline": "Ferrous Music Store — Chapter-by-Chapter Case Study",
+    "description": "A standalone, chapter-by-chapter guide porting the classic .NET Music Store from vanilla C# to Rust-grade compile-time safety with Ferrous.",
+    "url": "https://ferrous.westness.cc/music-store/",
+    "image": "https://ferrous.westness.cc/music-store/og-image.png",
+    "author": {
+      "@type": "Person",
+      "name": "Brad Westness",
+      "url": "https://brad.westness.cc/about/"
+    },
+    "about": {
+      "@type": "SoftwareSourceCode",
+      "name": "Ferrous",
+      "url": "https://ferrous.westness.cc/"
+    }
+  }
+  </script>
+@endslot
+@slot('header')
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="../">
+        <img src="../assets/icon.png" alt="Ferrous" width="28" height="28" />
+        <span>Ferrous</span>
+        <span class="brand-stamp">Fe&middot;26</span>
+      </a>
+      <nav class="nav">
+        <a href="../api/">API Docs</a>
+        <a href="./">Music Store</a>
+        <a href="https://github.com/bradwestness/Ferrous/wiki">Wiki</a>
+        <a href="https://github.com/bradwestness/FerrousMusicStore">Repo</a>
+        <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Toggle color theme" title="Toggle color theme">
+          <svg class="icon-sun" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+          <svg class="icon-moon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        </button>
+      </nav>
+    </div>
+  </header>
+@endslot
+@slot('content')
+  <section class="hero">
+    <div class="container hero-inner">
+      <img class="hero-logo" src="assets/logo.png" alt="Ferrous Music Store Logo" width="112" height="112" />
+      <h1>Ferrous Music Store Case Study</h1>
+      <p class="subtitle">
+        A standalone, runnable chapter-by-chapter guide porting a classic <strong>.NET Music Store</strong> web app
+        (ASP.NET Core Minimal APIs + EF Core SQLite + OpenAPI) from idiomatic vanilla C# to
+        <strong>Rust-grade compile-time safety</strong>—following the concept order of
+        <a href="https://rust-book.cs.brown.edu/"><em>The Rust Programming Language</em></a>, one git tag at a time.
+        No Rust background required.
+      </p>
+      <div class="install-box">
+        <code>git clone https://github.com/bradwestness/FerrousMusicStore.git</code>
+      </div>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="#chapter-1"><span>Start Reading</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg></a>
+        <a class="btn btn-secondary" href="api/"><span>Browse Music Store API Docs</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
+        <a class="btn btn-secondary" href="https://github.com/bradwestness/FerrousMusicStore">Companion Repo</a>
+      </div>
+    </div>
+  </section>
+
+  <main class="container guide-layout">
+    <aside class="guide-toc" aria-label="Chapters">
+      <h2>Chapters</h2>
+      <ol>
+        <li><a href="#chapter-1">Vanilla C# Baseline</a></li>
+        <li><a href="#chapter-2">Ownership &amp; Borrowing</a></li>
+        <li><a href="#chapter-3">Structs, Newtypes &amp; Builders</a></li>
+        <li><a href="#chapter-4">Enums &amp; Pattern Matching</a></li>
+        <li><a href="#chapter-5">Collections &amp; Errors</a></li>
+        <li><a href="#chapter-6">Lifetimes &amp; RAII</a></li>
+        <li><a href="#chapter-7">Zero-Alloc &amp; Testing</a></li>
+        <li><a href="#chapter-8">Fearless Concurrency</a></li>
+        <li><a href="#chapter-9">Async Safety &amp; HTTP</a></li>
+        <li><a href="#chapter-10">Typestate Checkout</a></li>
+        <li><a href="#chapter-11">Web, OpenAPI &amp; Audit</a></li>
+        <li><a href="#chapter-12">Zero-Alloc Primitives</a></li>
+      </ol>
+      <div class="guide-toc-footer">
+        <a href="api/"><span>Live API Reference</span><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
+        <a href="https://github.com/bradwestness/FerrousMusicStore/tags"><span>All Chapter Tags</span><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
+      </div>
+    </aside>
+
+    <div class="guide-content">
+      @include('partials/ms_chapters_1_4.trn.html')
+      @include('partials/ms_chapters_5_8.trn.html')
+      @include('partials/ms_chapters_9_12.trn.html')
+    </div>
+  </main>
+@endslot
+@slot('footer')
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>MIT Licensed &middot; Built for .NET 10 &amp; .NET 11 &middot; by <a href="https://westness.cc">Brad Westness</a> &middot; Built with <a href="https://terrane.westness.cc/docs/Slipform.html">Slipform</a></span>
+      <span>
+        <a href="../">Ferrous Home</a> &middot;
+        <a href="api/">Music Store API Docs</a> &middot;
+        <a href="https://github.com/bradwestness/FerrousMusicStore">GitHub</a>
+      </span>
+    </div>
+  </footer>
+@endslot
+@slot('scripts')
+  <script type="module" src="../terrane.boot.mjs" data-wasm="../wasm/site.wasm"></script>
+@endslot

@@ -1,0 +1,271 @@
+<!-- @params diff_open: raw, diff_close: raw -->
+      <article id="chapter-9" class="chapter">
+        <div class="chapter-header">
+          <div>
+            <div class="chapter-eyebrow">Chapter 9</div>
+            <h2>Async / Await Safety &amp; <code>Ferrous.Http</code></h2>
+          </div>
+          <a class="tag-pill" href="https://github.com/bradwestness/FerrousMusicStore/tree/chapter-09-async-safety">chapter-09-async-safety</a>
+        </div>
+
+        <h3>The Problem</h3>
+        <p>
+          Async C# comes with its own subtle class of production outages: holding a synchronous
+          <code>SemaphoreSlim</code> or <code>Monitor</code> across an <code>await</code> (causing thread-pool
+          starvation or deadlocks), double-awaiting a <code>ValueTask&lt;T&gt;</code> (undefined behavior), dropping an
+          in-scope <code>CancellationToken</code> on downstream I/O, writing an uncancellable <code>while (true)</code>
+          polling loop, or sneaking in <code>async void</code>, unawaited tasks, and blocking <code>.Result</code> calls.
+          Meanwhile, <code>HttpClient</code> throws different exceptions for network failures, timeouts, non-2xx status
+          codes, and malformed JSON.
+        </p>
+
+        <h3>How Ferrous Addresses It</h3>
+        <p>
+          We add <code>PaymentGatewayClient</code> using <code>AsyncMutex&lt;GatewayToken&gt;</code> to safely refresh
+          an OAuth bearer token across an <code>await</code>, inject <code>TimeProvider</code> instead of reading
+          <code>DateTime.UtcNow</code>, and call the gateway via <code>Ferrous.Http</code>'s NativeAOT
+          <code>PostResultAsync</code> (backed by source-generated <code>PaymentJsonContext</code>)—mapping every
+          <code>HttpError</code> cleanly into <code>StoreError.PaymentDeclined</code>.
+        </p>
+        <ul>
+          <li><code>FE0502</code> catches synchronous locks held across <code>await</code>; <code>FE0506</code> catches dropped <code>CancellationToken</code>s; <code>FE0507</code> catches <code>ValueTask</code> double-awaits; <code>FE0508</code> catches uncancellable async loops; <code>FE0407</code>–<code>FE0409</code> catch <code>async void</code>, fire-and-forget tasks, and sync-over-async blocking.</li>
+        </ul>
+
+        <div class="code-pair">
+          <div class="code-block">
+            <div class="code-label before">Antipattern — Lock Across Await &amp; ValueTask UB</div>
+            <pre class="language-csharp"><code>_sem.Wait();
+await Task.Delay(10); // FE0502: lock held across await!
+_sem.Release();
+
+int a = await cachedValueTask;
+int b = await cachedValueTask; // FE0507: ValueTask double-await UB!</code></pre>
+          </div>
+          <div class="code-block">
+            <div class="code-label after">Ferrous — AsyncMutex&lt;T&gt; + Ferrous.Http</div>
+            <pre class="language-csharp"><code>using var guard = await _token.LockAsync(ct);
+if (guard.Value.IsExpired(_clock))
+    guard.Value = await RefreshTokenAsync(ct);
+
+Result&lt;PaymentAuthResponse, HttpError&gt; response = await http.PostResultAsync(
+    "/payments/authorize", request,
+    PaymentJsonContext.Default.PaymentAuthRequest,
+    PaymentJsonContext.Default.PaymentAuthResponse, ct);</code></pre>
+          </div>
+        </div>
+
+        @raw(diff_open)chapter-09@raw(diff_close)
+      </article>
+
+      <article id="chapter-10" class="chapter">
+        <div class="chapter-header">
+          <div>
+            <div class="chapter-eyebrow">Chapter 10</div>
+            <h2>Encoding State as Types (Linear Typestates)</h2>
+          </div>
+          <a class="tag-pill" href="https://github.com/bradwestness/FerrousMusicStore/tree/chapter-10-typestate-checkout">chapter-10-typestate-checkout</a>
+        </div>
+
+        <h3>The Problem</h3>
+        <p>
+          When an order's lifecycle lives in a mutable <code>OrderStatus</code> enum, every service method has to guard
+          against invalid state transitions at runtime—and nothing stops a buggy refactor from calling
+          <code>CapturePayment</code> on a draft cart, skipping inventory release on an early error return, or charging
+          a reserved order twice.
+        </p>
+
+        <h3>How Ferrous Addresses It</h3>
+        <p>
+          We model the checkout workflow as a linear <code>[Typestate]</code> protocol: <code>DraftCart</code> (initial)
+          &rarr; <code>ReservedOrder</code> (intermediate) &rarr; <code>PaidOrder</code> or <code>CancelledOrder</code>
+          (terminal). Every transition method is marked <code>[ConsumesSelf]</code>, so <code>Ferrous.States</code> and
+          <code>Ferrous.Ownership</code> enforce the entire protocol at compile time:
+        </p>
+        <ul>
+          <li>Constructing <code>ReservedOrder</code> or <code>PaidOrder</code> directly fails with <code>FE0300</code>.</li>
+          <li>Calling <code>CapturePayment</code> twice on the same <code>ReservedOrder</code> fails with <code>FE0200</code> (use-after-move).</li>
+          <li>Returning early while holding an un-transitioned <code>ReservedOrder</code> (leaking reserved stock) fails with <code>FE0303</code>.</li>
+        </ul>
+
+        <div class="diagram-box">
+          <svg class="diagram-svg" viewBox="0 0 680 340" width="680" height="340" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Order checkout linear typestate state diagram: DraftCart transitions via ApplyPromo to DraftCart, via ReserveInventory to ReservedOrder, or via Abandon to CancelledOrder; ReservedOrder transitions via CapturePayment to PaidOrder or via ReleaseInventory to CancelledOrder; PaidOrder and CancelledOrder are terminal states.">
+            <defs>
+              <marker id="ts-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 1 2 L 8 5 L 1 8 z" fill="currentColor" />
+              </marker>
+            </defs>
+            <g class="diagram-edges" fill="none" stroke="currentColor" stroke-width="1.6">
+              <line x1="340" y1="30" x2="340" y2="62" marker-end="url(#ts-arrow)" />
+              <path d="M 412 76 C 468 58, 468 106, 412 94" marker-end="url(#ts-arrow)" />
+              <path d="M 294 104 C 242 126, 206 140, 192 162" marker-end="url(#ts-arrow)" />
+              <path d="M 386 104 C 446 138, 488 188, 502 252" marker-end="url(#ts-arrow)" />
+              <path d="M 176 206 C 176 226, 176 236, 176 252" marker-end="url(#ts-arrow)" />
+              <path d="M 250 198 C 330 218, 404 234, 444 256" marker-end="url(#ts-arrow)" />
+              <line x1="176" y1="296" x2="176" y2="314" marker-end="url(#ts-arrow)" />
+              <line x1="504" y1="296" x2="504" y2="314" marker-end="url(#ts-arrow)" />
+            </g>
+            <circle cx="340" cy="20" r="8" class="diagram-start" />
+            <g class="diagram-node">
+              <rect x="268" y="64" width="144" height="40" rx="8" />
+              <text x="340" y="89" text-anchor="middle">DraftCart</text>
+            </g>
+            <g class="diagram-node">
+              <rect x="102" y="164" width="148" height="40" rx="8" />
+              <text x="176" y="189" text-anchor="middle">ReservedOrder</text>
+            </g>
+            <g class="diagram-node diagram-terminal-node">
+              <rect x="106" y="256" width="140" height="40" rx="8" />
+              <text x="176" y="281" text-anchor="middle">PaidOrder</text>
+            </g>
+            <g class="diagram-node diagram-terminal-node">
+              <rect x="424" y="256" width="160" height="40" rx="8" />
+              <text x="504" y="281" text-anchor="middle">CancelledOrder</text>
+            </g>
+            <g class="diagram-end">
+              <circle cx="176" cy="324" r="9" fill="none" stroke-width="1.8" />
+              <circle cx="176" cy="324" r="5" />
+              <circle cx="504" cy="324" r="9" fill="none" stroke-width="1.8" />
+              <circle cx="504" cy="324" r="5" />
+            </g>
+            <g class="diagram-labels">
+              <text x="466" y="88" text-anchor="start">ApplyPromo</text>
+              <text x="218" y="132" text-anchor="end">ReserveInventory</text>
+              <text x="462" y="168" text-anchor="start">Abandon</text>
+              <text x="164" y="236" text-anchor="end">CapturePayment</text>
+              <text x="364" y="220" text-anchor="middle">ReleaseInventory</text>
+            </g>
+          </svg>
+        </div>
+
+        @raw(diff_open)chapter-10@raw(diff_close)
+      </article>
+
+      <article id="chapter-11" class="chapter">
+        <div class="chapter-header">
+          <div>
+            <div class="chapter-eyebrow">Chapter 11</div>
+            <h2>Minimal APIs, OpenAPI, Pedantic &amp; CLI Audit</h2>
+          </div>
+          <a class="tag-pill" href="https://github.com/bradwestness/FerrousMusicStore/tree/chapter-11-web-pedantic-audit">chapter-11-web-pedantic-audit</a>
+        </div>
+
+        <h3>The Problem</h3>
+        <p>
+          Even with a rock-solid domain layer, web boundaries often re-introduce boilerplate and subtle hazards:
+          hand-mapping <code>Result</code> and <code>Option</code> in every endpoint, emitting OpenAPI schemas that lose
+          <code>NonEmptyString</code> constraints, relying on ambient <code>DateTime.UtcNow</code> or culture-dependent
+          <code>decimal.Parse</code>, mismatching format string arguments, or accidentally pulling in reflection-based
+          <code>JsonSerializer</code> calls that break NativeAOT.
+        </p>
+
+        <h3>How Ferrous Addresses It</h3>
+        <p>
+          We wire <code>Ferrous.AspNetCore</code> into <code>Program.cs</code> (<code>.WithFerrousResults()</code>,
+          <code>.AddFerrousOpenApi()</code>, and <code>.ToProblemResult(...)</code> for RFC 7807 ProblemDetails), add
+          zero-reflection <code>[Instrument]</code> tracing spans on <code>StoreService</code>, and turn on
+          <code>&lt;FerrousPedantic&gt;true&lt;/FerrousPedantic&gt;</code> in <code>Directory.Build.props</code> so
+          every Ferrous rule is a hard build error. <code>PedanticHygieneAntipatternTests</code> verifies compile-time
+          rejection of format-string mismatches (<code>FE0443</code>), culture-dependent parsing (<code>FE0444</code>),
+          ambient wall-clock reads (<code>FE0445</code>), and reflection JSON serialization (<code>FE0446</code>).
+        </p>
+
+        <div class="code-block">
+          <div class="code-label after">Ferrous — Program.cs (chapter-11-web-pedantic-audit)</div>
+          <pre class="language-csharp"><code>builder.Services.AddOpenApi(options =&gt; options.AddFerrousOpenApi());
+
+var api = app.MapGroup("/api").WithFerrousResults();
+
+api.MapGet("/albums/{id}", (AlbumId id, StoreService svc, CancellationToken ct) =&gt;
+    svc.FindAlbumAsync(id, ct));
+
+api.MapPost("/orders", async (CheckoutRequest req, StoreService svc, CancellationToken ct) =&gt;
+    (await svc.CheckoutAsync(req, ct)).ToProblemResult(
+        statusCodeSelector: err =&gt; err.Match(
+            onAlbumNotFound: _ =&gt; StatusCodes.Status404NotFound,
+            onOutOfStock: (_, _, _) =&gt; StatusCodes.Status409Conflict,
+            onInvalidPromoCode: _ =&gt; StatusCodes.Status422UnprocessableEntity,
+            onPaymentDeclined: _ =&gt; StatusCodes.Status402PaymentRequired,
+            onValidationFailed: _ =&gt; StatusCodes.Status400BadRequest),
+        titleSelector: err =&gt; err.FormatError()));</code></pre>
+        </div>
+
+        @raw(diff_open)chapter-11@raw(diff_close)
+
+        <div class="callout">
+          <div class="callout-title">Beyond the Code: <code>dotnet fe</code> Tooling</div>
+          <p>
+            Run <code>dotnet fe doc ./src --output ./docs-site</code> to publish searchable static API docs,
+            <code>dotnet fe graph ./src --format mermaid</code> to keep the typestate diagram in sync, and
+            <code>dotnet fe audit . --suppressions --format sarif</code> in CI so no unjustified
+            <code>#pragma warning disable FE*</code> can bypass the compiler.
+          </p>
+          <p style="margin-top: 10px;">
+            <strong>Want the analyzers without shipping a Ferrous runtime dependency?</strong>
+            Library authors can install <code>Ferrous.Analyzers</code> (marked <code>DevelopmentDependency=true</code>,
+            so it never leaks into a library's <code>.nuspec</code>, with optional
+            <code>&lt;FerrousEmbedAttributes&gt;true&lt;/FerrousEmbedAttributes&gt;</code> for internal-only attributes)—or
+            run <code>dotnet fe check --pedantic</code> in CI to inject all Ferrous analyzers into any
+            <code>.csproj</code> / <code>.sln</code> without modifying project files at all.
+          </p>
+        </div>
+      </article>
+
+      <article id="chapter-12" class="chapter">
+        <div class="chapter-header">
+          <div>
+            <div class="chapter-eyebrow">Chapter 12</div>
+            <h2>Zero-Allocation Primitives in Action</h2>
+          </div>
+          <a class="tag-pill" href="https://github.com/bradwestness/FerrousMusicStore/tree/chapter-12-zero-alloc-primitives">chapter-12-zero-alloc-primitives</a>
+        </div>
+
+        <h3>The Problem</h3>
+        <p>
+          Real-world .NET services hit allocation and safety friction in everyday plumbing: splitting
+          <code>genre=jazz</code> query filters with <code>string.Split</code>, normalizing slugs that rarely need
+          rewriting, juggling raw <code>ArrayPool&lt;T&gt;</code> rentals, measuring latency with heap-allocated
+          <code>Stopwatch</code> instances, guarding empty spans before averaging prices, and restoring temporary
+          flags or draining pending batch fields without closures or double-processing bugs.
+        </p>
+
+        <h3>How Ferrous Addresses It</h3>
+        <p>
+          Upgrading to Ferrous <code>v3.3.0</code> lets the Music Store replace all of that boilerplate with
+          stack-allocated, zero-allocation primitives:
+        </p>
+        <ul>
+          <li><strong>Catalog Query &amp; Slug Normalization:</strong> <code>TrySplitOnce</code> parses filters without substring allocations, <code>CowStr</code> borrows clean slugs at 0 bytes and only allocates when rewriting, and <code>SmallBuffer&lt;int&gt;</code> stays on <code>stackalloc</code> until results exceed 16 items.</li>
+          <li><strong>Audio Preview DSP &amp; Timing:</strong> <code>RentedBuffer.Rent&lt;byte&gt;</code> wraps <code>ArrayPool&lt;byte&gt;</code> with exact-length slicing and RAII disposal, <code>Chunks(64)</code> iterates frames in-place, and <code>Instant.Now(timeProvider)</code> measures monotonic elapsed time deterministically.</li>
+          <li><strong>Non-Empty Pricing, Inline Tags, &amp; Rolling Windows:</strong> <code>NonEmptyReadOnlySpan&lt;int&gt;</code> eliminates division-by-zero in <code>ComputeAverageCents</code>, <code>[InlineVec(8, typeof(string))]</code> generates an <code>[InlineArray]</code>-backed <code>AlbumTagSet</code> (<code>FE0104</code>), and <code>FixedRingBuffer&lt;long&gt;</code> tracks sliding latency windows.</li>
+          <li><strong>Scoped State &amp; Single-Threaded Lazy:</strong> <code>CatalogBatchReindexer</code> combines delegate-free <code>ScopedValue.Set</code>, one-shot <code>Mem.Take</code>, and <code>[ThreadConfined] OnceCell&lt;string&gt;</code>.</li>
+        </ul>
+
+        <div class="code-block">
+          <div class="code-label after">Ferrous — CatalogQueryPrimitives.cs &amp; AudioPreview.cs (chapter-12-zero-alloc-primitives)</div>
+          <pre class="language-csharp"><code>[InlineVec(8, typeof(string))]
+public partial struct AlbumTagSet { }
+
+// Zero-alloc filter parsing + Clone-on-Write slug normalization
+bool ok = "genre=jazz".AsSpan().TrySplitOnce('=', out var field, out var value);
+CowStr slug = CatalogQueryPrimitives.NormalizeSlug(value); // 0 bytes allocated!
+
+// RAII exact-length pooled buffer + Chunks(64) + monotonic Instant
+Instant start = Instant.Now(timeProvider);
+using RentedBuffer&lt;byte&gt; scratch = RentedBuffer.Rent&lt;byte&gt;(samples.Length);
+samples.CopyTo(scratch.Span);
+foreach (Span&lt;byte&gt; frame in scratch.Span.Chunks(64)) { /* DSP frame */ }
+TimeSpan elapsed = start.Elapsed();
+
+// Delegate-free RAII flag restoration + one-shot Mem.Take drain
+string? batch = Mem.Take(ref _pendingBatchId);
+using var active = ScopedValue.Set(ref _isReindexing, true);</code></pre>
+        </div>
+
+        @raw(diff_open)chapter-12@raw(diff_close)
+
+        <div class="cta-row" style="margin-top: 28px;">
+          <a class="btn btn-primary" href="api/"><span>Explore the Live Music Store API Docs</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
+          <a class="btn btn-secondary" href="../api/">Ferrous API Reference</a>
+          <a class="btn btn-secondary" href="https://github.com/bradwestness/Ferrous/wiki">Full Wiki</a>
+        </div>
+      </article>

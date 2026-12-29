@@ -1,0 +1,98 @@
+    <section class="section">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-stamp">Specification Plates // Six Pillars</span>
+          <h2>Core Pillars</h2>
+        </div>
+        <div class="grid">
+          <article class="card">
+            <div class="plate-meta"><span class="plate-index">PLATE 01</span><span>MEMORY &amp; OFF-HEAP</span></div>
+            <h3>Zero-Allocation &amp; Off-Heap Primitives</h3>
+            <p>
+              Stack-only <code>Result&lt;T, TError&gt;</code>, <code>Option&lt;T&gt;</code>,
+              <code>ScopeGuard</code> RAII defer/rollback, generational <code>SlotMap&lt;T&gt;</code>,
+              <code>FixedLruCache&lt;TKey, TValue&gt;</code>, and zero-GC off-heap <code>NativeArena</code>,
+              <code>NativeSlabPool</code> (zero-pinning <code>Memory&lt;byte&gt;</code>), and <code>NativeSlabCache&lt;TKey&gt;</code>.
+            </p>
+          </article>
+
+          <article class="card">
+            <div class="plate-meta"><span class="plate-index">PLATE 02</span><span>SOURCE GENERATORS</span></div>
+            <h3>Unions, Newtypes &amp; Tracing</h3>
+            <p>
+              Source-generated zero-boxing <code>[DiscriminatedUnion]</code> (with .NET 11 <code>[Union]</code>
+              light-up), validated <code>[Newtype]</code> wrappers, and <code>[Instrument]</code> Activity spans.
+            </p>
+          </article>
+
+          <article class="card">
+            <div class="plate-meta"><span class="plate-index">PLATE 03</span><span>STATIC CFG</span></div>
+            <h3>Ownership &amp; Typestates</h3>
+            <p>
+              CFG-based Roslyn analyzers (<code>FE0200</code>–<code>FE0205</code>) enforcing move semantics
+              (<code>[Consuming]</code> / <code>[ConsumesSelf]</code>), borrow exclusivity, guard-struct copy prevention
+              (<code>SlabLease</code> / <code>SlabCachePin</code> / lock guards), and linear <code>[Typestate]</code> protocols.
+            </p>
+          </article>
+
+          <article class="card">
+            <div class="plate-meta"><span class="plate-index">PLATE 04</span><span>LOCK-FREE &amp; SYNC</span></div>
+            <h3>Fearless Concurrency</h3>
+            <p>
+              Data-owning <code>Mutex&lt;T&gt;</code>, <code>AsyncMutex&lt;T&gt;</code>, <code>RwLock&lt;T&gt;</code>,
+              sharded lock-free <code>ConcurrentClockCache&lt;TKey, TValue&gt;</code>, wait-free
+              <code>SpscRingBuffer&lt;T&gt;</code>, <code>WatchChannel</code>, <code>PooledValueTaskSource&lt;T&gt;</code>,
+              <code>TypedChannel</code>, and structured <code>TaskScope</code>—backed by <code>FE0500</code>–<code>FE0508</code> analyzers.
+            </p>
+          </article>
+
+          <article class="card">
+            <div class="plate-meta"><span class="plate-index">PLATE 05</span><span>ECOSYSTEM</span></div>
+            <h3>Web, Data &amp; HTTP Integrations</h3>
+            <p>
+              Opt-in <code>Ferrous.AspNetCore</code> (<code>ProblemDetails</code>, <code>.WithFerrousResults()</code>,
+              <code>.AddFerrousOpenApi()</code>), <code>Ferrous.EntityFrameworkCore</code> (<code>UseFerrousNewtypes()</code>
+              &amp; <code>FirstOrErrAsync</code>), and exception-free <code>Ferrous.Http</code>.
+            </p>
+          </article>
+
+          <article class="card">
+            <div class="plate-meta"><span class="plate-index">PLATE 06</span><span>TOOLING &amp; CI</span></div>
+            <h3>Agentic Coding &amp; Strict CI</h3>
+            <p>
+              <code>&lt;FerrousPedantic&gt;true&lt;/FerrousPedantic&gt;</code> turns all <code>FE*</code> rules into build errors with
+              actionable <code>; help:</code> hints. Ship zero runtime deps with <code>Ferrous.Analyzers</code>
+              (<code>DevelopmentDependency=true</code>) or run <code>dotnet fe check --pedantic</code> and
+              <code>dotnet fe audit --suppressions --format json|sarif</code> in CI—paired with
+              <code>CompileAssert</code>, <code>PropAssert</code>, <code>AllocAssert</code> (<code>ZeroAsync</code> / <code>NoGc</code>), and <code>dotnet fe doc</code>.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-alt">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-stamp">Shop Manuals // Reference Folios</span>
+          <h2>Explore</h2>
+        </div>
+        <div class="grid grid-3">
+          <a class="link-card" href="api/">
+            <span class="folio-label">Manual 01 // API Spec</span>
+            <h3><span>API Reference</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></h3>
+            <p>Searchable, zero-config static HTML API docs generated by <code>dotnet fe doc</code> with Roslyn syntax highlighting and Mermaid typestate graphs.</p>
+          </a>
+          <a class="link-card folio-brass" href="https://github.com/bradwestness/Ferrous/wiki">
+            <span class="folio-label">Manual 02 // Field Guide</span>
+            <h3><span>Guides &amp; Wiki</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></h3>
+            <p>Deep-dive documentation covering every runtime primitive, source generator, diagnostic rule (<code>FE*</code>), and CLI command.</p>
+          </a>
+          <a class="link-card folio-indigo" href="music-store/">
+            <span class="folio-label">Manual 03 // Case Study</span>
+            <h3><span>Music Store Case Study</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></h3>
+            <p>A chapter-by-chapter real-world case study porting MVC Music Store to Ferrous—with its own live <code>dotnet fe doc</code> API site and Mermaid <code>[Typestate]</code> graphs.</p>
+          </a>
+        </div>
+      </div>
+    </section>

@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  @theme('theme', '#e7e3da', '#111418')
+  <title>@yield('title', 'Ferrous — Rust-Grade Compile-Time Safety for .NET')</title>
+  @yield('head_extra')
+</head>
+<body>
+  @yield('header')
+
+  <div class="temper-strip" aria-hidden="true"></div>
+
+  @yield('content')
+
+  @yield('footer')
+
+  @yield('scripts')
+</body>
+</html>
