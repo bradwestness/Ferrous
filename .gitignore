@@ -10,3 +10,6 @@ BenchmarkDotNet.Artifacts/
 .vs/
 .idea/
 .DS_Store
+.terrane/
+.trn/build/
+site-dist/

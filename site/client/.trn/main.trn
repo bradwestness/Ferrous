@@ -1,0 +1,79 @@
+; Pure-Terrane browser Wasm controller for `ferrous.westness.cc` (`site_client/main`).
+(module site_client/main
+  (use std/core/cursor as cur)
+  (use ext/browser/js as js)
+  (use ext/browser/dom as dom)
+  (use ext/browser/ux as ux)
+  (use ext/browser/device as dev)
+
+  (fn toggle_theme_name
+    (params (ref current bytes))
+    (eff)
+    (ens (ge (len result) 4))
+    (ret bytes)
+    (body
+      (if (call cur::bytes_eq current "dark") (then (ret "light")))
+      (ret "dark")))
+
+  (fn is_copy_ok
+    (params (ref status bytes))
+    (eff)
+    (ret bool)
+    (body
+      (ret (call cur::bytes_eq status "ok"))))
+
+  (fn mount_copy_install
+    (params)
+    (eff alloc dom)
+    (ret unit)
+    (body
+      (let btn (call js::query_el "#copy-install"))
+      (let cmd (call js::query_el "#install-cmd"))
+      (if (or (le btn 0) (le cmd 0))
+        (then
+          (do (call js::drop btn))
+          (do (call js::drop cmd))
+          (ret unit)))
+      (do (call js::drop cmd))
+      (do (call js::set_num js::JS_STATE "copyTimer" 0))
+      (let on_click (lambda js::JsHandler
+                      (cap)
+                      (params (val _e i64) (val _u i64))
+                      (let cmd_el (call js::query_el "#install-cmd"))
+                      (if (gt cmd_el 0)
+                        (then
+                          (let txt (call js::get_str cmd_el "textContent"))
+                          (do (call js::drop cmd_el))
+                          (let on_cp (lambda dom::JsCallback
+                                       (cap)
+                                       (params (ref st_s bytes))
+                                       (if (call is_copy_ok st_s)
+                                         (then
+                                           (let prev_tid (call js::get_i64 js::JS_STATE "copyTimer"))
+                                           (if (gt prev_tid 0)
+                                             (then (do (call ux::timeout_clear prev_tid))))
+                                           (do (call dom::add_class "#copy-install" "is-copied"))
+                                           (let on_reset (lambda js::TextCallback
+                                                           (cap)
+                                                           (params (ref _v bytes))
+                                                           (do (call dom::remove_class "#copy-install" "is-copied"))
+                                                           (do (call js::set_num js::JS_STATE "copyTimer" 0))
+                                                           (ret unit)))
+                                           (let next_tid (call ux::timeout_set 1800 on_reset))
+                                           (do (call js::set_num js::JS_STATE "copyTimer" next_tid))))
+                                       (ret "")))
+                          (let _c (call dev::clipboard_write txt on_cp))))
+                      (ret 0)))
+      (do (call js::on_event btn "click" on_click))
+      (do (call js::drop btn))
+      (ret unit)))
+
+  (fn mount
+    (params)
+    (eff alloc dom)
+    (ret unit)
+    (body
+      (do (call ux::mount_theme_toggle "#theme-toggle" "theme" true))
+      (do (call mount_copy_install))
+      (ret unit)))
+)

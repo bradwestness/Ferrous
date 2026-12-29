@@ -89,7 +89,7 @@ After every notable feature, API change, milestone, or bug fix, run a bookkeepin
    - **Refresh & re-prioritize** **Now / Next / Later** with those newly discovered opportunities and promote remaining items accordingly.
 3. **`docs/` (GitHub Wiki)** — Update relevant pages in `docs/` (and `docs/_Sidebar.md` if pages are added/renamed/removed). `publish-wiki.yml` syncs `docs/` to the GitHub Wiki with `rsync --delete`.
 4. **`README.md` & Package READMEs** — Keep the root `README.md` (adoption paths, examples, package table) and per-package `src/Ferrous.*/README.md` files accurate, using pure Markdown and absolute `https://github.com/bradwestness/Ferrous/...` URLs for NuGet.org compatibility.
-5. **`site/` (`https://ferrous.westness.cc`)** — Update `site/index.html` and `site/music-store/index.html` whenever headline capabilities, install flows, or CLI workflows change.
+5. **`site/` (`https://ferrous.westness.cc`)** — Update the Slipform + Tarmac templates under `site/views/` (and browser Wasm controller under `site/client/` when interactivity changes) whenever headline capabilities, install flows, or CLI workflows change.
 
 ## Branch & Pull Request Workflow
 

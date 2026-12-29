@@ -1,0 +1,229 @@
+<!-- @params diff_open: raw, diff_close: raw -->
+      <article id="chapter-5" class="chapter">
+        <div class="chapter-header">
+          <div>
+            <div class="chapter-eyebrow">Chapter 5</div>
+            <h2>Collections &amp; Error Handling</h2>
+          </div>
+          <a class="tag-pill" href="https://github.com/bradwestness/FerrousMusicStore/tree/chapter-05-collections-errors">chapter-05-collections-errors</a>
+        </div>
+
+        <h3>The Problem</h3>
+        <p>
+          In vanilla C#, expected business failures (album not found, out of stock, invalid promo code) are invisible in
+          a method's signature when communicated via <code>throw</code>. Callers forget to catch them—or worse, write an
+          empty <code>catch { }</code> that silently swallows failures. Meanwhile, integer arithmetic in C# silently
+          wraps on overflow in unchecked contexts (turning a huge cart quantity into a negative price), and passing an
+          empty <code>List&lt;CartLineItem&gt;</code> forces repetitive defensive checks down the call stack.
+        </p>
+
+        <h3>How Ferrous Addresses It</h3>
+        <p>
+          <code>CheckoutAsync</code> now returns <code>Task&lt;Result&lt;Order, StoreError&gt;&gt;</code> using EF Core's
+          <code>FirstOrErrAsync</code>—making every failure mode explicit in the return type with zero allocations. For
+          multi-item carts, <code>CartPricing.ComputeTotalCents</code> accepts a <code>NonEmptyList&lt;CartLineItem&gt;</code>
+          and uses <code>CheckedMath.CheckedMul</code> / <code>CheckedAdd</code> so overflow returns a typed
+          <code>StoreError.ValidationFailed</code> instead of wrapping.
+        </p>
+        <ul>
+          <li><code>FE0001</code> (<code>[MustUse]</code>) prevents callers from silently ignoring a returned <code>Result</code>.</li>
+          <li><code>FE0402</code> forbids sneaking a <code>throw</code> inside a <code>Result</code>-returning method, <code>FE0401</code> forbids panicking <code>.Unwrap()</code> in production code, and <code>FE0411</code> rejects empty <code>catch { }</code> blocks.</li>
+        </ul>
+
+        <div class="code-pair">
+          <div class="code-block">
+            <div class="code-label before">Antipattern — Ignored Errors &amp; Swallowed Exceptions</div>
+            <pre class="language-csharp"><code>Charge(); // FE0001: discarded [MustUse] Result!
+
+try { return stock.Unwrap(); } // FE0401: panicking Unwrap!
+catch { }                      // FE0411: empty catch block!</code></pre>
+          </div>
+          <div class="code-block">
+            <div class="code-label after">Ferrous — CartPricing.ComputeTotalCents</div>
+            <pre class="language-csharp"><code>public static Result&lt;int, StoreError&gt; ComputeTotalCents(NonEmptyList&lt;CartLineItem&gt; items)
+{
+    int total = 0;
+    foreach (CartLineItem item in items)
+    {
+        if (!CheckedMath.CheckedMul(item.UnitPriceCents, item.Quantity.Value).TryGetValue(out int line))
+            return Result.Err&lt;int, StoreError&gt;(StoreError.ValidationFailed("Line item total overflowed."));
+        if (!CheckedMath.CheckedAdd(total, line).TryGetValue(out total))
+            return Result.Err&lt;int, StoreError&gt;(StoreError.ValidationFailed("Cart total overflowed."));
+    }
+    return Result.Ok&lt;int, StoreError&gt;(total);
+}</code></pre>
+          </div>
+        </div>
+
+        @raw(diff_open)chapter-05@raw(diff_close)
+      </article>
+
+      <article id="chapter-6" class="chapter">
+        <div class="chapter-header">
+          <div>
+            <div class="chapter-eyebrow">Chapter 6</div>
+            <h2>Lifetimes &amp; RAII Resource Safety</h2>
+          </div>
+          <a class="tag-pill" href="https://github.com/bradwestness/FerrousMusicStore/tree/chapter-06-lifetimes-raii">chapter-06-lifetimes-raii</a>
+        </div>
+
+        <h3>The Problem</h3>
+        <p>
+          Resource-lifetime bugs are some of the nastiest defects in .NET services: forgetting to roll back an in-memory
+          cache mutation when a database commit fails; writing <code>using var reader = ...; return reader.ReadToEndAsync();</code>
+          in a non-<code>async</code> method (which disposes the reader <em>before</em> the returned task even runs);
+          leaking an <code>IDisposable</code>; or returning an <code>IMemoryOwner&lt;byte&gt;.Memory</code> / reusing an
+          <code>ArrayPool&lt;byte&gt;</code> buffer after <code>Return</code>.
+        </p>
+
+        <h3>How Ferrous Addresses It</h3>
+        <p>
+          We wrap inventory mutations in a stack-allocated <code>ScopeGuard.Defer</code> commit/rollback guard (using the
+          stateless overload so no closure is allocated—enforced by <code>FE0403</code>) and store thread-safe
+          write-once settings in <code>OnceLock&lt;StoreSettings&gt;</code> and <code>LazyLock&lt;decimal&gt;</code>
+          (<code>StoreConfiguration</code>). Meanwhile, Ferrous's lifetime analyzers catch resource escapes at build time:
+        </p>
+        <ul>
+          <li><code>FE0504</code> catches <code>using</code> resources disposed before an unawaited returned <code>Task</code> completes.</li>
+          <li><code>FE0419</code> catches leaked <code>IDisposable</code> locals; <code>FE0438</code> catches <code>IMemoryOwner&lt;T&gt;.Memory</code> escaping its <code>using</code> scope; <code>FE0439</code> catches <code>ArrayPool&lt;T&gt;</code> use-after-return and double-return.</li>
+        </ul>
+
+        <div class="code-pair">
+          <div class="code-block">
+            <div class="code-label before">Antipattern — Disposed Before Await &amp; Pool Use-After-Return</div>
+            <pre class="language-csharp"><code>public static Task&lt;string&gt; BadReadAsync()
+{
+    using var reader = new StreamReader(new MemoryStream());
+    return reader.ReadToEndAsync(); // FE0504: disposed before await!
+}
+
+byte[] buf = ArrayPool&lt;byte&gt;.Shared.Rent(256);
+ArrayPool&lt;byte&gt;.Shared.Return(buf);
+return buf[0]; // FE0439: use-after-return!</code></pre>
+          </div>
+          <div class="code-block">
+            <div class="code-label after">Ferrous — Stateless ScopeGuard Commit/Rollback</div>
+            <pre class="language-csharp"><code>int previousStock = album.Stock;
+using var rollback = ScopeGuard.Defer(
+    (cache, album, previousStock),
+    static s =&gt;
+    {
+        s.album.Stock = s.previousStock;
+        s.cache.SetStock(s.album.Id, s.previousStock);
+    });
+
+album.Stock -= qty.Value;
+cache.SetStock(album.Id, album.Stock);
+...
+rollback.Dismiss(); // Only skipped when every step succeeds</code></pre>
+          </div>
+        </div>
+
+        @raw(diff_open)chapter-06@raw(diff_close)
+      </article>
+
+      <article id="chapter-7" class="chapter">
+        <div class="chapter-header">
+          <div>
+            <div class="chapter-eyebrow">Chapter 7</div>
+            <h2>Zero-Alloc Hot Paths &amp; Property Testing</h2>
+          </div>
+          <a class="tag-pill" href="https://github.com/bradwestness/FerrousMusicStore/tree/chapter-07-zero-alloc-testing">chapter-07-zero-alloc-testing</a>
+        </div>
+
+        <h3>The Problem</h3>
+        <p>
+          In high-throughput pricing or catalog code, a single stray <code>new List&lt;T&gt;()</code>, boxing conversion,
+          or <code>ids.Count() &gt; 0</code> LINQ materialization silently introduces GC pressure—and an innocent helper
+          method edit two calls deep can regress a previously allocation-free hot path. On the testing side, hand-picked
+          example inputs rarely catch edge cases like rounding boundaries or stock depletion races.
+        </p>
+
+        <h3>How Ferrous Addresses It</h3>
+        <p>
+          We extract <code>PricingEngine</code> and annotate its discount and line-total calculations with
+          <code>[NoAlloc]</code>. Ferrous verifies zero allocations both <strong>statically</strong> (<code>FE0413</code>
+          for direct allocations, <code>FE0422</code> for calling an allocating helper, and <code>FE0425</code> for
+          needless LINQ materializations) and <strong>at runtime</strong> in xUnit via <code>AllocAssert.Zero</code>. We
+          pair that with <code>PropAssert.ForAll</code> and <code>PropAssert.ForAllAsync</code> to fuzz pricing and
+          inventory invariants across hundreds of generated cases.
+        </p>
+
+        <div class="code-pair">
+          <div class="code-block">
+            <div class="code-label before">Antipattern — Hidden Allocation in Hot Path</div>
+            <pre class="language-csharp"><code>private static List&lt;int&gt; MakeList() =&gt; new List&lt;int&gt;();
+
+[NoAlloc]
+public static int Bad() =&gt; MakeList().Count; // FE0422!
+
+public static bool HasAlbums(IEnumerable&lt;int&gt; ids)
+    =&gt; ids.Count() &gt; 0; // FE0425: use .Any()!</code></pre>
+          </div>
+          <div class="code-block">
+            <div class="code-label after">Ferrous — [NoAlloc] + AllocAssert.Zero</div>
+            <pre class="language-csharp"><code>[Fact]
+public void PricingEngineAllocatesZeroBytes()
+{
+    AllocAssert.Zero(static () =&gt;
+    {
+        Option&lt;int&gt; total = PricingEngine.ApplyDiscountCents(1499, 3, 1000);
+        _ = total.UnwrapOr(0);
+    });
+}</code></pre>
+          </div>
+        </div>
+
+        @raw(diff_open)chapter-07@raw(diff_close)
+      </article>
+
+      <article id="chapter-8" class="chapter">
+        <div class="chapter-header">
+          <div>
+            <div class="chapter-eyebrow">Chapter 8</div>
+            <h2>Fearless Concurrency</h2>
+          </div>
+          <a class="tag-pill" href="https://github.com/bradwestness/FerrousMusicStore/tree/chapter-08-fearless-concurrency">chapter-08-fearless-concurrency</a>
+        </div>
+
+        <h3>The Problem</h3>
+        <p>
+          Concurrency bugs in .NET almost never show up in unit tests—they wait for production load. Classic culprits
+          include forgetting to acquire a detached <code>lock (_gate)</code>, sharing a <code>static readonly Dictionary</code>
+          across requests, capturing a non-thread-safe <code>DbContext</code> or <code>List&lt;T&gt;</code> inside
+          <code>Task.Run</code>, firing detached background tasks that outlive their request scope, locking on
+          <code>this</code>, and—most notoriously—<strong>AB/BA lock-order deadlocks</strong> where two methods acquire
+          the same two locks in opposite order.
+        </p>
+
+        <h3>How Ferrous Addresses It</h3>
+        <p>
+          We upgrade the Music Store's concurrent state with data-owning primitives that make unsynchronized access
+          syntactically impossible, backed by <code>Ferrous.Concurrency.Analyzers</code>:
+        </p>
+        <ul>
+          <li><strong>Data-owning <code>Mutex&lt;T&gt;</code> &amp; <code>RwLock&lt;T&gt;</code>:</strong> <code>InventoryCache</code> wraps its dictionary inside <code>Mutex&lt;Dictionary&lt;AlbumId, int&gt;&gt;</code> and <code>PromoCatalogCache</code> uses <code>RwLock&lt;T&gt;</code> for concurrent reads. You cannot touch the inner dictionary without holding a stack-only guard.</li>
+          <li><strong>Split-capability <code>TypedChannel</code>:</strong> <code>FulfillmentQueue</code> separates <code>ChannelSender&lt;FulfillmentJob&gt;</code> from <code>ChannelReceiver&lt;FulfillmentJob&gt;</code>; calling <code>Complete()</code> consumes the sender handle so sending after close is a compile error.</li>
+          <li><strong>Structured <code>TaskScope</code>:</strong> <code>GetCatalogSummaryAsync</code> guarantees all spawned child tasks finish or cancel before the scope exits; detached <code>Task.Run</code> inside a scope triggers <code>FE0503</code>.</li>
+          <li><strong>Compile-time race &amp; deadlock analysis:</strong> <code>FE0500</code> flags thread-unsafe captures across <code>Task.Run</code>, <code>FE0501</code> flags mutable static state, <code>FE0405</code> flags <code>lock (this)</code>, and <code>FE0505</code> detects whole-compilation lock-order deadlock cycles.</li>
+        </ul>
+
+        <div class="code-block">
+          <div class="code-label before">Antipattern Caught at Compile Time — Lock-Order Deadlock Cycle (FE0505)</div>
+          <pre class="language-csharp"><code>public void Checkout()
+{
+    using var inv = _inventory.Lock();
+    using var promo = _promos.Lock();
+    inv.Value -= promo.Value;
+}
+
+public void Restock()
+{
+    using var promo = _promos.Lock();
+    using var inv = _inventory.Lock(); // FE0505: static lock-order inversion cycle!
+    inv.Value += promo.Value;
+}</code></pre>
+        </div>
+
+        @raw(diff_open)chapter-08@raw(diff_close)
+      </article>
