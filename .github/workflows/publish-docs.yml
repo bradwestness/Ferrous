@@ -38,7 +38,7 @@ jobs:
       - name: Install Z3 & Terrane
         run: |
           sudo apt-get update && sudo apt-get install -y z3
-          curl -fsSL https://raw.githubusercontent.com/bradwestness/terrane/main/install.sh | TERRANE_VERSION="1.1.0" sh
+          curl -fsSL https://raw.githubusercontent.com/bradwestness/terrane/main/install.sh | TERRANE_VERSION="1.2.0" sh
           echo "$HOME/.terrane/bin" >> "$GITHUB_PATH"
 
       - name: Setup .NET
