@@ -750,6 +750,105 @@ code {
 }
 
 /* ==========================================================================
+   DEMO VIDEO: Bolted Cast-Iron Inspection Monitor
+   ========================================================================== */
+.video-section {
+  padding: 50px 0 56px;
+}
+
+.video-header {
+  text-align: center;
+  margin-bottom: 26px;
+}
+
+.video-header .section-stamp {
+  display: inline-block;
+  margin-bottom: 6px;
+}
+
+.video-header h2 {
+  margin: 0 0 8px;
+}
+
+.video-lead {
+  margin: 0 auto;
+  max-width: 680px;
+  color: var(--muted);
+  font-size: 0.96rem;
+}
+
+.video-frame {
+  position: relative;
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 24px 24px 20px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, var(--surface-hi) 0%, var(--surface) 44%, var(--surface-lo) 100%);
+  border: 1px solid var(--border);
+  box-shadow:
+    inset 0 1px 0 var(--border-hi),
+    inset 0 -1px 0 var(--border-lo),
+    var(--shadow-plate);
+}
+
+.video-frame::before,
+.video-frame::after {
+  content: "";
+  position: absolute;
+  left: 11px;
+  right: 11px;
+  height: 8px;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle at 4px 4px, var(--screw-slot) 0 1.1px, var(--screw-hi) 1.2px 2.2px, var(--screw-face) 2.3px 3.3px, var(--screw-outer) 3.4px 4px, transparent 4.1px),
+    radial-gradient(circle at calc(100% - 4px) 4px, var(--screw-slot) 0 1.1px, var(--screw-hi) 1.2px 2.2px, var(--screw-face) 2.3px 3.3px, var(--screw-outer) 3.4px 4px, transparent 4.1px);
+  background-repeat: no-repeat;
+  opacity: 0.88;
+}
+
+.video-frame::before { top: 10px; }
+.video-frame::after { bottom: 10px; }
+
+.video-embed {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--code-bg);
+  border: 1px solid var(--code-border);
+  box-shadow: var(--shadow-recess);
+}
+
+.video-embed iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.video-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed color-mix(in srgb, var(--border) 85%, transparent);
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+
+.video-chapters {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.76rem;
+  letter-spacing: 0.04em;
+  color: var(--stamp);
+}
+
+/* ==========================================================================
    ASSAY WALL: Riveted Metal Proof Plaques (Contributed To)
    ========================================================================== */
 .oss-section {
@@ -1149,6 +1248,10 @@ code {
 
   .hero-bench {
     padding: 28px 16px 34px;
+  }
+
+  .video-frame {
+    padding: 18px 14px 16px;
   }
 
   .bench-telemetry {
